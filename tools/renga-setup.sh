@@ -11,8 +11,8 @@
 #   2. Python modules Mesa's generators need (mako, PyYAML).
 #   3. LLVM with clang, which NVK's internal shaders are compiled with.
 #   4. The submodules (git submodule update --init).
-#   5. libglvnd, libclc, SPIRV-LLVM-Translator and SPIRV-Tools, built into deps.<arch>
-#      by tools/build-glvnd-deps.sh, build-clc-deps.sh and build-spirv-tools.sh. These take
+#   5. libclc, SPIRV-LLVM-Translator and SPIRV-Tools, built into deps.<arch>
+#      by tools/build-clc-deps.sh and build-spirv-tools.sh. These take
 #      the longest (libclc and the translator build against LLVM); they are
 #      skipped when already built.
 #
@@ -176,19 +176,17 @@ if have llvm-config && have clang; then llvmOk=1; fi
 submodulesOk=1
 "$base/tools/submodules.sh" check >/dev/null 2>&1 || submodulesOk=0
 
-glvndOk=0; [ -e "$deps/lib/pkgconfig/libglvnd.pc" ] && glvndOk=1
 clcOk=0; [ -e "$deps/share/pkgconfig/libclc.pc" ] && clcOk=1
 
 echo "Build tools and development libraries: ${missing[*]:-all present}"
 echo "Python modules:   ${pyMissing[*]:-all present}"
 echo "LLVM and clang:   $([ $llvmOk = 1 ] && llvm-config --version || echo missing)"
 echo "Submodules:       $([ $submodulesOk = 1 ] && echo checked out || echo not all checked out)"
-echo "libglvnd:         $([ $glvndOk = 1 ] && echo built || echo not built)"
 echo "libclc, SPIRV-LLVM-Translator: $([ $clcOk = 1 ] && echo built || echo not built)"
 echo "SPIRV-Tools:      $([ $spirvToolsOk = 1 ] && echo present || echo not built)"
 
 if [ ${#missing[@]} -eq 0 ] && [ ${#pyMissing[@]} -eq 0 ] && [ $llvmOk = 1 ] && [ $mesonOld = 0 ] &&
-		[ $submodulesOk = 1 ] && [ $glvndOk = 1 ] && [ $clcOk = 1 ] && [ $spirvToolsOk = 1 ]; then
+		[ $submodulesOk = 1 ] && [ $clcOk = 1 ] && [ $spirvToolsOk = 1 ]; then
 	echo; echo "Everything needed to build is in place."
 	exit 0
 fi
@@ -228,9 +226,6 @@ for m in "${pyMissing[@]}"; do
 done
 if [ $submodulesOk = 0 ]; then
 	"$base/tools/submodules.sh" update || fail "git submodule update failed"
-fi
-if [ $glvndOk = 0 ]; then
-	"$base/tools/build-glvnd-deps.sh" || fail "tools/build-glvnd-deps.sh failed"
 fi
 if [ $clcOk = 0 ]; then
 	"$base/tools/build-clc-deps.sh" || fail "tools/build-clc-deps.sh failed"

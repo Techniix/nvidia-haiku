@@ -6,14 +6,12 @@
 #   accelerant                         add-ons/accelerants
 #   NVK Vulkan driver                  add-ons/vulkan/icd.d
 #   Vulkan window-system layer         add-ons/vulkan/implicit_layer.d
-#   Zink OpenGL driver (if built)      add-ons/opengl/egl_vendor.d, lib/
-#   libglvnd OpenGL dispatch (if built) lib/
+#   (OpenGL comes from Renga's mesa package: Zink on NVK, R-20)
 #   GSP firmware                       data/firmware/nvidia/<version>
 #
 #   tools/make-package.sh [--revision N] [--output DIR]
 #
-# Inputs: install.<arch> from Build.sh, firmware/<version>, and libglvnd from
-# deps.<arch>/install (tools/build-glvnd-deps.sh) when Zink was built.
+# Inputs: install.<arch> from Build.sh and firmware/<version>.
 # Debug information is stripped. The package conflicts with "nebula", the
 # original Nebula package, so the two are never active together; install it
 # with tools/install-package.sh, which handles that.
@@ -121,38 +119,9 @@ if [ -e "$src/apps/Nebula/ModesetTool" ]; then
 	link ../../../../../apps/Quasar/ModesetTool data/deskbar/menu/Applications/Quasar/ModesetTool
 fi
 
-# Zink: the EGL vendor library goes where libglvnd looks for vendors on
-# Haiku (add-ons/opengl/egl_vendor.d, home folders first); the Mesa
-# libraries it links against go in lib/.
-withZink=0
-eglVendor="$(ls "$src"/lib/libEGL_mesa.so.0.* 2>/dev/null | head -1 || true)"
-if [ -n "$eglVendor" ]; then
-	withZink=1
-	put "$eglVendor" "add-ons/opengl/egl_vendor.d/$(basename "$eglVendor")"
-	link "$(basename "$eglVendor")" add-ons/opengl/egl_vendor.d/libEGL_mesa.so.0
-	cat > "$stage/add-ons/opengl/egl_vendor.d/50_mesa.json" <<-EOF
-		{
-		    "file_format_version" : "1.0.0",
-		    "ICD" : {
-		        "library_path" : "./libEGL_mesa.so.0"
-		    }
-		}
-	EOF
-	# Mesa's shared libraries other than the two drivers placed above.
-	for f in "$src"/lib/lib*.so*; do
-		b="$(basename "$f")"
-		case "$b" in libvulkan_nouveau.so|libEGL_mesa.so*) continue ;; esac
-		put "$f" "lib/$b"
-	done
-	note "Zink (OpenGL)"
-	[ -e "$deps/lib/libGL.so.1" ] || die "Zink is built but libglvnd isn't in $deps; run tools/build-glvnd-deps.sh"
-fi
-if [ $withZink = 1 ]; then
-	for f in "$deps"/lib/lib{GL,EGL,GLdispatch,OpenGL,GLESv1_CM,GLESv2}.so*; do
-		[ -e "$f" ] && put "$f" "lib/$(basename "$f")"
-	done
-	note "libglvnd (OpenGL dispatch)"
-fi
+# No OpenGL here: Renga's mesa package provides it (Zink on NVK through the
+# Vulkan loader, R-20). A libEGL_mesa or Mesa library left in $src by an old
+# Zink build is not packaged.
 
 # Strip debug information from every Haiku ELF file (not symbols, which the
 # kernel and dynamic loader need). The GSP firmware is ELF too, but for the
@@ -199,23 +168,24 @@ for lib in "${!neededLibs[@]}"; do
 	# libwayland-client.so.0 is lib:libwayland_client.
 	requires+=("lib:${base//-/_}")
 done
-# Opened at run time: Zink loads the Vulkan loader, which loads NVK and the
-# window-system layer.
-requires+=("lib:libvulkan")
+# Opened at run time: the Vulkan loader loads NVK and the window-system
+# layer. OpenGL on NVIDIA is Renga's Zink, from its mesa package 26.3.0 or
+# newer (R-20).
+requires+=("lib:libvulkan" "mesa >= 26.3.0")
 mapfile -t requires < <(printf '%s\n' "${requires[@]}" | sort -u)
 note "requires: ${requires[*]}"
+# Only the package's own name: every library it carries is its own (NVK, the
+# layer, the accelerant), so nothing shadows a Renga package's lib: provides,
+# which the package guard (M-4) refuses.
 provides=("$name = $version")
-if [ $withZink = 1 ]; then
-	provides+=("lib:libGL = 1.0.0 compat >= 1" "lib:libEGL = 1.1.0 compat >= 1" "lib:libGLdispatch" "lib:libOpenGL")
-fi
 
 copyright="2024-2026 X547 (nvidia-haiku)"
 cat > "$stage/.PackageInfo" <<-EOF
 	name			$name
 	version			$version-$revision
 	architecture	$arch
-	summary			"NVIDIA GPU driver for Haiku: kernel driver, NVK Vulkan$([ $withZink = 1 ] && echo " and Zink OpenGL")"
-	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver$([ $withZink = 1 ] && echo ", Zink for OpenGL with libglvnd") and NVIDIA's GSP firmware. Tested on a GeForce RTX 5070."
+	summary			"NVIDIA GPU driver for Renga: kernel driver, accelerant and NVK Vulkan"
+	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070."
 	packager		"Techniix <Techniix@users.noreply.github.com>"
 	vendor			"Techniix"
 	copyrights		{

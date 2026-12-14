@@ -205,31 +205,7 @@ buildProject mesa-nvk "${nvkArgs[@]}" \
 	-Dglvnd=disabled \
 	-Dglx=disabled \
 	-Ddisplay-info=disabled
-# Zink (OpenGL on Vulkan) builds against libglvnd's headers. HaikuPorts has
-# no x86_64 libglvnd package; tools/build-glvnd-deps.sh builds one into
-# deps.<arch> for the build only. Without it, skip Zink rather than fail: the
-# kernel driver, accelerant and Vulkan driver above do not need it.
-glvndDeps="${DEPS_DIR:-$baseDir/deps.$(getarch)}/install"
-glvndPcPath="$glvndDeps/lib/pkgconfig:$glvndDeps/develop/lib/pkgconfig:/boot/data/packages/libglvnd/build.x86_64/install/develop/lib/pkgconfig"
-if [ -n "$(projectDir mesa-nvk)" ] &&
-		! PKG_CONFIG_PATH="$glvndPcPath${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" pkg-config --exists libglvnd; then
-	echo
-	echo "Skipping Zink (OpenGL): libglvnd not found. Everything else is built."
-	echo "Run tools/build-glvnd-deps.sh, then Build.sh again, to build Zink too."
-	exit 0
-fi
-# Zink comes from the same Mesa tree as NVK (Techniix/mesa renga-26.3, where
-# X512's Haiku Zink support is a commit), configured a second time for the
-# Haiku EGL platform. One Mesa: the same Vulkan headers, NIR and fixes for
-# both, and no second, older tree to keep building.
-buildProject mesa-zink --source mesa-nvk \
-	-Dpkg_config_path="$glvndPcPath:$clcDeps/lib/pkgconfig" \
-	-Dplatforms=haiku \
-	-Dgallium-rusticl=false \
-	-Dgallium-drivers=zink \
-	-Dglx=disabled \
-	-Dglvnd=enabled \
-	-Degl=enabled \
-	-Dvulkan-drivers= \
-	-Dllvm=disabled \
-	-Dshader-cache=enabled
+# OpenGL is Renga's: its mesa package (26.3.0 or newer, R-20) has Zink, which
+# runs on NVK through the Vulkan loader. Quasar builds no Zink, libglvnd or
+# libEGL_mesa of its own; Renga's package guard (M-4) would refuse a package
+# that shipped them.

@@ -519,7 +519,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-17 | Small fixes: `eventfd()` in libroot, `user_fd_kernel_ioctl()` linkage, which image has the new headers | Landed: `0b53eaf9`, image `2026.11.13-devel-vulkan` | done |
 | R-1 amendment | Flips wait on a GPU semaphore, not a file | Landed: `f6b8442e` (plain-memory comment `2ca4e1f9`); implemented in the accelerant | done |
 | R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences not written | done (Renga) |
-| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step (drop its Zink, libglvnd, `libEGL_mesa`) is open | Quasar |
+| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step written 2026-12-14 (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`); not yet built on the batch 17 image | Quasar |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

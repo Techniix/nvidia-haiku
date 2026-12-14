@@ -6,16 +6,15 @@
 #
 # vk-binary-wait-reuse needs the Vulkan headers and loader. The headers come
 # from the mesa-nvk submodule (VULKAN_HEADERS overrides), the ones NVK is
-# built with; the loader is the vulkan_loader package. egl-surfaceless-threads needs EGL headers and libEGL; the
-# libglvnd that tools/build-glvnd-deps.sh builds is used when present, and the
-# system one otherwise.
+# built with; the loader is the vulkan_loader package. egl-surfaceless-threads
+# needs EGL headers, from the same mesa-nvk include directory, and libEGL, from
+# Renga's libglvnd package (OpenGL on NVK is Renga's Zink, R-20).
 set -e
 
 testsDir="$(cd "$(dirname "$0")" && pwd)"
 baseDir="$(dirname "$testsDir")"
 arch="$(getarch 2>/dev/null || uname -m)"
 out="$testsDir/build.$arch"
-glvnd="${DEPS_DIR:-$baseDir/deps.$arch}/install"
 mkdir -p "$out"
 
 CC="${CC:-cc}"
@@ -39,9 +38,13 @@ if [ "$(uname -s)" = Haiku ] && [ ! -e /boot/system/develop/lib/libvulkan.so ]; 
 	done
 fi
 
-eglFlags=""
-if [ -d "$glvnd/include/EGL" ]; then
-	eglFlags="-I$glvnd/include -L$glvnd/lib"
+# libglvnd's libEGL.so.1, by path when the development link is missing, as
+# for the Vulkan loader above.
+eglLib="-lEGL"
+if [ "$(uname -s)" = Haiku ] && [ ! -e /boot/system/develop/lib/libEGL.so ]; then
+	for f in /boot/system/lib/libEGL.so.1; do
+		if [ -e "$f" ]; then eglLib="$f"; break; fi
+	done
 fi
 
 echo "Building vk-binary-wait-reuse"
@@ -51,8 +54,8 @@ $CC $CFLAGS -I"$vkInclude" -o "$out/vk-binary-wait-reuse" \
 
 echo "Building egl-surfaceless-threads"
 # shellcheck disable=SC2086
-$CC $CFLAGS $eglFlags -o "$out/egl-surfaceless-threads" \
-	"$testsDir/egl-surfaceless-threads.c" -lEGL $threadLib
+$CC $CFLAGS -I"$vkInclude" -o "$out/egl-surfaceless-threads" \
+	"$testsDir/egl-surfaceless-threads.c" $eglLib $threadLib
 
 echo "Built into $out"
 

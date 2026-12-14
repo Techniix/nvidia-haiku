@@ -109,6 +109,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | NVK patch 0008 (sync slot reuse, reset baseline) | Written | Host tests pass; not built for Haiku |
 | NVK patch 0009 (per-channel stall report) | Written | Host tests pass; not built for Haiku |
 | Zink from the Mesa 26.3 tree (X512's Haiku Zink support carried to `renga-26.3`, with the pbuffer fix); the separate X547 `mesa-zink` checkout is gone | Tested on Renga 2026-11-20 | Built with GCC 15.3; `egl-surfaceless-threads` passes surfaceless, paced and on a pbuffer, and `eglTerminate` is clean (the old tree's Zink crashed there). OBS initialises OpenGL 4.6 on it |
+| OpenGL from Renga's mesa package (R-20): Quasar no longer builds or ships Zink, libglvnd or `libEGL_mesa`; its package requires `mesa >= 26.3.0` and provides only its own name | Written 2026-12-14 | Not built on the batch 17 image yet |
 | OBS Studio through Zink | Hangs | Lost-doorbell fix built, not tested. See `docs/event-sync.md`, Open issues |
 | Presentation (VideoStreamsWsi, three rotating bitmaps) | Tested on stock Haiku | Two copies and two waits per frame; rare tearing. `GetFormats` fix (whole `VkSurfaceFormatKHR` entries) applies; not built |
 

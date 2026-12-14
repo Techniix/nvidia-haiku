@@ -8,7 +8,7 @@
 
 > **Branch `renga`** targets Renga (`Techniix/haiku`, `ce/main`) only and may not build or run on stock Haiku. Start with [docs/RENGA-STATUS.md](docs/RENGA-STATUS.md) (what is tested, built or only written), [docs/RENGA-REQUESTS.md](docs/RENGA-REQUESTS.md) (what the driver needs from Renga) and [docs/APP-INTEGRATION.md](docs/APP-INTEGRATION.md). On this branch `mesa-nvk` is the `renga-26.3` branch of [Techniix/mesa](https://github.com/Techniix/mesa) (Mesa 26.3), with no patch step. Hardware video: [docs/VIDEO.md](docs/VIDEO.md). A test session on the hardware is described in [docs/RENGA-TESTING.md](docs/RENGA-TESTING.md).
 
-A hardware-accelerated graphics driver for NVIDIA GPUs on [Haiku](https://www.haiku-os.org), built on NVIDIA's [open GPU kernel modules](https://github.com/NVIDIA/open-gpu-kernel-modules). It provides modesetting, Vulkan through Mesa's NVK, and OpenGL through Zink.
+A hardware-accelerated graphics driver for NVIDIA GPUs on [Haiku](https://www.haiku-os.org), built on NVIDIA's [open GPU kernel modules](https://github.com/NVIDIA/open-gpu-kernel-modules). It provides modesetting and Vulkan through Mesa's NVK. OpenGL runs on it through Zink from Renga's own Mesa package.
 
 It targets GPUs that run NVIDIA's GSP firmware: Turing and newer.
 
@@ -20,8 +20,8 @@ It targets GPUs that run NVIDIA's GSP firmware: Turing and newer.
 | Kernel | `nvidia_gsp_modeset` | Hosts NVIDIA's NVKMS (`nv-modeset-kernel.o`) for display. Binds only to an `nvidia_gsp` built from the same NVIDIA release. |
 | User | `nvidia_gsp.accelerant` | app_server accelerant: modes, EDID and the hardware cursor through NVKMS ([docs/hardware-cursor.md](docs/hardware-cursor.md)). |
 | User | Mesa NVK (`mesa-nvk`) | Vulkan driver, with a backend that talks to NVIDIA's RM instead of nouveau. |
-| User | Mesa Zink (built from `mesa-nvk`) | OpenGL on top of Vulkan, from the same Mesa tree as NVK, configured a second time for Haiku's EGL. |
-| User | `VideoStreamsWsi` | Vulkan window-system integration for Haiku. |
+| System | Renga's `mesa` (26.3.0 or newer) | Not part of Quasar: OpenGL through Zink, which runs on NVK through the Vulkan loader. |
+| User | `RengaWsi` | Vulkan window-system layer for Renga (an implicit layer, until Renga's native surface exists). |
 | SDK | `nvrm_sdk`, `nvrm_cpp_sdk` | NVIDIA headers and RM/NVKMS ioctl wrappers for the user-space components. |
 
 The Haiku glue between NVIDIA's code and the Haiku kernel lives in `nvidia_gsp/nvidia/os-haiku.cpp`. Interfaces not implemented yet are listed in `nvidia_gsp/nvidia/stubs.c`, where they `panic()` if reached.
@@ -57,10 +57,9 @@ After changing the NVIDIA release, delete `build.<arch>`, `install.<arch>` and t
 
 ## The quasar package
 
-`quasar` is a Haiku package with everything the driver needs, built from this repository: the kernel driver, accelerant, NVK, the Vulkan window-system layer, Zink for OpenGL with libglvnd, and the GSP firmware. It replaces X547's `nebula` package, so one copy of each driver is active. It installs into your home packages, so **Disable user add-ons** at boot still skips it.
+`quasar` is a Haiku package with everything the driver needs, built from this repository: the kernel driver, accelerant, NVK, the Vulkan window-system layer and the GSP firmware. It requires Renga's `mesa` package (26.3.0 or newer) for OpenGL and never ships Mesa, libglvnd or an EGL vendor library of its own, which Renga's package guard would refuse. It replaces X547's `nebula` package, so one copy of each driver is active. It installs into your home packages, so **Disable user add-ons** at boot still skips it.
 
 ```sh
-tools/build-glvnd-deps.sh     # once: libglvnd, which Zink builds against
 ./Build.sh                    # optimised build (-O2, assertions off); DEBUG_BUILD=1 for -O0
 tools/make-package.sh         # creates quasar-<version>-<revision>-x86_64.hpkg
 tools/install-package.sh --check

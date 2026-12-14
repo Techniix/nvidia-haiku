@@ -11,8 +11,8 @@
 #   1. Moves earlier non-packaged copies of the driver aside
 #      (tools/install.sh --clean-only; restore with tools/uninstall.sh --restore).
 #   2. Keeps a copy of the "nebula" package file, then uninstalls nebula,
-#      which quasar replaces. If quasar has no OpenGL (Zink) but nebula does,
-#      it stops unless --without-opengl is given, so games don't lose OpenGL.
+#      which quasar replaces. OpenGL then comes from Renga's mesa package
+#      (Zink on NVK, R-20), which quasar requires.
 #   3. Installs quasar into your home packages (pkgman install --home), which
 #      also fetches any libraries it needs. If that fails, nebula is put back.
 #
@@ -26,12 +26,12 @@
 # was installed before) or --restore-nebula.
 set -euo pipefail
 
-mode=install; assumeYes=0; allowNoGL=0; hpkg=""
+mode=install; assumeYes=0; hpkg=""
 for arg in "$@"; do
 	case "$arg" in
 		--check) mode=check ;;
 		--yes|-y) assumeYes=1 ;;
-		--without-opengl) allowNoGL=1 ;;
+		--without-opengl) ;;	# accepted for old scripts; OpenGL is Renga's now
 		-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "unknown option: $arg (try --help)" >&2; exit 2 ;;
 		*) hpkg="$arg" ;;
@@ -53,7 +53,6 @@ contents="$(package list -p "$hpkg" 2>/dev/null)" || die "$hpkg is not a valid p
 info="$(package list -i "$hpkg" 2>/dev/null || true)"
 echo "$info" | grep -qE '^[[:space:]]*name: quasar$' || die "$hpkg is not a quasar package"
 version="$(echo "$info" | sed -n 's/^[[:space:]]*version: //p' | head -1)"
-quasarGL=0; echo "$contents" | grep -q 'add-ons/opengl/egl_vendor.d/50_mesa.json' && quasarGL=1
 
 userSettings="$(finddir B_USER_SETTINGS_DIRECTORY)"
 userHome="$(finddir B_USER_DIRECTORY)"
@@ -69,18 +68,11 @@ if [ -n "$nebula" ]; then
 fi
 installedQuasar="$(ls "$userPackages"/quasar-*.hpkg "$systemPackages"/quasar-*.hpkg 2>/dev/null | head -1 || true)"
 
-echo "Package: $(basename "$hpkg") (quasar $version$([ $quasarGL = 1 ] && echo ", with OpenGL" || echo ", without OpenGL"))"
+echo "Package: $(basename "$hpkg") (quasar $version; OpenGL from Renga's mesa)"
 if [ -n "$installedQuasar" ]; then echo "Installed now: $(basename "$installedQuasar") (will be replaced)"; fi
 if [ -n "$nebula" ]; then
 	echo "Replaces: $(basename "$nebula")$([ $nebulaGL = 1 ] && echo ", which provides OpenGL")"
 	echo "  A copy of it is kept so tools/uninstall-package.sh --restore-nebula can reinstall it."
-fi
-if [ $nebulaGL = 1 ] && [ $quasarGL = 0 ] && [ $allowNoGL = 0 ]; then
-	echo
-	echo "This quasar package has no OpenGL (Zink), but nebula does: OpenGL games would"
-	echo "stop working. Build Zink first (tools/build-glvnd-deps.sh, Build.sh,"
-	echo "tools/make-package.sh), or pass --without-opengl to go ahead anyway."
-	exit 1
 fi
 
 echo
