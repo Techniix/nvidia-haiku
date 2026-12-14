@@ -8,6 +8,31 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Renga's notes of 2026-12-13 and 2026-12-14 (catch-up)
+
+Read on 2026-12-14 from `docs/partners/QUASAR.md` (`ce/main` `e506087`).
+Quasar's branch had been idle since `f12509c` (2026-11-20). The request
+table above now carries Renga's status column of 2026-12-14. Summary:
+
+- **Images:** `2026.12.05-batch17` (Renga `4ff4f4dd32`) carries
+  `GpuPresent.h`, the syncobj module, `MultiHead.h` version 2, the
+  changed-pixel copy reset, Renga's mesa 26.3.0-102 (with Quasar's six
+  Haiku commits and Renga's own fix to the Zink selection, 101) and
+  libglvnd 1.7.0-101. The M-4 package guard refuses a foreign package
+  that replaces, conflicts with or shadows a Renga package's `lib:`
+  provides. Quasar's current package, which ships libglvnd and
+  `libEGL_mesa`, would be refused.
+- **Renga's fix to the Zink selection (mesa 26.3.0-101, `46b04c8`):**
+  without a GPU Vulkan driver, `a1514e46` let Zink fail and assert in
+  `pb_cache`. Renga's patch now probes for a non-CPU Vulkan device
+  first. Quasar stops building Zink, so its fork needs no copy.
+- **Still open on Renga's side:** R-3 (PR #144 in review), R-1's app_server
+  half, R-2, R-5, R-16 (GPU stage); R-7 to R-13 and R-15 are decided for
+  batch 20 (A-13).
+- **Review requested:** `docs/design/gpu-stack.md` (draft 2026-12-13),
+  six decisions, one line each in this file. Quasar's answers follow once
+  the maintainer has agreed the plan.
+
 ## Renga's notes of 2026-11-20, batch 8: R-20 accepted
 
 - RengaPorts `sys-libs/mesa/mesa-26.3.0.recipe` (`3621a65`): upstream
@@ -475,27 +500,27 @@ Renga will name the header path and kernel API when the module lands.
 
 | ID | Request | State | Roadmap entry |
 | --- | --- | --- | --- |
-| R-1 | Vendor-neutral accelerant extension: buffer import/export, page flip with completion events, vblank events | F-58 part Landed (`744fa9b4`): fd passing, header; F-47 GPU stage (app_server) Accepted | F-35, F-47, F-58 |
-| R-2 | Scanout and window buffer export for privileged capture clients | Scheduled: F-47 GPU stage, with R-1 | F-47, F-31 |
-| R-3 | `futex()` wait/wake | Scheduled: F-49 | F-49 |
-| R-4 | Game mode notifications for drivers | Scheduled: F-50 (Renga proposes the interface) | F-50 |
-| R-5 | Long-term pinning of user pages for device DMA | Accepted in principle: GPU stage | F-35 (NVK coverage), F-48 |
-| R-6 | Several displays and hot-plug (display hooks, app_server screens) | Superseded by Renga's `MultiHead.h` (2026-11-20); remaining points are R-19 | GPU stage |
-| R-7 | Variable refresh rate | Proposed, P1 | GPU stage |
-| R-8 | Resizable BAR in the PCI bus manager | Proposed, P1 | GPU stage |
-| R-9 | Shutdown and suspend/resume for drivers | Proposed: shutdown P1, suspend P2 | GPU stage |
-| R-10 | Display power: DPMS on idle, per display | Proposed, P2 | GPU stage |
-| R-11 | Gamma and colour LUTs | Proposed, P2 | GPU stage |
-| R-12 | Overlay planes used by app_server (video, direct scanout) | Proposed, P2 (interface is R-1) | GPU stage |
-| R-13 | GPU monitoring interface (temperature, clocks, load, VRAM) | Proposed, P2 | GPU stage |
-| R-14 | Hardware video decode in the Media Kit | Proposed, P2 (FFmpeg with Vulkan accepted) | GPU stage |
-| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Proposed, P3 | later |
-| R-16 | Native Vulkan window surface: buffers presented through app_server | Accepted: GPU stage's Vulkan surface design | GPU stage |
+| R-1 | Vendor-neutral accelerant extension: buffer import/export, page flip with completion events, vblank events | Partly landed: fd passing and `GpuPresent.h` `744fa9b4` (batch 17). app_server side scheduled for the GPU stage (F-47), no batch fixed | F-35, F-47, F-58 |
+| R-2 | Scanout and window buffer export for privileged capture clients | Scheduled: GPU stage (F-47), with R-1; no batch fixed | F-47, F-31 |
+| R-3 | `futex()` wait/wake | In review: native `futex()` and robust mutexes, Renga PR #144 (batch 18), not landed; Quasar keeps its fallback | F-49 |
+| R-4 | Game mode notifications for drivers | Scheduled with game mode (F-50); no batch | F-50 |
+| R-5 | Long-term pinning of user pages for device DMA | Accepted in principle: GPU stage (F-47 checklist); no batch | F-35 (NVK coverage), F-48 |
+| R-6 | Several displays and hot-plug (display hooks, app_server screens) | Superseded by `MultiHead.h` (R-19). app_server does not read `event_fd()` yet | GPU stage |
+| R-7 | Variable refresh rate | Decided (A-13, 2026-12-14): batch 20, with the GPU stack | batch 20 |
+| R-8 | Resizable BAR in the PCI bus manager | Decided (A-13): batch 20 | batch 20 |
+| R-9 | Shutdown and suspend/resume for drivers | Decided (A-13): shutdown hook in batch 20; suspend is F-37, not started | batch 20 |
+| R-10 | Display power: DPMS on idle, per display | Decided (A-13): batch 20 | batch 20 |
+| R-11 | Gamma and colour LUTs | Decided (A-13): batch 20 | batch 20 |
+| R-12 | Overlay planes used by app_server (video, direct scanout) | Decided (A-13): batch 20 (interface is R-1's) | batch 20 |
+| R-13 | GPU monitoring interface (temperature, clocks, load, VRAM) | Decided (A-13): batch 20 | batch 20 |
+| R-14 | Hardware video decode in the Media Kit | Partly landed: ffmpeg6 6.1.6-101 with `--enable-vulkan` in the image (`50124e7e83`, batch 17). The NVK/NVDEC back end is Quasar's | GPU stage |
+| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Decided (A-13): batch 20 | batch 20 |
+| R-16 | Native Vulkan window surface: buffers presented through app_server | Accepted as the GPU stage's design (F-47); not built; decision 2 of `gpu-stack.md` | GPU stage |
 | R-17 | Small fixes: `eventfd()` in libroot, `user_fd_kernel_ioctl()` linkage, which image has the new headers | Landed: `0b53eaf9`, image `2026.11.13-devel-vulkan` | done |
 | R-1 amendment | Flips wait on a GPU semaphore, not a file | Landed: `f6b8442e` (plain-memory comment `2ca4e1f9`); implemented in the accelerant | done |
-| R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed: module `1424ffb4`, compositor `11591601`, first image `2026.11.20-batch4`; Quasar forwards the ioctls, GPU fences in progress | GPU stage |
-| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Accepted 2026-11-20: RengaPorts `mesa-26.3.0` recipe (`3621a65`), not built yet | Renga's next Mesa package |
-| R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: `MultiHead.h` version 2 (`a55e2329`); Quasar implements it | before multi-screen app_server |
+| R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences not written | done (Renga) |
+| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step (drop its Zink, libglvnd, `libEGL_mesa`) is open | Quasar |
+| R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
 
