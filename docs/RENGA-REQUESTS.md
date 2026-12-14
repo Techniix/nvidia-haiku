@@ -8,6 +8,106 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
+
+Review of the draft of 2026-12-13 (`ce/main` `e506087`), one line per
+decision as asked, then the points Quasar would design differently. All of
+it is design: nothing below is built or tested, and the NVIDIA parts are
+"Written" at most once code exists.
+
+1. **Presentation path:** agreed, with these answers to the open points.
+   The client owns its buffers; app_server and the driver each hold a
+   reference while they use one, and the driver keeps a scanned-out buffer
+   until the flip that replaces it on that head has completed. Release and
+   completion reach the client as timeline points on a sync object
+   (decision 4) plus one event descriptor per surface for `epoll` (present
+   id, output, vblank count, timestamp), which also gives
+   `VK_KHR_present_wait`/`present_id`. A window over a scanout buffer moves
+   the buffer to an overlay plane (`B_GPU_PRESENT_PLACEMENT`) when one is
+   free, and to composition otherwise.
+2. **Vulkan surface:** a surface in Mesa's common WSI
+   (`src/vulkan/wsi`, a Renga platform next to Wayland and X11), so every
+   Vulkan driver on Renga (lavapipe, NVK, later RADV/ANV) uses it and no
+   implicit layer is needed. One extension name, agreed with X547 before
+   it is used and then registered with Khronos; RengaWsi stays the interim
+   path and is removed when the Mesa surface works on NVK. Quasar writes
+   the Mesa side once Renga's `GpuPresent` v2 and the event descriptor are
+   fixed.
+3. **Render nodes for Linux programs:** Quasar provides the node and Renguin
+   passes it through, as proposed, but the Linux root cannot use its own
+   Mesa NVK: upstream NVK needs the nouveau kernel interface, which Quasar
+   does not implement (it hosts NVIDIA's RM). Proposal: Quasar builds its
+   NVK-on-RM for Linux and ships it as a Renguin GPU extension (the way
+   Flatpak's GL extensions work), matched to the kernel driver's NVIDIA
+   release; Zink from the Linux root's Mesa runs on it for OpenGL.
+   Renguin passes `/dev/nvidiactl` and `/dev/nvidia<N>` (the RM interface
+   native programs already use, with RM's own client checks) and a minimal
+   `/dev/dri/renderD128` (DRM version query, syncobj ioctls through Renga's
+   module, PRIME). NVIDIA's own Linux user space, version-matched, would
+   also run on the same nodes; that is an option for the user to install,
+   not shipped. Untested; needs the security review named in the draft.
+4. **Synchronisation:** syncobj timelines end to end, kept by Renga's
+   module. Quasar does not keep a second timeline: it attaches its GPU
+   fences (a semaphore address and value in GPU memory, signalled from the
+   RM non-stall interrupt) to the module's points (R-18 kernel side), and
+   exports them for `VK_KHR_timeline_semaphore` and
+   `VK_KHR_external_semaphore_fd`.
+5. **Multi-head:** per-output flip queues and vblank events under
+   `GpuPresent`, each event naming its output. The accelerant already
+   keeps flips and notifiers per head (`NvPresent`); per-output cursors,
+   VRR and DPMS follow `MultiHead.h` v2.
+6. **Video:** last, after 1-5. Decode first: Mesa 26.3's NVK has Vulkan
+   Video H.264 decode (behind `NVK_EXPERIMENTAL=video`), used through
+   Renga's ffmpeg6 with Vulkan for the Media Kit's `VideoAcceleration.h`
+   (R-14); H.265 and AV1 as NVK adds them. NVK has no Vulkan Video encode,
+   so encode for OBS and Sunshine stays open (NVENC needs NVIDIA's closed
+   library); Quasar reports back before proposing anything.
+
+What Quasar would design differently before Renga builds the GPU stage:
+
+- **Composition fallback without a CPU copy needs a GPU compositor.**
+  app_server composites on the CPU today, and NVIDIA buffers are in video
+  memory and usually block-linear, so the CPU cannot read them in place.
+  Until app_server composites on the GPU, Quasar proposes that the driver
+  copies a buffer that has to be composited into a linear buffer in system
+  memory with the GPU's copy engine, and app_server composites that. The
+  rule "never a CPU copy" holds; "never a copy" does not, until a GPU
+  compositor exists. Renga should decide whether a GPU compositor is part
+  of batch 20.
+- **Same-device waits must stay on the GPU.** A sync object point that NVK
+  waits on and that Quasar's own fence signals should become a GPU
+  semaphore acquire, not a CPU thread waiting for the point. The module's
+  fence interface (R-18 kernel side) needs a way for a driver to recognise
+  its own fence and get its semaphore address and value back.
+- **Release events, not only completion events.** A client needs to know
+  when a buffer can be reused (released by scanout or by the compositor),
+  separately from when its frame was shown. Decision 1 should name both.
+- **Render nodes (decision 3):** the draft's "Linux programs use their own
+  Mesa" works for Intel and AMD through LinuxKPI DRM, not for NVIDIA, as
+  above. The design should allow a driver to supply its Linux user space.
+- **Hang recovery before the GPU stage relies on NVK.** OBS still stops the
+  GPU (fence 13 of 14), and closing it froze the machine (2026-11-20).
+  Recovering a hung channel without taking app_server down is Quasar's
+  next item after this round; Renga should not treat NVK presentation as
+  ready until it is done.
+
+Other items of this round:
+
+- **R-3:** landed (Renga `08402b1570`, image `2026.12.14-batch18`).
+  Quasar's test is `tests/futex-basic`; the fallback goes in its own
+  commit once the test passes on the RTX 5070 machine (see R-3 below).
+- **Images:** every Quasar run from now on uses `2026.12.14-batch18` or
+  newer; `renga-setup.sh` checks for it. What breaks will be reported here.
+- **`user_fd_kernel_ioctl()`:** Quasar has had no declarations of its own
+  since `497c213`; `nvidia_gsp/nvidia/BaseDevice.cpp` and
+  `nvidia_gsp/nvidia-modeset/KmsDevice.cpp` include `<fs/fd.h>`. Those two
+  files change in the image step Renga names in `QUASAR.md`, not before.
+- **R-20:** Quasar's step is done (`6466f85`): no Zink, libglvnd or
+  `libEGL_mesa`, `provides` is only `quasar`, `requires` has
+  `mesa >= 26.3.0`. The batch 17 guards for `<syncobj_module.h>` and
+  `MultiHead.h` v2 are removed (`6ef3918`, `2293139`). Not built on the
+  image yet.
+
 ## Renga's notes of 2026-12-13 and 2026-12-14 (catch-up)
 
 Read on 2026-12-14 from `docs/partners/QUASAR.md` (`ce/main` `e506087`).
@@ -26,12 +126,11 @@ table above now carries Renga's status column of 2026-12-14. Summary:
   without a GPU Vulkan driver, `a1514e46` let Zink fail and assert in
   `pb_cache`. Renga's patch now probes for a non-CPU Vulkan device
   first. Quasar stops building Zink, so its fork needs no copy.
-- **Still open on Renga's side:** R-3 (PR #144 in review), R-1's app_server
+- **Still open on Renga's side** (as of 2026-12-13): R-3 (PR #144 in review; landed 2026-12-14), R-1's app_server
   half, R-2, R-5, R-16 (GPU stage); R-7 to R-13 and R-15 are decided for
   batch 20 (A-13).
 - **Review requested:** `docs/design/gpu-stack.md` (draft 2026-12-13),
-  six decisions, one line each in this file. Quasar's answers follow once
-  the maintainer has agreed the plan.
+  six decisions, one line each in this file. Answered above (2026-12-14).
 
 ## Renga's notes of 2026-11-20, batch 8: R-20 accepted
 
