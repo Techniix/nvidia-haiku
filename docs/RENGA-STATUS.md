@@ -67,7 +67,7 @@ workarounds still in the tree, why each exists, and what removes it.
 | ~~`eventfd` from libgnu, with fallback declarations~~ | | Removed: `eventfd()` is in libroot (Renga `0b53eaf9`) | — |
 | ~~Quasar's own declarations of `user_fd_kernel_ioctl()`~~ | | Removed: `<fs/fd.h>` is right since Renga `0b53eaf9` | — |
 | ~~Copies of `GpuPresent.h` and `HardwareCursor.h`~~ | | Removed: Renga images from `2026.11.13-devel-vulkan` install both; `renga-setup.sh` checks for them | — |
-| CPU waits in NVK's RM sync code use OS event objects and timed polling | No futex | `futex()` (R-3) | Renga F-49 |
+| CPU waits in NVK's RM sync code use OS event objects and timed polling; Mesa's `util/futex` has no Haiku case | No futex | `futex()` (R-3) landed in Renga `08402b1570`, image `2026.12.14-batch18`; `tests/futex-basic` written (passes on Linux), not yet run on Renga. The fallback goes in its own commit once it passes | Hardware run on batch 18 |
 | ~~`<add-ons/graphics/MultiHead.h>` optional at build time (`QUASAR_HAVE_MULTI_HEAD`)~~ | | Removed 2026-12-14: version 2 is required (an older header is a build error), and `renga-setup.sh` checks for it | — |
 | ~~`<syncobj_module.h>` optional at build time~~ | | Removed 2026-12-14: the header is required, and `renga-setup.sh` asks for image `2026.12.05-batch17` or newer | — |
 | OBS Studio: GPU work stops about 3 s after startup (fence 13 of 14, no RC error, no pending acquire; re-ringing the doorbell does nothing), and closing OBS then froze the machine | Open | `renga-test.sh` now runs OBS under `NVK_DEBUG=push_sync` to print the hung commands, and packs the report before closing OBS | Next run |

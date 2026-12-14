@@ -57,6 +57,12 @@ echo "Building egl-surfaceless-threads"
 $CC $CFLAGS -I"$vkInclude" -o "$out/egl-surfaceless-threads" \
 	"$testsDir/egl-surfaceless-threads.c" $eglLib $threadLib
 
+echo "Building futex-basic"
+# Renga's futex() is in libroot (R-3, image 2026.12.14-batch18); on Linux the
+# test calls the system call, so it can be checked there too.
+# shellcheck disable=SC2086
+$CC $CFLAGS -o "$out/futex-basic" "$testsDir/futex-basic.c" $threadLib
+
 echo "Built into $out"
 
 [ "$1" = run ] || exit 0
@@ -70,6 +76,7 @@ run() {
 		status=1
 	fi
 }
+run "$out/futex-basic"
 run "$out/vk-binary-wait-reuse"
 run "$out/vk-binary-wait-reuse" --no-thread
 run "$out/egl-surfaceless-threads" --seconds 60

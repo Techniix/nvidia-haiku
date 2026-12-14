@@ -331,6 +331,8 @@ do_run() {
 		say "Building the GPU tests"
 		if with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh"; then
 			local t="$base/tests/build.$(getarch 2>/dev/null || uname -m)"
+			# Renga's futex() (R-3), before Quasar's Mesa relies on it.
+			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
 			probe_matrix vk-binary-wait-reuse.immediate 120 "$t/vk-binary-wait-reuse" --no-thread
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45

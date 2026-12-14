@@ -502,7 +502,7 @@ Renga will name the header path and kernel API when the module lands.
 | --- | --- | --- | --- |
 | R-1 | Vendor-neutral accelerant extension: buffer import/export, page flip with completion events, vblank events | Partly landed: fd passing and `GpuPresent.h` `744fa9b4` (batch 17). app_server side scheduled for the GPU stage (F-47), no batch fixed | F-35, F-47, F-58 |
 | R-2 | Scanout and window buffer export for privileged capture clients | Scheduled: GPU stage (F-47), with R-1; no batch fixed | F-47, F-31 |
-| R-3 | `futex()` wait/wake | In review: native `futex()` and robust mutexes, Renga PR #144 (batch 18), not landed; Quasar keeps its fallback | F-49 |
+| R-3 | `futex()` wait/wake | Landed: Renga `08402b1570` (PR #144), image `2026.12.14-batch18`. Quasar's test (`tests/futex-basic`) is written; not yet run on that image. Quasar's fallback stays until it passes | F-49 |
 | R-4 | Game mode notifications for drivers | Scheduled with game mode (F-50); no batch | F-50 |
 | R-5 | Long-term pinning of user pages for device DMA | Accepted in principle: GPU stage (F-47 checklist); no batch | F-35 (NVK coverage), F-48 |
 | R-6 | Several displays and hot-plug (display hooks, app_server screens) | Superseded by `MultiHead.h` (R-19). app_server does not read `event_fd()` yet | GPU stage |
@@ -650,7 +650,32 @@ app_server.
 ## R-3 `futex()`
 
 No change requested: F-49 as designed (private and shared, timeouts) covers
-Mesa's `util/futex`. Quasar adds the Mesa case once it lands.
+Mesa's `util/futex`. Landed in Renga `08402b1570`, image
+`2026.12.14-batch18` (2026-12-14).
+
+Quasar's check before relying on it: `tests/futex-basic` runs the two calls
+Mesa's `util/futex.c` makes (`FUTEX_WAKE`, and `FUTEX_WAIT_BITSET` with an
+absolute `CLOCK_MONOTONIC` deadline and no private flag), plus relative
+timeouts, private operations, wake counts, bitsets, `FUTEX_CMP_REQUEUE`, a
+word shared with a forked process, and a round-trip timing against a
+pthread mutex and condition variable as the baseline. It passes on Linux
+6.x (checked 2026-12-14, so the test itself is right); `renga-test.sh`
+runs it first.
+
+What the fallback is, and what replaces it once the test passes on the
+RTX 5070 machine:
+
+- Mesa's `util/futex.h` has no Haiku case, so in Quasar's NVK build
+  `simple_mtx` and `util_queue_fence` use a C11 mutex and condition
+  variable. With futex they use their futex paths, as on Linux.
+- NVK's RM sync code (`nvkmd_nvrm_sync.c`) polls every 250 us for a
+  `VK_SYNC_WAIT_PENDING` wait (a value submitted by another thread), which
+  has no GPU event to wait on. With futex the submit side wakes a word in
+  the sync's shared header, and the wait sleeps on it.
+
+Both are changes to Quasar's Mesa fork, so they affect only Quasar's NVK.
+Whether Renga's mesa package takes the `util/futex` part is Renga's
+choice; Quasar will offer the commit once it is tested.
 
 ## R-4 Game mode notifications
 
