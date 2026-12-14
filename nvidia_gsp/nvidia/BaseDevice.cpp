@@ -63,12 +63,10 @@ NvHaikuBaseDeviceHandle::~NvHaikuBaseDeviceHandle()
 
 	rm_cleanup_file_private(nullptr, &fDevice->fNvState, &fNvfp);
 
-#if QUASAR_HAVE_SYNCOBJ
 	// The free hook: no request can still be running on this descriptor.
 	// Objects shared through descriptors or other files live on.
 	if (fSyncobjFile != nullptr)
 		NvHaikuDriver::Instance().Syncobj()->close_file(fSyncobjFile);
-#endif
 	mutex_destroy(&fSyncobjLock);
 
     if (fMmapContext.valid)
@@ -95,7 +93,6 @@ NvHaikuBaseDeviceHandle::~NvHaikuBaseDeviceHandle()
 */
 status_t NvHaikuBaseDeviceHandle::SyncobjIoctl(uint32 op, void *data, size_t len)
 {
-#if QUASAR_HAVE_SYNCOBJ
 	syncobj_module_info *module = NvHaikuDriver::Instance().Syncobj();
 	if (module == nullptr || !module->is_syncobj_ioctl(op))
 		return B_DEV_INVALID_IOCTL;
@@ -116,10 +113,6 @@ status_t NvHaikuBaseDeviceHandle::SyncobjIoctl(uint32 op, void *data, size_t len
 	// The module copies from and to the caller's buffer itself (user or
 	// kernel address, as we got it) and takes the size from op.
 	return module->ioctl(file, op, data, len);
-#else
-	(void)op; (void)data; (void)len;
-	return B_DEV_INVALID_IOCTL;
-#endif
 }
 
 status_t NvHaikuBaseDeviceHandle::Close()

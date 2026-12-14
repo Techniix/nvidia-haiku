@@ -69,7 +69,7 @@ workarounds still in the tree, why each exists, and what removes it.
 | ~~Copies of `GpuPresent.h` and `HardwareCursor.h`~~ | | Removed: Renga images from `2026.11.13-devel-vulkan` install both; `renga-setup.sh` checks for them | — |
 | CPU waits in NVK's RM sync code use OS event objects and timed polling | No futex | `futex()` (R-3) | Renga F-49 |
 | `<add-ons/graphics/MultiHead.h>` optional at build time (`QUASAR_HAVE_MULTI_HEAD`, `accelerant/NvMultiHead.h`), and only version 2 or later is used | Image 143b8c30 has no header; `2026.11.20-batch4` has version 1 | The header required with the image check | The first image with version 2 |
-| `<syncobj_module.h>` optional at build time (`nvidia_gsp/nvidia/Syncobj.h`) | Image 143b8c30, used by the current hardware tests, predates Renga's syncobj module (`1424ffb4`) | The header required, and setup's image check asking for an image that has it | A Renga image with the module |
+| ~~`<syncobj_module.h>` optional at build time~~ | | Removed 2026-12-14: the header is required, and `renga-setup.sh` asks for image `2026.12.05-batch17` or newer | — |
 | OBS Studio: GPU work stops about 3 s after startup (fence 13 of 14, no RC error, no pending acquire; re-ringing the doorbell does nothing), and closing OBS then froze the machine | Open | `renga-test.sh` now runs OBS under `NVK_DEBUG=push_sync` to print the hung commands, and packs the report before closing OBS | Next run |
 | Doorbells rung again after a 3 s CPU stall | Recovery and diagnosis for a lost-doorbell bug | Removed once hardware shows the submit fences prevent it. First evidence 2026-11-20: 15 OBS-pattern runs, about 3.3 million frames, no stall and no re-ring report | One OBS session |
 

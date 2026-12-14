@@ -84,11 +84,9 @@ NvHaikuDriver::~NvHaikuDriver()
 
 	fIntrSafePool.ReclaimAll();
 
-#if QUASAR_HAVE_SYNCOBJ
 	if (fSyncobj != nullptr) {
 		put_module(B_SYNCOBJ_MODULE_NAME);
 	}
-#endif
 
 	if (fPCI != nullptr) {
 		put_module(B_PCI_MODULE_NAME);
@@ -106,16 +104,11 @@ status_t NvHaikuDriver::Init()
 	// works on the descriptor NVK already has, and the submit path can
 	// attach GPU fences to the handles the program passes in. Without the
 	// module the syncobj ioctls are simply not answered.
-#if QUASAR_HAVE_SYNCOBJ
 	if (get_module(B_SYNCOBJ_MODULE_NAME, (module_info**)&fSyncobj) < B_OK) {
 		dprintf("nvidia: %s not found, DRM sync objects unavailable\n",
 			B_SYNCOBJ_MODULE_NAME);
 		fSyncobj = nullptr;
 	}
-#else
-	dprintf("nvidia: built without <syncobj_module.h>, DRM sync objects "
-		"unavailable\n");
-#endif
 
 	fIntrSafePool.Maintain();
 

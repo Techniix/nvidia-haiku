@@ -83,13 +83,19 @@ done
 
 # Quasar builds against Renga's own headers: the GPU presentation and
 # cursor interfaces with the R-1 semaphore fields (Renga f6b8442e), eventfd in
-# libroot, and user_fd_kernel_ioctl() with C linkage (0b53eaf9). Images from
-# 2026.11.13-devel-vulkan on have them, with haiku_devel installed.
+# libroot, user_fd_kernel_ioctl() with C linkage (0b53eaf9), the DRM sync
+# object module (1424ffb4) and MultiHead.h version 2 (a55e2329). Images from
+# 2026.12.05-batch17 on have them all, with haiku_devel installed; that image
+# also carries the mesa 26.3.0 package Quasar's OpenGL comes from (R-20).
 H=/boot/system/develop/headers
+multiHeadVersion="$(sed -n 's/^#define[[:space:]]*B_MULTI_HEAD_VERSION[[:space:]]*\([0-9]*\).*/\1/p' \
+	"$H/os/add-ons/graphics/MultiHead.h" 2>/dev/null)"
 if ! grep -qs B_GPU_PRESENT_SEMAPHORES "$H/os/add-ons/graphics/GpuPresent.h" ||
 		[ ! -f "$H/os/add-ons/graphics/HardwareCursor.h" ] ||
-		[ ! -f "$H/posix/sys/eventfd.h" ]; then
-	echo "renga-setup: this Renga image is too old for Quasar: it needs Renga image 2026.11.13-devel-vulkan or newer (GpuPresent.h with semaphores, HardwareCursor.h, eventfd in libroot). Update Renga, then run setup again." >&2
+		[ ! -f "$H/posix/sys/eventfd.h" ] ||
+		[ -z "$(find "$H" -name syncobj_module.h -print -quit 2>/dev/null)" ] ||
+		[ "${multiHeadVersion:-0}" -lt 2 ]; then
+	echo "renga-setup: this Renga image is too old for Quasar: it needs Renga image 2026.12.05-batch17 or newer (GpuPresent.h with semaphores, HardwareCursor.h, eventfd in libroot, syncobj_module.h, MultiHead.h version 2). Update Renga, then run setup again." >&2
 	exit 1
 fi
 
