@@ -82,11 +82,9 @@ private:
 	std::unique_ptr<NvPresent> fPresent;
 	bool fIsClone = false;
 
-#if QUASAR_HAVE_MULTI_HEAD
 	// Several displays (<add-ons/graphics/MultiHead.h>), created on first
 	// request; output 0 is this accelerant's classic display.
 	std::unique_ptr<NvMultiHead> fMultiHead;
-#endif
 
 	void CursorImageChanged();
 
@@ -139,10 +137,8 @@ public:
 	uint32 HwHeadOf(uint32 output) const;
 	uint32 OutputOf(uint32 hwHead) const;
 
-#if QUASAR_HAVE_MULTI_HEAD
 	NvMultiHead *MultiHead();
 	void AdoptClassicMode(const NvKmsMode *mode, NvKmsBitmap &&frameBuffer);
-#endif
 };
 
 
@@ -276,9 +272,7 @@ NvAccelerant::~NvAccelerant()
 	// The presenter's event thread calls into the multi-head table (hot-plug,
 	// head mapping): stop it first.
 	fPresent.reset();
-#if QUASAR_HAVE_MULTI_HEAD
 	fMultiHead.reset();
-#endif
 }
 
 void NvAccelerant::Uninit()
@@ -511,13 +505,10 @@ void NvAccelerant::SetDisplayMode(display_mode* modeToSet)
 
 	fOldFramebuffer = std::move(fFramebuffer);
 	fFramebuffer = std::move(newFramebuffer);
-#if QUASAR_HAVE_MULTI_HEAD
 	if (fMultiHead)
 		fMultiHead->ClassicModeSet();
-#endif
 }
 
-#if QUASAR_HAVE_MULTI_HEAD
 /*!	set_configuration() (MultiHead.h version 2) set output 0 together with
 	the other outputs in one NVKMS request: take over its mode and frame
 	buffer, so the classic hooks report what is on screen, and put the
@@ -543,7 +534,6 @@ void NvAccelerant::AdoptClassicMode(const NvKmsMode *mode, NvKmsBitmap &&frameBu
 		}
 	}
 }
-#endif
 
 void NvAccelerant::GetDisplayMode(display_mode* currentMode)
 {
@@ -877,11 +867,9 @@ const gpu_present_hooks *NvAccelerant::PresentHooks()
 				return NvAccelerant::Instance()->OutputOf(hwHead);
 			},
 			.hotplug = []() {
-#if QUASAR_HAVE_MULTI_HEAD
 				NvAccelerant *accelerant = NvAccelerant::Instance();
 				if (accelerant != nullptr && accelerant->fMultiHead)
 					accelerant->fMultiHead->Hotplug();
-#endif
 			},
 		};
 		fPresent = std::make_unique<NvPresent>(context);
@@ -895,10 +883,8 @@ const gpu_present_hooks *NvAccelerant::PresentHooks()
 NvHandle NvAccelerant::ScanoutMemory(NvU32 head, gpu_buffer_desc *desc)
 {
 	if (head != fHead) {
-#if QUASAR_HAVE_MULTI_HEAD
 		if (fMultiHead)
 			return fMultiHead->ScanoutMemory(fMultiHead->OutputOf(head), desc);
-#endif
 		return 0;
 	}
 	if (!fFramebuffer.IsSet())
@@ -918,23 +904,18 @@ NvHandle NvAccelerant::ScanoutMemory(NvU32 head, gpu_buffer_desc *desc)
 // table only output 0, the classic display on fHead, exists.
 uint32 NvAccelerant::HwHeadOf(uint32 output) const
 {
-#if QUASAR_HAVE_MULTI_HEAD
 	if (fMultiHead)
 		return fMultiHead->HwHeadOf(output);
-#endif
 	return output == 0 ? fHead : kNvNoHead;
 }
 
 uint32 NvAccelerant::OutputOf(uint32 hwHead) const
 {
-#if QUASAR_HAVE_MULTI_HEAD
 	if (fMultiHead)
 		return fMultiHead->OutputOf(hwHead);
-#endif
 	return hwHead == fHead ? 0 : kNvNoHead;
 }
 
-#if QUASAR_HAVE_MULTI_HEAD
 NvMultiHead *NvAccelerant::MultiHead()
 {
 	// Like GPU presentation, only app_server's instance drives displays.
@@ -963,17 +944,14 @@ NvMultiHead *NvAccelerant::MultiHead()
 	return fMultiHead.get();
 }
 
-#endif	// QUASAR_HAVE_MULTI_HEAD
 
 // The cursor image is the classic hooks', shared by every output.
 void NvAccelerant::CursorImageChanged()
 {
-#if QUASAR_HAVE_MULTI_HEAD
 	if (!fMultiHead)
 		return;
 	fMultiHead->SetCursorImage(fCursor.IsSet() ? fCursor.Surface().Get() : 0,
 		fCursorHotSpot.x, fCursorHotSpot.y);
-#endif
 }
 
 
@@ -1045,7 +1023,6 @@ static bool HardwareCursorEnabled()
 }
 
 
-#if QUASAR_HAVE_MULTI_HEAD
 // #pragma mark - multi-head table
 
 
@@ -1214,7 +1191,6 @@ static const multi_head_hooks *MultiHeadHooks()
 	};
 	return &sHooks;
 }
-#endif	// QUASAR_HAVE_MULTI_HEAD
 
 
 _EXPORT void *get_accelerant_hook(uint32 feature, void *data)
@@ -1588,7 +1564,6 @@ _EXPORT void *get_accelerant_hook(uint32 feature, void *data)
 			}
 		}
 
-#if QUASAR_HAVE_MULTI_HEAD
 		// Renga's several-displays table (provisional, MultiHead.h; R-19).
 		// The table itself; NULL for clones, which drive no display.
 		case B_MULTI_HEAD_HOOKS: {
@@ -1601,7 +1576,6 @@ _EXPORT void *get_accelerant_hook(uint32 feature, void *data)
 				return nullptr;
 			}
 		}
-#endif
 
 		default:
 			return nullptr;

@@ -8,7 +8,6 @@
 
 #include "NvMultiHead.h"
 
-#if QUASAR_HAVE_MULTI_HEAD
 
 #include <errno.h>
 #include <string.h>
@@ -861,4 +860,3 @@ NvMultiHead::Hotplug()
 		eventfd_write(fEventFd, 1);
 }
 
-#endif	// QUASAR_HAVE_MULTI_HEAD

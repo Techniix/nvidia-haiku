@@ -41,29 +41,14 @@
 // No head / no output, in the output <-> hardware head mapping.
 static const uint32_t kNvNoHead = ~(uint32_t)0;
 
-// <add-ons/graphics/MultiHead.h> is in Renga's development headers from the
-// first image after 2026-11-20. The image the current hardware tests use
-// (143b8c30) predates it, so until renga-setup.sh can require a newer image
-// the table is built only when the header is there (docs/RENGA-STATUS.md,
-// transitional code). Without it the accelerant offers no B_MULTI_HEAD_HOOKS,
-// exactly as an accelerant that does not implement the table.
-//
-// Quasar implements version 2 (set_configuration()). Image 2026.11.20-batch4
-// carries version 1, which Quasar no longer builds against: the table is
-// compiled only with version 2 or later.
-#if __has_include(<add-ons/graphics/MultiHead.h>)
-#	include <Accelerant.h>
-#	include <add-ons/graphics/MultiHead.h>
-#	if B_MULTI_HEAD_VERSION >= 2
-#		define QUASAR_HAVE_MULTI_HEAD 1
-#	else
-#		define QUASAR_HAVE_MULTI_HEAD 0
-#	endif
-#else
-#	define QUASAR_HAVE_MULTI_HEAD 0
+// <add-ons/graphics/MultiHead.h> version 2 (set_configuration()) is in
+// Renga's development headers on every image from 2026.12.05-batch17 on,
+// which tools/renga-setup.sh requires.
+#include <Accelerant.h>
+#include <add-ons/graphics/MultiHead.h>
+#if B_MULTI_HEAD_VERSION < 2
+#	error "Quasar needs MultiHead.h version 2 or later (Renga image 2026.12.05-batch17)"
 #endif
-
-#if QUASAR_HAVE_MULTI_HEAD
 
 #include <atomic>
 #include <memory>
@@ -179,4 +164,3 @@ private:
 	int32 fCursorHotX = 0, fCursorHotY = 0;
 };
 
-#endif	// QUASAR_HAVE_MULTI_HEAD
