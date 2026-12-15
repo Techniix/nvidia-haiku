@@ -604,7 +604,7 @@ Renga will name the header path and kernel API when the module lands.
 | --- | --- | --- | --- |
 | R-1 | Vendor-neutral accelerant extension: buffer import/export, page flip with completion events, vblank events | Partly landed: fd passing and `GpuPresent.h` `744fa9b4` (batch 17). app_server side scheduled for the GPU stage (F-47), no batch fixed | F-35, F-47, F-58 |
 | R-2 | Scanout and window buffer export for privileged capture clients | Scheduled: GPU stage (F-47), with R-1; no batch fixed | F-47, F-31 |
-| R-3 | `futex()` wait/wake | Landed: Renga `08402b1570` (PR #144), image `2026.12.14-batch18`. Quasar's test (`tests/futex-basic`) is written; not yet run on that image. Quasar's fallback stays until it passes | F-49 |
+| R-3 | `futex()` wait/wake | Landed: Renga `08402b1570` (PR #144), image `2026.12.14-batch18`. Quasar uses it (Mesa `d214eccd`, `97b1cade`, written 2026-12-14); `tests/futex-basic` not yet run on that image | F-49 |
 | R-4 | Game mode notifications for drivers | Scheduled with game mode (F-50); no batch | F-50 |
 | R-5 | Long-term pinning of user pages for device DMA | Accepted in principle: GPU stage (F-47 checklist); no batch | F-35 (NVK coverage), F-48 |
 | R-6 | Several displays and hot-plug (display hooks, app_server screens) | Superseded by `MultiHead.h` (R-19). app_server does not read `event_fd()` yet | GPU stage |
@@ -622,6 +622,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-1 amendment | Flips wait on a GPU semaphore, not a file | Landed: `f6b8442e` (plain-memory comment `2ca4e1f9`); implemented in the accelerant | done |
 | R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences not written | done (Renga) |
 | R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step written 2026-12-14 (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`); not yet built on the batch 17 image | Quasar |
+| R-21 | `futex()` on a page mapped from a device driver and shared between processes | Proposed 2026-12-14 (question first; not a blocker) | F-49 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -778,6 +779,34 @@ RTX 5070 machine:
 Both are changes to Quasar's Mesa fork, so they affect only Quasar's NVK.
 Whether Renga's mesa package takes the `util/futex` part is Renga's
 choice; Quasar will offer the commit once it is tested.
+
+Written 2026-12-14 at the maintainer's request, ahead of the test run:
+`d214eccd` (`util/futex`: Renga's `futex()` on Haiku, outside
+`src/nouveau`) and `97b1cade` (the RM back end's pending waits sleep on a
+per-device futex word). What remains is in R-21.
+
+## R-21 `futex()` on driver-mapped shared memory
+
+Proposed 2026-12-14. Not a blocker.
+
+NVK's shareable sync objects keep their state in a 4 KiB page of GPU
+(GART) memory allocated by Quasar's kernel driver, mapped into each process
+that imports the sync (Vulkan `OPAQUE_FD` export). A `VK_SYNC_WAIT_PENDING`
+wait on such a sync waits for another process to submit a signal. Quasar
+would like that waiter to sleep with `futex()` on a 32-bit word in that page
+(without `FUTEX_PRIVATE_FLAG`), woken by the other process through its own
+mapping of the same page.
+
+Question: does Renga's shared `futex()` key such a word by the physical page
+(or area and offset), so that two processes mapping the same driver-allocated
+memory at different addresses meet on the same futex? The mapping is a
+driver area (Quasar's `mmap` of `/dev/graphics/nvidia<N>`), not `MAP_SHARED`
+anonymous memory or a file.
+
+If it does, Quasar moves that wait to the shared word and the remaining
+250 us re-checks go. If it does not, Quasar asks for it here and keeps the
+re-checks until then. Today those waits still re-check every 250 us
+(Mesa `97b1cade`, documented there and in `RENGA-STATUS.md`).
 
 ## R-4 Game mode notifications
 

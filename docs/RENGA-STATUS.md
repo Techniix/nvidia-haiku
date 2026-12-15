@@ -46,6 +46,27 @@ and says nothing about behaviour.
   submitted by a person. Earlier commits on `renga` and `renga-26.3`
   predate the decision and lack the trailer; they are not rewritten, since
   both branches are published.
+- **Standing rules for AI-written Mesa and NVK changes (2026-12-14,
+  maintainer's decision).** Mesa's `AGENTS.md` asks AI agents not to change
+  `src/nouveau`; the maintainer has decided that this fork continues to,
+  under these rules, which later sessions follow without asking again:
+  1. Nothing from `src/nouveau`, or anything else AI-written, is ever
+     submitted to Mesa's GitLab or sent to nouveau developers. Anything
+     that should go upstream is written or rewritten by the maintainer and
+     sent in his own name.
+  2. Every commit that touches `src/nouveau` carries `Generated-by: LLM`
+     (and the marker word), and such changes stay on a clearly named
+     Renga-specific branch (`renga-26.3` today), so they are easy to
+     identify, review or drop.
+  3. The footprint in `src/nouveau` stays as small as possible. Renga- and
+     Haiku-specific logic goes outside it (Quasar's own code, Mesa's Haiku
+     platform files, `src/util`, a Renga winsys layer); changes inside it
+     are thin hooks, or confined to the RM back end
+     (`src/nouveau/vulkan/nvkmd/nvrm`), which is Quasar's own. Each commit
+     message states the reason for the change.
+  4. NVIDIA's proprietary binaries are never disassembled or analysed, and
+     no tool that does so is used. Sources are NVIDIA's open kernel
+     modules, open headers and public documentation only.
 - **Mesa 26.3 (2026-11-13).** The branch is now `renga-26.3`: the same
   commits re-applied on Mesa 26.3 (three build-file conflicts, described in
   its first commit), for NVK's Vulkan Video decode and the other NVK changes
@@ -67,7 +88,7 @@ workarounds still in the tree, why each exists, and what removes it.
 | ~~`eventfd` from libgnu, with fallback declarations~~ | | Removed: `eventfd()` is in libroot (Renga `0b53eaf9`) | — |
 | ~~Quasar's own declarations of `user_fd_kernel_ioctl()`~~ | | Removed: `<fs/fd.h>` is right since Renga `0b53eaf9` | — |
 | ~~Copies of `GpuPresent.h` and `HardwareCursor.h`~~ | | Removed: Renga images from `2026.11.13-devel-vulkan` install both; `renga-setup.sh` checks for them | — |
-| CPU waits in NVK's RM sync code use OS event objects and timed polling; Mesa's `util/futex` has no Haiku case | No futex | `futex()` (R-3) landed in Renga `08402b1570`, image `2026.12.14-batch18`; `tests/futex-basic` written (passes on Linux), not yet run on Renga. The fallback goes in its own commit once it passes | Hardware run on batch 18 |
+| CPU waits in NVK's RM sync code: `VK_SYNC_WAIT_PENDING` polled every 250 us; Mesa's `util/futex` had no Haiku case | No futex | Written 2026-12-14 (crosscheck only): `util/futex` uses Renga's `futex()` (`d214eccd`), and pending waits sleep on a per-device futex word (`97b1cade`). Still 250 us re-checks for a pending wait on a shareable sync signalled by another process (R-21) and a completion wait without a wake event. `tests/futex-basic` passes on Linux; not yet run on Renga. R-3 becomes "Landed, tested" when it passes there | Hardware run on batch 18; R-21 |
 | ~~`<add-ons/graphics/MultiHead.h>` optional at build time (`QUASAR_HAVE_MULTI_HEAD`)~~ | | Removed 2026-12-14: version 2 is required (an older header is a build error), and `renga-setup.sh` checks for it | — |
 | ~~`<syncobj_module.h>` optional at build time~~ | | Removed 2026-12-14: the header is required, and `renga-setup.sh` asks for image `2026.12.05-batch17` or newer | — |
 | OBS Studio: GPU work stops about 3 s after startup (fence 13 of 14, no RC error, no pending acquire; re-ringing the doorbell does nothing), and closing OBS then froze the machine | Open | `renga-test.sh` now runs OBS under `NVK_DEBUG=push_sync` to print the hung commands, and packs the report before closing OBS | Next run |

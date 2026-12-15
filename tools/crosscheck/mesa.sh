@@ -190,6 +190,9 @@ for c in VC1DEC H264ENC H265DEC H265ENC AV1DEC AV1ENC VP9DEC MPEG12DEC JPEGDEC; 
 	defs+=(-DVIDEO_CODEC_$c=0)
 done
 defs+=(-DVIDEO_CODEC_H264DEC=1)
+# meson's header checks that the Renga headers answer (meson.build's
+# check_header list): futex() since Renga 08402b1570 (R-3).
+[ -f "$H/posix/sys/futex.h" ] && defs+=(-DHAVE_SYS_FUTEX_H)
 
 inc=(-I"$M/include" -I"$M/src" -I"$gen" -I"$M/src/nouveau/headers"
 	-I"$M/src/nouveau/headers/nvidia/classes" -I"$M/src/nouveau/winsys"
