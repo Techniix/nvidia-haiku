@@ -98,10 +98,13 @@ Other items of this round:
   commit once the test passes on the RTX 5070 machine (see R-3 below).
 - **Images:** every Quasar run from now on uses `2026.12.14-batch18` or
   newer; `renga-setup.sh` checks for it. What breaks will be reported here.
-- **`user_fd_kernel_ioctl()`:** Quasar has had no declarations of its own
-  since `497c213`; `nvidia_gsp/nvidia/BaseDevice.cpp` and
-  `nvidia_gsp/nvidia-modeset/KmsDevice.cpp` include `<fs/fd.h>`. Those two
-  files change in the image step Renga names in `QUASAR.md`, not before.
+- **`user_fd_kernel_ioctl()`:** nothing left to change. Quasar has had no
+  declarations of its own since `497c213` (2026-11-13);
+  `nvidia_gsp/nvidia/BaseDevice.cpp` and
+  `nvidia_gsp/nvidia-modeset/KmsDevice.cpp` include `<fs/fd.h>` and use
+  the C symbol Renga exports since `0b53eaf9`. Renga's note of 2026-12-15
+  still lists two hand-written declarations; they no longer exist. The
+  "Upstream header bug" note below now says Renga fixed it.
 - **R-20:** Quasar's step is done (`6466f85`): no Zink, libglvnd or
   `libEGL_mesa`, `provides` is only `quasar`, `requires` has
   `mesa >= 26.3.0`. The batch 17 guards for `<syncobj_module.h>` and
@@ -1332,11 +1335,13 @@ Quasar serves both from the same NVKMS event stream.
 
 ## Upstream header bug: `user_fd_kernel_ioctl()`
 
-Not a request, a note for whoever touches it. `headers/private/kernel/fs/fd.h`
-declares `user_fd_kernel_ioctl(int, ulong, void*, size_t)` inside
-`extern "C"`, but `src/system/kernel/fs/fd.cpp` defines it in C++ with
-`uint32 op`, which is a different, C++-mangled symbol. Code that uses the
-header links against nothing. Quasar declares the C++ form itself
-(`BaseDevice.cpp`, `KmsDevice.cpp`). If the definition is fixed to match the
-header (C linkage), Quasar's two declarations must change in the same step,
-or Quasar stops linking. The same mismatch is likely in stock Haiku.
+Fixed in Renga. `headers/private/kernel/fs/fd.h` declares
+`user_fd_kernel_ioctl(int, ulong, void*, size_t)` inside `extern "C"`, but
+the kernel defined it in C++ with `uint32 op`, a different, C++-mangled
+symbol, so code using the header linked against nothing. Renga made the
+definition match the header in `0b53eaf9` (R-17, image
+`2026.11.13-devel-vulkan`) and keeps the old C++ symbol as a wrapper.
+Quasar dropped its own C++ declarations in `497c213`; `BaseDevice.cpp` and
+`KmsDevice.cpp` include `<fs/fd.h>`, and Quasar requires image
+`2026.12.14-batch18`, which has the fix. The mismatch is likely still open
+in stock Haiku.
