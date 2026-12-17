@@ -1189,6 +1189,18 @@ descriptors of the Vulkan images), so R-12's overlay plane shows them
 without a copy. Quasar provides the Vulkan side (NVK in Mesa 26.3, H.264;
 `docs/VIDEO.md`).
 
+**Seen on `batch/21-cp-tracker` (2026-12-17):** Displays gains "Hardware
+video decoding" (Automatic, Off, or a named back end), written as
+`backend <choice>` to `~/config/settings/system/video_acceleration` for
+libmedia. Quasar's back end is `nvk` (`add-ons/media/video_accelerators/
+nvk.so`), and it decodes only when NVK's video queue is on, which is the
+Graphics preferences' "Hardware video decoding (experimental)" switch
+(`video_decode`, off until the hardware run). With Displays on Automatic
+and that switch off, libmedia finds no NVK decoder and decodes in
+software, as intended. Quasar will turn its switch on by default once
+H.264 decode passes on the RTX 5070, so that Displays' Automatic is the
+only switch a user needs.
+
 ### R-15 Brightness, HDR and 10-bit (P3)
 
 - **Brightness of external monitors** through DDC/CI (MCCS VCP code 0x10)
@@ -1203,6 +1215,11 @@ without a copy. Quasar provides the Vulkan side (NVK in Mesa 26.3, H.264;
   other displays the same code needs a per-output call in `MultiHead.h`,
   for example `get_output_brightness(uint32 output, float*)` and
   `set_output_brightness(uint32 output, float)`.
+  **Seen on `batch/21-cp-tracker` (2026-12-17):** Displays shows its
+  brightness slider exactly when `BScreen::GetBrightness()` succeeds
+  (`displays_brightness` test), which is what this asked for; with
+  "Monitor brightness over DDC/CI" on, Quasar's hook gives it an external
+  monitor's brightness. Nothing more needed for the first display.
 - **10-bit output and HDR**: app_server is 8 bits per colour. When Renga
   takes this on, the driver side is a colour format in `display_config`
   (`B_RGBA1010102`) and HDR static metadata (CTA-861.3) per display; no
