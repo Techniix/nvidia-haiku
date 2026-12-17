@@ -338,6 +338,13 @@ do_run() {
 			# SYNC_FD export/import on the kernel's fences (R-18). Exit 3
 			# (shown as FAIL(3)) means the driver offered no SYNC_FD.
 			NVK_NVRM_DEBUG=1 step vk-sync-fd 120 "$t/vk-sync-fd"
+			# A Wayland window from NVK through Renga's compositor (wl_shm
+			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
+			# or no NVK presentation support; FAIL(2) a hang.
+			if [ -x "$t/vk-wayland-present" ]; then
+				XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/boot/system/var/run/user/$(id -u)}" \
+					step vk-wayland-present 120 "$t/vk-wayland-present"
+			fi
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
 			probe_matrix egl-threads.30fps 90 "$t/egl-surfaceless-threads" --seconds 20 --fps 30
 			probe_matrix egl-threads.pbuffer 90 "$t/egl-surfaceless-threads" --seconds 20 --pbuffer

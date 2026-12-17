@@ -87,6 +87,25 @@ processes, as on Linux with NVIDIA's stack.
   semaphore destroyed right after its export; it runs in
   `tools/renga-test.sh`.
 
+## Vulkan programs with Wayland windows
+
+Programs that make a Vulkan surface from a Wayland window
+(`VK_KHR_wayland_surface`), such as Linux programs under Renga's
+compositor, can now create swapchains on NVK (Mesa `e3ddc32d`, Built
+2026-12-17, not run on the RTX 5070). Before it, swapchain creation on NVK
+reached an unreachable branch in Mesa and crashed.
+
+- Frames go to the compositor through shared memory (wl_shm): the GPU
+  renders, the frame is copied into memory the compositor reads, and
+  `vkQueuePresentKHR` waits for the copy. It costs a copy per frame and
+  some latency; zero-copy presentation and explicit sync
+  (`wp_linux_drm_syncobj_v1`) come with render nodes (batch 20).
+- Nothing changes for applications, and there is no setting: the other
+  path does not exist in this build.
+- `tests/vk-wayland-present.c` opens a window, presents 300 frames,
+  recreates the swapchain and presents 150 more; it runs in
+  `tools/renga-test.sh`.
+
 ## All Vulkan and Zink applications: the Renga WSI
 
 On this branch presentation goes through NVK's swapchains with the RengaWsi

@@ -16,12 +16,18 @@ States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
   through them (Mesa `2ee91f1c`). The fences are Renga syncobj fences from
   `create_fence()`, signalled from a kernel thread, so the module's
   thread-context rule holds. Nothing new is needed from Renga.
-- **Explicit sync is off for NVK on Wayland for now** (Mesa `6d1c8846`).
-  Mesa's WSI would use `wp_linux_drm_syncobj_v1` with Renga's compositor
-  and fail to create the swapchain, because NVK's `OPAQUE_FD` is not yet a
-  sync object. NVK clients present with implicit sync until syncobj mode
-  (`docs/gpu-fences.md`) is built; the compositor needs no change. Other
-  clients of the protocol are unaffected.
+- **Correction, same day: NVK Wayland windows now present through wl_shm**
+  (Mesa `e3ddc32d`). Mesa on Haiku is built without libdrm, and its
+  linux-dmabuf image path (which also carries explicit sync) is not built,
+  yet GPU devices still chose it, so every NVK Wayland swapchain hit an
+  unreachable branch. The earlier explicit-sync change (`6d1c8846`) was
+  beside the point and is reverted. NVK now uses wl_shm like a software
+  device; the compositor needs no change. Zero-copy and
+  `wp_linux_drm_syncobj_v1` wait for the render node (batch 20).
+- **For information:** Renga's lavapipe (Mesa 26.3.0-102, platforms
+  `haiku`) has no `VK_KHR_wayland_surface`, so Vulkan programs with
+  Wayland windows have no driver on machines without NVK. Not a request:
+  noted because Quasar's Wayland test can only skip in QEMU.
 
 ## Renga's note of 2026-12-17 (PR #168): M-27 and R-22
 

@@ -132,44 +132,51 @@ their structures:
   object; it makes its own `NV_SEMAPHORE_SURFACE` over the imported memory
   (`hSemaphoreMem` = the imported handle) before using the fence ops.
 
-### Sync objects for OPAQUE_FD (step 3b, designed 2026-12-17)
+### Sync objects for OPAQUE_FD and Wayland explicit sync (step 3b)
 
-Mesa's Wayland explicit sync (`wsi_create_image_explicit_sync_drm()`)
-exports two timeline semaphores per swapchain image as `OPAQUE_FD` and
-treats the fds as DRM sync objects on the device's DRM fd: the compositor
-waits on the acquire point and signals the release point, which the WSI
-waits for through `device->sync` (libdrm's `drmSyncobj*`). On Linux NVK's
-`OPAQUE_FD` is a sync object for every sync. On RM it is a dma-buf of the
-sync's page and NVK has no DRM fd, so explicit sync is held off by Mesa
-`6d1c8846` (Haiku only: OPAQUE_FD cleared from the WSI's timeline export
-mask) until this is built:
+Mesa's Wayland explicit sync (`wp_linux_drm_syncobj_v1`, offered by
+Renga's compositor) belongs to the WSI's DRM image path
+(`wsi_common_drm.c`): linux-dmabuf buffers, plus two timeline semaphores per
+image exported as `OPAQUE_FD` and used as DRM sync objects through
+`device->sync` (libdrm's `drmSyncobj*`). Mesa on Haiku is built without
+libdrm, and that path is not built at all. Until Mesa `e3ddc32d` (2026-12-17)
+a GPU device on Wayland still chose it and reached
+`UNREACHABLE("Invalid image type")` when the swapchain was created, with or
+without explicit sync. Now GPU devices present through wl_shm (CPU images,
+the CPU waiting for the frame) and explicit sync is never used. (Mesa
+`6d1c8846`, which only hid `OPAQUE_FD` from the explicit-sync check, was
+based on an incomplete reading and is reverted in `58673679`.)
 
-- **DRM fd:** `nvkmd_nvrm_dev_get_drm_fd()` returns the nvidia-modeset
-  descriptor (`pdev->kmsFd`), which answers `DRM_IOCTL_SYNCOBJ_*`
-  (`ac2be39`), so `device->sync` and libdrm work on it.
-- **OPAQUE_FD export, with kernel fences:** the sync gets a sync object on
-  that descriptor (`SYNCOBJ_CREATE`, timeline or binary) and the fd is
-  `SYNCOBJ_HANDLE_TO_FD`. From then on the sync is in *syncobj mode*:
+Zero-copy Wayland presentation, with explicit sync, therefore comes with
+item 7 (render nodes, batch 20): Renga's compositor imports linux-dmabuf
+buffers only as memfds and has no render node (`main_device` 0). It needs:
+
+- the DRM image path without libdrm, or libdrm in the build: Mesa's WSI
+  uses libdrm only for `drmIoctl` on dma-bufs, `drmGetDevice2` to match
+  the compositor's `main_device`, and the sync provider;
+- **a DRM fd for NVK:** `nvkmd_nvrm_dev_get_drm_fd()` returns the render
+  node, or the nvidia-modeset descriptor, which already answers
+  `DRM_IOCTL_SYNCOBJ_*` (`ac2be39`);
+- **syncobj mode for `OPAQUE_FD`:** the sync gets a sync object on that
+  descriptor (`SYNCOBJ_CREATE`), and the fd is `SYNCOBJ_HANDLE_TO_FD`.
+  From then on:
   - each GPU signal of value v (binary: point 0) still releases into the
     sync's own slot, and is `FENCE_ATTACH`ed to the sync object at point v
     when it is emitted; CPU signals go to the sync object directly;
-  - CPU waits, `get_value` and reset go through the sync object
-    (`device->sync`), since another process may signal it;
+  - CPU waits, `get_value` and reset go through the sync object, since
+    another process may signal it;
   - a GPU wait on point v: the sync's *import slot* (a second dedicated
     page with its own fence context) gets `FENCE_WAIT(sync object, v,
     pre = k-1, post = k)` for the k-th wait, and the GPU acquires k on it.
-    Waits on one sync are ordered, so the slot only rises; a wait on a
-    lower point than an earlier one only waits longer.
+    Waits on one sync are ordered, so the slot only rises;
   - `WAIT_PENDING` asks the sync object (`SYNCOBJ_TIMELINE_WAIT` with
     `WAIT_AVAILABLE`), so the runtime's submit thread handles
-    wait-before-signal as on Linux.
-- **OPAQUE_FD import:** an fd that is a sync object (`SYNCOBJ_FD_TO_HANDLE`
-  succeeds) gives a sync in syncobj mode; a dma-buf (older NVK) still
-  imports as before.
-- **Without kernel fences** (older driver, no syncobj module) everything
-  stays as it is now, and explicit sync stays off.
-- Then Mesa `6d1c8846` is reverted, and `tests/` gets a two-process test of
-  an exported timeline (signal in one, CPU and GPU wait in the other).
+    wait-before-signal as on Linux;
+  - an imported fd that is a sync object gives a sync in syncobj mode; a
+    dma-buf (older NVK) imports as before; without kernel fences nothing
+    changes;
+- a two-process test of an exported timeline (signal in one, CPU and GPU
+  wait in the other).
 
 ### What it gives
 

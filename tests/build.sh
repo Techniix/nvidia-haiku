@@ -56,6 +56,34 @@ echo "Building vk-sync-fd"
 # shellcheck disable=SC2086
 $CC $CFLAGS -I"$vkInclude" -o "$out/vk-sync-fd" "$testsDir/vk-sync-fd.c" $vkLib
 
+# vk-wayland-present needs a Wayland client library (Renga's
+# libwayland-client-renga, through its pkg-config file), wayland-scanner and
+# xdg-shell.xml from wayland-protocols. Without them it is skipped.
+wlPkgPath="/boot/system/data/renga_wayland/pkgconfig"
+xdgShell=""
+for f in "$(PKG_CONFIG_PATH="$wlPkgPath:$PKG_CONFIG_PATH" pkg-config \
+		--variable=pkgdatadir wayland-protocols 2>/dev/null)/stable/xdg-shell/xdg-shell.xml" \
+		/boot/system/data/wayland-protocols/stable/xdg-shell/xdg-shell.xml \
+		/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml; do
+	if [ -f "$f" ]; then xdgShell="$f"; break; fi
+done
+wlFlags="$(PKG_CONFIG_PATH="$wlPkgPath:$PKG_CONFIG_PATH" \
+	pkg-config --cflags --libs wayland-client 2>/dev/null)" || wlFlags=""
+if [ -n "$xdgShell" ] && [ -n "$wlFlags" ] \
+		&& command -v wayland-scanner >/dev/null 2>&1; then
+	echo "Building vk-wayland-present"
+	wayland-scanner client-header "$xdgShell" \
+		"$out/xdg-shell-client-protocol.h"
+	wayland-scanner private-code "$xdgShell" "$out/xdg-shell-protocol.c"
+	# shellcheck disable=SC2086
+	$CC $CFLAGS -I"$vkInclude" -I"$out" -o "$out/vk-wayland-present" \
+		"$testsDir/vk-wayland-present.c" "$out/xdg-shell-protocol.c" \
+		$wlFlags $vkLib
+else
+	echo "Skipping vk-wayland-present: needs wayland-scanner, xdg-shell.xml" \
+		"and wayland-client"
+fi
+
 echo "Building egl-surfaceless-threads"
 # shellcheck disable=SC2086
 $CC $CFLAGS -I"$vkInclude" -o "$out/egl-surfaceless-threads" \
@@ -84,6 +112,7 @@ run "$out/futex-basic"
 run "$out/vk-binary-wait-reuse"
 run "$out/vk-binary-wait-reuse" --no-thread
 run "$out/vk-sync-fd"
+[ -x "$out/vk-wayland-present" ] && run "$out/vk-wayland-present"
 run "$out/egl-surfaceless-threads" --seconds 60
 run "$out/egl-surfaceless-threads" --seconds 20 --fps 30
 run "$out/egl-surfaceless-threads" --seconds 20 --pbuffer
