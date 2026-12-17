@@ -184,10 +184,10 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Page flips with completion events (R-1 driver half) | Syntax-checked | `accelerant/NvPresent.cpp` against Renga's `<add-ons/graphics/GpuPresent.h>`: buffer import from an NVK memory descriptor (linear and block-linear), flips on any layer with position and scaling, completion through NVKMS notifiers and the modeset event queue, scanout export. Not run; app_server does not call it yet |
 | Vblank events | Syntax-checked | `nvkms_get_per_open_data()` implemented (KmsDevice.cpp), so `NVKMS_IOCTL_NOTIFY_VBLANK` and the surface-grant and swap-group ioctls can resolve their second descriptor. `request_vblank` opens a one-shot descriptor per request; a helper thread merges vblank and flip events into one eventfd |
 | Multihead | Syntax-checked | See `MultiHead.h` version 2 under "Changed on this branch"; app_server spans the desktop through it |
-| DisplayPort MST | Not started | |
-| Variable refresh rate | Not started | |
+| DisplayPort MST | Built 2026-12-17 (`3c6d9c6`, `850cffc`) | Outputs numbered after the static ones, kept across unplug, `B_OUTPUT_MST`; needs an MST hub on the hardware |
+| Variable refresh rate | Built 2026-12-17, driver half (`fea4e89`) | G-SYNC/Adaptive-Sync allowed at mode set from `B_OUTPUT_CONFIG_ALLOW_VRR`, flips with `B_GPU_FLIP_VRR`; app_server's half is R-7 (batch 20) |
 | HDR | Not started | Stretch goal |
-| HDMI/DisplayPort audio | Not started | NVIDIA HDA function; Renga's `hda` has HDMI/DP playback, untested on hardware |
+| HDMI/DisplayPort audio | Waiting on Renga (R-23, filed 2026-12-17) | NVKMS already enables audio and writes the ELD; the GPU's HD Audio function needs Renga's PCI quirk and NVIDIA codec support in `hda` |
 
 ## 3D and compute
 
@@ -196,17 +196,17 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Renga WSI | Layer host-tested, Mesa platform syntax-checked (`mesa.sh`) | `docs/RENGA-WSI.md`. Default on this branch; `QUASAR_WSI=videostreams` falls back to VideoStreamsWsi. No CPU wait in the application's thread, no shared queue, acquire signalled by the driver. Zero-copy waits on F-47/F-58 |
 | `VK_EXT_external_memory_host` | Blocked | Needs long-term pinning of user pages (`RENGA-REQUESTS.md`, R-5); `os_lock_user_pages()` refuses cleanly and NVK does not offer the extension |
 | External memory/semaphore sharing between processes | Written (inherited) | NVK shares through RM's export-object-to-fd on an `nvidiactl` descriptor, not dma-buf; needs a test with two processes passing the descriptor |
-| `VK_EXT_memory_budget` | Not started | |
+| `VK_EXT_memory_budget` | Built (as NVK on nouveau) | NVK offers it on every kernel back end; the RM back end reports VRAM use (`get_vram_used`, RM's heap) |
 | Extension coverage for Eglantine | Not started | Needs `vulkaninfo` from the card |
 | Futex-based waits in Mesa | Written 2026-12-14 | Renga's `futex()` landed (R-3); `util/futex` and the RM back end's pending waits use it (Mesa `d214eccd`, `97b1cade`), with no polling fallback (the RM back end does not build without it). See the futex row under Workarounds |
-| OpenCL (rusticl) | Not started | |
-| Pipeline/shader disk cache | Not started | |
+| OpenCL (rusticl) | Renga's choice (R-20) | Quasar builds no Gallium driver; OpenCL on NVIDIA would be rusticl on Zink from Renga's `mesa` package, running on NVK |
+| Pipeline/shader disk cache | Built (Mesa's, as on Linux) | Compiled in (`ENABLE_SHADER_CACHE`); `$HOME/.cache/mesa_shader_cache`, `MESA_SHADER_CACHE_DIR` and `MESA_SHADER_CACHE_DISABLE` as on Linux; not yet checked on the hardware |
 
 ## Video
 
 | Area | State | Notes |
 | --- | --- | --- |
-| Vulkan Video in NVK | Not started | Investigation comes first |
+| Vulkan Video in NVK | Built (row 12) | H.264 decode on the RM back end's NVDEC channel (`docs/VIDEO.md`); on with "Hardware video decoding" or `NVK_EXPERIMENTAL=video` |
 | Media Kit hardware video back end | Built 2026-12-17 (`VideoAccel/`, `docs/VIDEO.md`); add-on load and version check run in QEMU (no device there) | Decoding needs the RTX 5070 |
 
 ## Power and system
@@ -214,7 +214,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Area | State | Notes |
 | --- | --- | --- |
 | Clock and power management through GSP | Not started | The OS interface now reports "no runtime power management" as Linux without CONFIG_PM does; the idle state machine's mmap-revocation hooks are still panic stubs on purpose |
-| Temperature, fan, clocks, utilisation, VRAM reporting | Not started | |
+| Temperature, fan, clocks, utilisation, VRAM reporting | Utilisation and VRAM Built 2026-12-17 (Graphics preferences, `90390ca`) | Temperature, fans and power: no control in the open RM headers |
 | Suspend/resume hooks | Not started | Renga F-37 |
 | Recovery from channel and GPU faults | Built 2026-12-17 | An RC error becomes `VK_ERROR_DEVICE_LOST` during CPU waits (0009); a channel with no progress for `NVK_NVRM_HANG_TIMEOUT` s (10) is stopped and reported lost (Mesa `54d147ad`, `docs/APP-INTEGRATION.md`). Not run on the RTX 5070. GSP itself not answering (RPC timeouts of about 6 s each, Xid 119) is RM's own handling, as on Linux |
 | Quiet logging by default | Syntax-checked (kernel), host-tested (NVK), patch applies (VideoStreamsWsi) | `verbose true` in the driver settings file, `NVK_NVRM_DEBUG`, `VIDEOSTREAMSWSI_DEBUG` |
