@@ -127,6 +127,30 @@ All on `renga` unless noted; each commit message has the details.
 - Mesa: nothing goes to Mesa's GitLab, and all Mesa fork commits carry
   `Generated-by: LLM` and the marker line.
 
+## Done in the local session (2026-12-16 and 17), all Built, none run on the GPU
+
+Built in the build VM (`~/quasar/buildvm.sh`, QEMU, no NVIDIA GPU); what
+QEMU could check is in each commit. On the next hardware run,
+`renga-test.sh` covers the new steps; the rest is listed per row in
+`RENGA-STATUS.md`.
+
+- Presentation: Wayland windows from NVK without libdrm (Mesa `e3ddc32d`,
+  `0c4bbe1`); `QUASAR_FRAMETIMES` frame-time summaries (Mesa `b4696288`,
+  `0d5664c`).
+- Vulkan: `VK_EXT_map_memory_placed` (kernel `34e03a6`, Mesa `54278800`);
+  image compression, opt-in (Mesa `43f89073`, `517a88c`).
+- Display: VRR at mode set (`fea4e89`); DisplayPort MST outputs
+  (`3c6d9c6`, `850cffc`); HDMI/DP audio filed as R-23 (`3f9c67b`).
+- Graphics preferences (`45124d6` and later): GPU page with load
+  (`90390ca`); settings for hang recovery, video decoding, image
+  compression, hardware cursor, detailed log.
+- Media Kit video back end `nvk` (`46788b9`, Mesa `6ada7a9c`).
+- Kernel OS hooks that were empty: rc timer, so RM's 1 Hz callbacks and
+  channel watchdog run (`c7df4f9`); CPU count and number (`bd0115a`);
+  pid info (`6b17bbe`); write-combine flush (`f714dab`). These change
+  runtime behaviour on the GPU: read the syslog of the next run for new
+  RM messages.
+
 ## Open requests to Renga
 
 Full table in `RENGA-REQUESTS.md`. The ones that matter next:
@@ -139,6 +163,7 @@ Full table in `RENGA-REQUESTS.md`. The ones that matter next:
 | R-20 Mesa and libglvnd from Renga | Renga's side done (batch 17); Quasar's side written (`6466f85`), not built on the image |
 | R-21 `futex()` on a driver-mapped page shared between processes | Asked 2026-12-14, a question, not a blocker. Answer decides whether the last 250 us re-checks in NVK's pending waits can go |
 | gpu-stack.md | Answered 2026-12-14 (`a2ec5f4`); Renga's reply expected in `QUASAR.md` |
+| R-23 HDMI and DisplayPort audio | Filed 2026-12-17 (P2): Renga's PCI quirk for the GPU's HD Audio function and NVIDIA codecs in `hda`; Quasar's side needs nothing |
 
 ## Building and testing
 
