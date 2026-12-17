@@ -12,6 +12,12 @@ Each area has one of these states:
 - **Blocked**: with what it waits on.
 - **Not started**.
 
+**Handover, 2026-12-16:** work continues in a local session on the
+maintainer's Renga PC; `docs/HANDOVER-LOCAL.md` has the state, decisions,
+build and test commands, known problems and next steps. Everything since the
+2026-11-20 hardware run (batch 17/18 requirements, R-20, futex) is "Written"
+and waits for a run on image `2026.12.14-batch18` or newer.
+
 Nothing on this branch has been built for Renga or run on the RTX 5070 yet.
 The "Tested" entries below are inherited results on stock Haiku hrev60368,
 recorded in `docs/event-sync.md`.

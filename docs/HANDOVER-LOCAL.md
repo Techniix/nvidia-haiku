@@ -1,0 +1,229 @@
+# Handover to the local Quasar session (2026-12-16)
+
+This file is for the session that continues Quasar on the maintainer's Renga
+PC. It covers what is not already in the other documents. Read it together
+with, in this order:
+
+1. `docs/RENGA-STATUS.md`: states of each area, and the standing decisions
+   (including the rules for AI-written Mesa/NVK changes).
+2. `docs/RENGA-REQUESTS.md`: requests to Renga (R-1 to R-21) and the answers
+   to Renga's `docs/design/gpu-stack.md`.
+3. `docs/APP-INTEGRATION.md`, `docs/RENGA-TESTING.md`, `docs/RENGA-WSI.md`,
+   `docs/VIDEO.md`, `docs/event-sync.md`, `docs/hardware-cursor.md` as
+   needed.
+4. Renga's side: `docs/partners/QUASAR.md` in `Techniix/haiku` (branch
+   `ce/main`; the Status line first), `3rdparty/ce/PORTING.md`,
+   `docs/design/gpu-stack.md`, and in `RENGA_MASTER_ROADMAP.md` only the
+   top, section 1.2, decision rows that mention Quasar, F-35, F-47, F-58 and
+   the batch 20 GPU item. Renga's note update of 2026-12-15 was on branch
+   `batch/20-partner-status` and had not reached `QUASAR.md` on `ce/main`
+   (`e506087`) when this was written: check which is current.
+
+## State at handover
+
+- Quasar: `Techniix/nvidia-haiku`, branch `renga`. The handover commit is
+  the latest; before it, `8a434a4`.
+- Mesa: `Techniix/mesa`, branch `renga-26.3`, at `97b1cade` (the
+  `mesa-nvk` submodule pin).
+- No work in progress: everything is committed and pushed. There is no
+  `renga-wip-handover` branch, and no uncommitted change in either
+  repository.
+- Nothing from 2026-12-14 on has been built for Renga or run on the RTX 5070.
+  All of it is "Written" (syntax-checked with `tools/crosscheck` at most).
+  The last hardware run was 2026-11-20 on image `143b8c30` (results in
+  `RENGA-STATUS.md`).
+
+## What was done since the last hardware run (2026-12-14)
+
+All on `renga` unless noted; each commit message has the details.
+
+1. `8b926c0` RENGA-REQUESTS caught up with Renga's status of 2026-12-14.
+2. `6466f85` R-20, Quasar's step: Quasar no longer builds or ships Zink,
+   libglvnd or `libEGL_mesa`. OpenGL on NVIDIA is Zink from Renga's own
+   `mesa` package (26.3.0-102 or newer), running on NVK through the Vulkan
+   loader. The package `provides` only `quasar`, and `requires`
+   `mesa >= 26.3.0` (Renga's package guard M-4 refuses a package that
+   provides a Renga package's `lib:` names). `tools/build-glvnd-deps.sh`
+   is deleted. `tests/build.sh` builds `egl-surfaceless-threads` against
+   the EGL headers in `mesa-nvk/include` and Renga's `libEGL.so.1`.
+3. `6ef3918`, `2293139`: the temporary `__has_include` guards for
+   `<syncobj_module.h>` and `MultiHead.h` v2 are removed (an older
+   `MultiHead.h` is now a build error).
+4. `tests/futex-basic.c` (in the batch 18 commit): checks Renga's
+   `futex()` the way Mesa calls it, plus timeouts, wake counts, bitsets,
+   requeue, a word shared with a forked child, and a ping-pong timing
+   against a pthread mutex and condition variable (baseline, not
+   pass/fail). Passes on Linux 6.x. `renga-test.sh` runs it first.
+   `renga-setup.sh` now requires image `2026.12.14-batch18` or newer
+   (checks `<sys/futex.h>`).
+5. `a2ec5f4`: answers to the six decisions of `gpu-stack.md`, and five
+   points Quasar would design differently (GPU compositor needed for
+   "no CPU copy"; same-device syncobj waits stay on the GPU; release
+   events separate from completion events; Linux programs on NVIDIA
+   cannot use upstream NVK, so Quasar proposes its NVK-on-RM built for
+   Linux as a Renguin GPU extension; hang recovery before NVK
+   presentation is relied on). Renga said it will reply in `QUASAR.md`.
+6. `8281d31`: the `user_fd_kernel_ioctl()` note. Renga's note of
+   2026-12-15 asked Quasar to drop two hand-written C++ declarations in
+   `BaseDevice.cpp` and `KmsDevice.cpp`; they were already removed in
+   `497c213` (2026-11-13), and both files include `<fs/fd.h>`. Renga's
+   note may still list them; nothing is left to change on Quasar's side.
+7. Mesa `d214eccd` (`util/futex` uses Renga's `futex()` on Haiku, outside
+   `src/nouveau`) and `97b1cade` (the RM back end's `VK_SYNC_WAIT_PENDING`
+   waits sleep on a per-device futex word instead of polling every
+   250 us); Quasar `8a434a4` pins it. Written at the maintainer's request
+   before `futex-basic` had run on Renga.
+
+## Decisions the maintainer gave (also recorded in RENGA-STATUS)
+
+- Quasar is a native Renga driver, optimised for Renga. No workarounds for
+  missing or wrong Renga interfaces: file a request in
+  `RENGA-REQUESTS.md` with the next free number (R-22 is next), marked
+  BLOCKER if it blocks. A temporary workaround only with the maintainer's
+  agreement, naming the request, removed when Renga lands the fix.
+- Ownership: Quasar owns the NVIDIA kernel driver, the accelerant, NVK's
+  RM back end and the Renga WSI layer. Renga owns `GpuPresent.h`,
+  `MultiHead.h`, the syncobj module, app_server, the compositor, Mesa
+  packaging, Renguin and `/dev/dri`.
+- Renga's Mesa is a protected package. NVK ships as an add-on (an ICD
+  next to Renga's Mesa). Never ship a replacement mesa, libglvnd or
+  `libEGL_mesa`.
+- Work on `renga` only. Never touch `master`, the stock Haiku branches or
+  upstream tags; never force-push; never delete branches. Never push to
+  `Techniix/haiku`.
+- Commits: explicit paths (`git add -- <paths>`, `git commit -- <paths>`;
+  a submodule pin needs `git add` and then a plain `git commit` with
+  only the intended paths staged), detailed messages, ending with the
+  attribution trailers the sessions have used.
+- Test labels: "Tested on the RTX 5070" (date and revision), "Built",
+  "Written", "Blocked (on what)", "Not started". QEMU or build-only
+  results are never reported as hardware results. Measure before and after
+  every performance change.
+- Every user-facing feature ships with its GUI and an on/off setting with a
+  sensible default.
+- Docs professional and impersonal; the handle "Techniix" in docs, commits
+  and package metadata. Upstream reports are written by the maintainer.
+- Licences: open source preferred and named; MIT/BSD/ISC fine; no GPL in
+  the kernel core; record every import.
+- Keep `RENGA-STATUS.md`, `RENGA-REQUESTS.md` and `APP-INTEGRATION.md`
+  current after every piece.
+- **NVK and `src/nouveau` (2026-12-14):** Mesa's `AGENTS.md` asks AI agents
+  not to change `src/nouveau`; the maintainer decided the fork continues,
+  under these rules:
+  1. Nothing from `src/nouveau`, or anything else AI-written, goes to
+     Mesa's GitLab or to nouveau developers. The maintainer writes or
+     rewrites anything for upstream and sends it himself.
+  2. Every commit touching `src/nouveau` carries `Generated-by: LLM` and the
+     marker line (`Biblioklept: ...`, as in the existing commits), on a
+     clearly named Renga-specific branch (`renga-26.3`).
+  3. Smallest possible footprint in `src/nouveau`: Renga/Haiku logic goes
+     in Quasar's code, Mesa's Haiku platform files, `src/util` or a Renga
+     winsys layer; inside `src/nouveau` only thin hooks or the RM back end
+     (`src/nouveau/vulkan/nvkmd/nvrm`, Quasar's own). The reason for each
+     change goes in its commit message.
+  4. Never disassemble or analyse NVIDIA's proprietary binaries, and never
+     use tools that do. Only NVIDIA's open kernel modules, open headers and
+     public documentation.
+- Mesa: nothing goes to Mesa's GitLab, and all Mesa fork commits carry
+  `Generated-by: LLM` and the marker line.
+
+## Open requests to Renga
+
+Full table in `RENGA-REQUESTS.md`. The ones that matter next:
+
+| Request | Status at handover |
+|---|---|
+| R-3 `futex()` | Landed (Renga `08402b1570`, image `2026.12.14-batch18`). Quasar uses it (Mesa `d214eccd`, `97b1cade`). Not yet "tested": mark "Landed, tested" once `futex-basic` passes on the RTX 5070 |
+| R-18 GPU fences in the syncobj module (kernel side) | Open; Quasar's NVK use of syncobjs follows it |
+| R-7 to R-13, R-15 | Decided for batch 20 with the GPU stack (Renga's A-13) |
+| R-20 Mesa and libglvnd from Renga | Renga's side done (batch 17); Quasar's side written (`6466f85`), not built on the image |
+| R-21 `futex()` on a driver-mapped page shared between processes | Asked 2026-12-14, a question, not a blocker. Answer decides whether the last 250 us re-checks in NVK's pending waits can go |
+| gpu-stack.md | Answered 2026-12-14 (`a2ec5f4`); Renga's reply expected in `QUASAR.md` |
+
+## Building and testing
+
+On the Renga PC (image `2026.12.14-batch18` or newer, `haiku_devel`
+installed):
+
+```sh
+cd nvidia-haiku && git pull
+tools/renga-setup.sh       # checks the image, installs build deps, submodules,
+                           # builds libclc/SPIRV deps into deps.x86_64 once
+./Build.sh                 # kernel driver, accelerant, NVK (Mesa from mesa-nvk)
+tools/make-package.sh      # quasar .hpkg from install.x86_64 + firmware
+tools/install-package.sh   # replaces nebula/older quasar; reboot afterwards
+tools/renga-test.sh        # runs the tests and packs a report ZIP
+```
+
+- `DEBUG_BUILD=1 ./Build.sh` builds -O0 with assertions.
+- `tests/build.sh` builds and runs the user-space tests on their own
+  (`futex-basic`, `vk-binary-wait-reuse`, `egl-surfaceless-threads`).
+- `renga-test.sh` runs OBS with `NVK_DEBUG=push_sync` and
+  `NVK_NVRM_PUSH_SYNC_TIMEOUT=10` (Mesa `97591822`) and packs the report
+  before killing OBS (closing OBS froze the machine last time).
+- Syntax checks on any machine with clang (no Haiku needed):
+  `HAIKU_TREE=<Renga checkout> tools/crosscheck/run.sh [files]` for the
+  kernel driver and accelerant (needs the `open-gpu-kernel-modules`
+  submodule), and `MESA_TREE=<mesa checkout> HAIKU_TREE=<Renga checkout>
+  tools/crosscheck/mesa.sh [files]` for NVK's RM back end and the WSI
+  (needs python3 `mako` and `pyyaml`, and `cbindgen`). Without the
+  `mesa-nvk` submodule checked out, `run.sh` without arguments reports
+  failures for files needing Vulkan headers; that is the missing
+  submodule, not the code.
+- Toolchain: Renga's system GCC and meson/ninja from the image, Mesa
+  configured by `Build.sh` (`-Dplatforms=wayland -Degl=disabled
+  -Dglvnd=disabled`, NVK only); `renga-setup.sh` names anything missing.
+- Hardware: RTX 5070 (GB205, `10DE:2F04`), Ryzen 5 7600X. NVIDIA open
+  kernel modules 570.133.07.
+
+## Known problems
+
+1. **OBS hangs the GPU:** the exec channel stops at fence 13 of 14, with no
+   RC error and no pending acquire; ringing the doorbell again does nothing
+   (2026-11-20). The next run's push_sync dump should show the push buffer
+   that hangs.
+2. **Freeze when a process with a hung channel exits** (closing OBS froze
+   the machine). Kernel/RM teardown; hang recovery must not take
+   app_server down.
+3. **Unverified:** whether NVIDIA's version-matched Linux user space would
+   run under Renguin on `/dev/nvidiactl` and `/dev/nvidia<N>`. A design
+   idea in the gpu-stack answers only.
+4. **If `futex-basic` fails** on batch 18, the futex Mesa commits will make
+   NVK misbehave too: `git revert 8a434a4` restores the previous Mesa pin,
+   then report the failure to Renga (R-3).
+5. `tests/build.x86_64` is a committed build output directory from earlier
+   sessions; leave it unless the maintainer says otherwise.
+
+## Ideas not yet written down elsewhere
+
+- Once R-21 is answered yes, move a shareable sync's pending wait to a
+  futex word in its shared GART page and drop `NVRM_SYNC_POLL_US`.
+- `futex-basic`'s ping-pong numbers, and `vk-binary-wait-reuse` plus OBS
+  frame times before and after `97b1cade`, are the measurements for the
+  futex change (the previous run on 2026-11-20 is the "before").
+- Offer `d214eccd` (`util/futex` on Haiku) to Renga for its own mesa
+  package once it is tested; it is Renga's choice.
+
+## Next steps, in order
+
+1. Build and run on image `2026.12.14-batch18` or newer, as above. Read
+   the report: `futex-basic` first; then NVK beside Renga's Mesa and Zink
+   (`vulkaninfo`, `vk-binary-wait-reuse`, `egl-surfaceless-threads`); then
+   the OBS push_sync dump. Report anything that breaks on the batch 18
+   image in `RENGA-REQUESTS.md`.
+2. If `futex-basic` passes: mark R-3 "Landed, tested" and the futex row of
+   `RENGA-STATUS.md` "Tested on the RTX 5070" with date and revision,
+   with the before/after numbers.
+3. OBS hang: analyse the push_sync dump; then hang recovery (recover a
+   stuck channel without taking down app_server) and the freeze on exit.
+4. Read Renga's reply to the gpu-stack answers in `QUASAR.md`; adjust.
+5. R-18 GPU fences (kernel) and NVK's use of syncobjs.
+6. Zero-copy presentation: measure frame times first, then do it with
+   batch 20.
+7. Eglantine Vulkan completeness: `vulkaninfo` on hardware;
+   `VK_EXT_external_memory_host` waits on R-5.
+8. Display: hot-plug via the event descriptor, VRR, high refresh, MST,
+   HDMI/DP audio (ask Renga about HDA), per-output cursor.
+9. Power, monitoring, the Graphics panel GUI, quiet logs.
+10. Hardware video for the Media Kit, OBS and Sunshine (NVK H.264 decode
+    first; encode is open); capture (R-2).

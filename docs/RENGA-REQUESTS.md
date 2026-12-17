@@ -8,6 +8,14 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Handover (2026-12-16)
+
+Quasar's work moves to a local session on the maintainer's Renga PC
+(`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
+R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
+an open question; Renga's reply to the gpu-stack answers below is awaited
+in `QUASAR.md`. The next free request number is R-22.
+
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
 Review of the draft of 2026-12-13 (`ce/main` `e506087`), one line per
