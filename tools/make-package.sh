@@ -13,6 +13,12 @@
 #     (when Build.sh found ffmpeg6_devel)
 #
 #   tools/make-package.sh [--revision N] [--output DIR]
+#   tools/make-package.sh --stage DIR
+#
+# --stage copies the package's files into DIR (created if needed; files
+# already there are kept) instead of creating the package, and prints the
+# requires it would have: for a HaikuPorter recipe's INSTALL(), with its
+# install prefix as DIR, so the recipe gets the same layout.
 #
 # Inputs: install.<arch> from Build.sh and firmware/<version>.
 # Debug information is stripped. The package conflicts with "nebula", the
@@ -25,11 +31,13 @@ set -euo pipefail
 
 revision=1
 outDir=""
+stageOut=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--revision) revision="$2"; shift 2 ;;
 		--output) outDir="$2"; shift 2 ;;
-		-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		--stage) stageOut="$2"; shift 2 ;;
+		-h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
 	esac
 done
@@ -55,7 +63,7 @@ fi
 fw="$here/firmware/$version"
 for f in gsp_ga10x.bin gsp_tu10x.bin; do [ -s "$fw/$f" ] || die "missing $fw/$f"; done
 [ -d "$src" ] || die "no build at $src (run Build.sh)"
-command -v "$packageTool" >/dev/null || die "'$packageTool' not found (it is part of Haiku)"
+[ -n "$stageOut" ] || command -v "$packageTool" >/dev/null || die "'$packageTool' not found (it is part of Haiku)"
 
 stage="$(mktemp -d "${TMPDIR:-/tmp}/quasar-stage.XXXX")"
 trap 'rm -rf "$stage"' EXIT
@@ -194,6 +202,15 @@ note "requires: ${requires[*]}"
 # layer, the accelerant), so nothing shadows a Renga package's lib: provides,
 # which the package guard (M-4) refuses.
 provides=("$name = $version")
+
+if [ -n "$stageOut" ]; then
+	mkdir -p "$stageOut"
+	cp -a "$stage"/. "$stageOut"/
+	echo
+	echo "Staged into $stageOut. For the recipe's REQUIRES:"
+	printf '\t%s\n' "${requires[@]}"
+	exit 0
+fi
 
 copyright="2024-2026 X547 (nvidia-haiku)"
 cat > "$stage/.PackageInfo" <<-EOF

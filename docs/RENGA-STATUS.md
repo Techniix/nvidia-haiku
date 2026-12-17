@@ -229,7 +229,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Checked 2026-12-17 | Mesa's `epoll`, `eventfd` and `inotify` users (`os_file.c`, `os_file_notify.c`) are Linux-only and not built for Haiku. `memfd_create()` is in Renga's libgnu, which Mesa's check did not link, so anonymous files (Wayland `wl_shm` buffers) were unlinked files on disk; Mesa `ee190e71` finds it there. The accelerant's `eventfd` (hot-plug, vblank) is Renga's libroot `eventfd` (R-17) |
 | Game mode hook | Blocked | Renga F-50 |
 | Graphics settings panel | Built 2026-12-17 (`GraphicsPrefs/`, `docs/graphics-prefs.md`); window, no-driver page and saving checked in the build VM (QEMU); settings code host-tested | GPU page and the settings' effect need the RTX 5070 |
-| RengaPorts recipes | Not started | |
+| RengaPorts recipes | Prepared 2026-12-17; recipes wait for a clean hardware run (as promised in RENGA-REQUESTS) | `tools/make-package.sh --stage DIR` lays the package out into a recipe's install prefix and prints its requires (checked in the build VM). Publishing needs three recipes: libclc and SPIRV-LLVM-Translator (build-time only, packaged nowhere; `tools/build-clc-deps.sh` clones them, which HaikuPorter's offline build cannot), and `quasar` (sources: this repository, `Techniix/mesa` `renga-26.3`, `Techniix/open-gpu-kernel-modules`). Renga's own mesa recipe builds no NVK |
 
 ## Questions for the maintainer
 
