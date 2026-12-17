@@ -24,12 +24,15 @@ with, in this order:
 - Quasar: `Techniix/nvidia-haiku`, branch `renga`. The handover commit is
   the latest; before it, `8a434a4`.
 - Mesa: `Techniix/mesa`, branch `renga-26.3`, at `97b1cade` (the
-  `mesa-nvk` submodule pin).
+  `mesa-nvk` submodule pin) at handover; pinned at `ee190e71` since.
+  The `mesa-nvk` gitlink is the current pin.
 - No work in progress: everything is committed and pushed. There is no
   `renga-wip-handover` branch, and no uncommitted change in either
   repository.
-- Nothing from 2026-12-14 on has been built for Renga or run on the RTX 5070.
-  All of it is "Written" (syntax-checked with `tools/crosscheck` at most).
+- Nothing from 2026-12-14 on has been run on the RTX 5070. At handover none
+  of it had been built for Renga either; since 2026-12-17 Quasar's build VM
+  (R-22) builds all of it (`Build.sh` exits 0, no warnings in Quasar's own
+  sources), so RENGA-STATUS marks it "Built".
   The last hardware run was 2026-11-20 on image `143b8c30` (results in
   `RENGA-STATUS.md`).
 
