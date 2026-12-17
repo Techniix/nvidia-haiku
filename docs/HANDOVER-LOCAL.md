@@ -172,6 +172,10 @@ QEMU could check is in each commit. On the next hardware run,
   Displays page (`4b328c8`); `renga-test.sh`'s `display-report` step
   prints the same for the report (name, bits per colour now and at most,
   HDR, variable refresh): compare it with the monitors actually attached.
+  A kernel module of another release (an update not yet rebooted into)
+  now makes the accelerant fail at load with "the kernel module is
+  release X, not 570.133.07 (reboot after an update?)" in the syslog
+  (`7d78e00` and the RM check after it), instead of running on.
 
 ## Open requests to Renga
 

@@ -6,6 +6,8 @@
 #include <string.h>
 #include <errno.h>
 
+#include <string>
+#include <system_error>
 #include <utility>
 
 #include <fcntl.h>
@@ -20,6 +22,7 @@ extern "C" {
 #include "nvstatus.h"
 
 #include "ctrl/ctrl0000/ctrl0000unix.h"
+#include "nvUnixVersion.h"
 }
 #ifdef __HAIKU__
 #include "nv-haiku.h"
@@ -42,6 +45,26 @@ int NvRmIoctl(int fd, NvU32 cmd, void *pParams, NvU32 paramsSize)
 }
 
 
+// As NVIDIA's user-space library does when it opens the control device: a
+// strict check that the kernel module is the release these structures are
+// from. After an update that was not rebooted into, the old module answers
+// "unrecognized" and its own version, and nothing else is sent to it.
+void NvRmApi::CheckVersion()
+{
+	nv_ioctl_rm_api_version_t params {};
+	params.cmd = NV_RM_API_VERSION_CMD_STRICT;
+	strncpy(params.versionString, NV_VERSION_STRING,
+		sizeof(params.versionString) - 1);
+	int res = NvRmIoctl(fFd.Get(), NV_ESC_CHECK_VERSION_STR, &params, sizeof(params));
+	if (res >= 0 && params.reply == NV_RM_API_VERSION_REPLY_RECOGNIZED)
+		return;
+	params.versionString[sizeof(params.versionString) - 1] = '\0';
+	throw std::system_error(EPROTO, std::generic_category(),
+		std::string("NVRM: the kernel module is release ")
+			+ (params.versionString[0] != '\0' ? params.versionString : "unknown")
+			+ ", not " NV_VERSION_STRING " (reboot after an update?)");
+}
+
 NvRmApi::NvRmApi()
 {
 	fFd = FileDesc(open("/dev/" NVIDIA_CONTROL_DEVICE_NAME, O_RDWR | O_CLOEXEC));
@@ -49,6 +72,7 @@ NvRmApi::NvRmApi()
 	// the caller reports.
 	if (!fFd.IsSet())
 		RaiseErrno(errno);
+	CheckVersion();
 	fClient = NvRmObject(*this, Alloc(NV01_ROOT_CLIENT, 0, NULL));
 }
 

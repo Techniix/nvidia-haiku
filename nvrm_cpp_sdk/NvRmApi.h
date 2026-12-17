@@ -51,6 +51,8 @@ private:
 	FileDesc fFd;
 	NvRmObject fClient;
 
+	void CheckVersion();
+
 public:
 	NvRmApi();
 

@@ -52,6 +52,7 @@ extern "C" {
 #include "ctrl/ctrl0000/ctrl0000unix.h"
 #include "nvkms-ioctl.h"
 #include "nvkms-api.h"
+#include "nvUnixVersion.h"
 #include "nv_dpy_id.h"
 }
 #include "nv-haiku.h"
@@ -140,6 +141,9 @@ struct FakeKernel {
 	bool failHaikuMapOnce = false;
 	// What NVKMS answers ALLOC_DEVICE with (a refused device is a status).
 	NvKmsAllocDeviceStatus allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_SUCCESS;
+	// The kernel module's release, for NV_ESC_CHECK_VERSION_STR.
+	const char *rmVersion = NV_VERSION_STRING;
+	int versionChecks = 0;
 
 	// DisplayPort MST (NvMultiHead): with mst set, connector 1 is a DP
 	// connector whose dynamic dpys are mstDpys (dpy id bits) at the DP
@@ -274,6 +278,21 @@ struct FakeKernel {
 int FakeKernel::RmIoctl(int fd, NvU32 cmd, void *arg)
 {
 	switch (cmd) {
+		case NV_ESC_CHECK_VERSION_STR: {
+			// rm_perform_version_check(): a strict check passes only for the
+			// same release; the reply carries RM's version either way.
+			auto p = (nv_ioctl_rm_api_version_t*)arg;
+			bool same = strcmp(p->versionString, rmVersion) == 0;
+			versionChecks++;
+			p->reply = same ? NV_RM_API_VERSION_REPLY_RECOGNIZED
+				: NV_RM_API_VERSION_REPLY_UNRECOGNIZED;
+			strncpy(p->versionString, rmVersion, sizeof(p->versionString) - 1);
+			if (!same) {
+				errno = EINVAL;
+				return -1;
+			}
+			return 0;
+		}
 		case NV_ESC_RM_ALLOC: {
 			auto p = (NVOS21_PARAMETERS*)arg;
 			if (p->hClass != NV01_ROOT_CLIENT && objects.count(p->hObjectParent) == 0) {
@@ -1301,6 +1320,15 @@ static void TestInitFailures()
 			sKernel.allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_CORE_CHANNEL_ALLOC_FAILED; },
 			0},
 		{"ioctl error", [] { sKernel.failKmsOnce.insert(NVKMS_IOCTL_ALLOC_DEVICE); }, 0},
+		// Any error on the host build, where NvRmApi.cpp gets Haiku's EPROTO
+		// and this file Linux's (the errno collision run.sh mentions); on
+		// Haiku both are the same and it must be EPROTO.
+		{"RM version", [] { sKernel.rmVersion = "560.35.03"; },
+#ifdef CURSOR_TEST_HOST
+			0},
+#else
+			B_FROM_POSIX_ERROR(EPROTO)},
+#endif
 	};
 	for (const Case &c : cases) {
 		pid_t pid = fork();
