@@ -138,6 +138,8 @@ struct FakeKernel {
 	bool failSetModeWithCursor = false;
 	bool failRmAllocMemoryOnce = false;
 	bool failHaikuMapOnce = false;
+	// What NVKMS answers ALLOC_DEVICE with (a refused device is a status).
+	NvKmsAllocDeviceStatus allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_SUCCESS;
 
 	// DisplayPort MST (NvMultiHead): with mst set, connector 1 is a DP
 	// connector whose dynamic dpys are mstDpys (dpy id bits) at the DP
@@ -387,7 +389,9 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 	switch (cmd) {
 		case NVKMS_IOCTL_ALLOC_DEVICE: {
 			auto p = (NvKmsAllocDeviceParams*)arg;
-			p->reply.status = NVKMS_ALLOC_DEVICE_STATUS_SUCCESS;
+			p->reply.status = allocDeviceStatus;
+			if (allocDeviceStatus != NVKMS_ALLOC_DEVICE_STATUS_SUCCESS)
+				return 0;
 			p->reply.deviceHandle = 1;
 			p->reply.numDisps = 1;
 			p->reply.dispHandles[0] = 1;
@@ -1276,6 +1280,49 @@ static void TestCleanupFailures()
 		"failing cleanup killed the process (status %#x)", status);
 }
 
+static void TestInitFailures()
+{
+	// A device NVKMS refuses (by status or by error) makes init_accelerant
+	// fail with a reason, not crash and not succeed with a bad handle. The
+	// build has NDEBUG, so asserts would not have caught it.
+	struct Case {
+		const char *name;
+		void (*setup)();
+		status_t want;		// 0: any error
+	};
+	const Case cases[] = {
+		{"version mismatch", [] {
+			sKernel.allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_VERSION_MISMATCH; },
+			B_FROM_POSIX_ERROR(EPROTO)},
+		{"no hardware", [] {
+			sKernel.allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_NO_HARDWARE_AVAILABLE; },
+			B_FROM_POSIX_ERROR(ENODEV)},
+		{"core channel", [] {
+			sKernel.allocDeviceStatus = NVKMS_ALLOC_DEVICE_STATUS_CORE_CHANNEL_ALLOC_FAILED; },
+			0},
+		{"ioctl error", [] { sKernel.failKmsOnce.insert(NVKMS_IOCTL_ALLOC_DEVICE); }, 0},
+	};
+	for (const Case &c : cases) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			sFailures = 0;
+			c.setup();
+			Hooks h;
+			h.Load();
+			int devFd = open("/dev/null", O_RDWR);
+			status_t res = h.init(devFd);
+			CHECK(res != B_OK && (c.want == 0 || res == c.want),
+				"%s: init_accelerant returned %#x", c.name, (unsigned)res);
+			close(devFd);
+			_exit(sFailures == 0 ? 0 : 1);
+		}
+		int status = 0;
+		waitpid(pid, &status, 0);
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+			"refused device (%s): status %#x", c.name, status);
+	}
+}
+
 static void TestMultiHeadMst()
 {
 	// MST displays get output numbers when first seen, keep them across
@@ -1759,6 +1806,7 @@ int main()
 	TestDisabledBySettings();
 	TestTimingEnabled();
 	TestCleanupFailures();
+	TestInitFailures();
 	TestHardwareCursor();
 	TestMultiHeadMst();
 	TestGamma();

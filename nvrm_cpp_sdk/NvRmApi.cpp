@@ -45,7 +45,10 @@ int NvRmIoctl(int fd, NvU32 cmd, void *pParams, NvU32 paramsSize)
 NvRmApi::NvRmApi()
 {
 	fFd = FileDesc(open("/dev/" NVIDIA_CONTROL_DEVICE_NAME, O_RDWR | O_CLOEXEC));
-	assert(fFd.IsSet());
+	// Not assert(): the build has NDEBUG, and a missing driver is an error
+	// the caller reports.
+	if (!fFd.IsSet())
+		RaiseErrno(errno);
 	fClient = NvRmObject(*this, Alloc(NV01_ROOT_CLIENT, 0, NULL));
 }
 

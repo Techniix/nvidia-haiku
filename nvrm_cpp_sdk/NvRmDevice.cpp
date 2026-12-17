@@ -81,7 +81,8 @@ NvRmMemoryMapping NvRmDevice::MapMemory(NvHandle hMemory, bool isSystemMemory, N
 		sprintf(fileName, "/dev/" NVIDIA_DEVICE_NAME "%" PRIu32, DevFsIndex());
 		memFd = FileDesc(open(fileName, O_RDWR | O_CLOEXEC));
 	}
-	assert(memFd.IsSet());
+	if (!memFd.IsSet())
+		RaiseErrno(errno);
 
 	rm.MapMemory(fDevice.Get(), hMemory, offset, length, pLinearAddress, flags, memFd.Get());
 
@@ -105,7 +106,14 @@ NvRmMemoryMapping NvRmDevice::MapMemory(NvHandle hMemory, bool isSystemMemory, N
 	return NvRmMemoryMapping(rm, fDevice.Get(), hMemory, pLinearAddress, flags, mapParams.address, length, ret);
 #else
 	void *address = (void*)mmap(0, length, PROT_READ|PROT_WRITE, MAP_SHARED, memFd.Get(), 0);
-	assert(address != MAP_FAILED); // TODO: call rm.UnmapMemory on fail
+	if (address == MAP_FAILED) {
+		int mapErrno = errno;
+		try {
+			rm.UnmapMemory(fDevice.Get(), hMemory, pLinearAddress, flags);
+		} catch (const std::system_error&) {
+		}
+		RaiseErrno(mapErrno);
+	}
 	return NvRmMemoryMapping(rm, fDevice.Get(), hMemory, pLinearAddress, flags, address, length);
 #endif
 }

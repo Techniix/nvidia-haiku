@@ -8,6 +8,11 @@
 
 #include <string.h>
 
+#include <string>
+#include <system_error>
+
+#include "ErrorUtils.h"
+
 extern "C" {
 #include "nvUnixVersion.h"
 }
@@ -25,10 +30,25 @@ NvKmsDevice::NvKmsDevice(NvKmsApi &nvKmsApi, NvU32 rmDeviceId):
 #else
 	params.request.deviceId.rmDeviceId = rmDeviceId;
 #endif
-	// The call must stay outside assert(): with NDEBUG it would not run.
-	int res = fNvKmsApi.Control(NVKMS_IOCTL_ALLOC_DEVICE, &params, sizeof(params));
-	assert(res >= 0);
-	(void)res;
+	CheckErrno(fNvKmsApi.Control(NVKMS_IOCTL_ALLOC_DEVICE, &params, sizeof(params)));
+	// NVKMS answers a refused device with a status, not an error: a kernel
+	// module of another release (an update not yet rebooted into), no GPU,
+	// or a display engine it could not start.
+	switch (params.reply.status) {
+		case NVKMS_ALLOC_DEVICE_STATUS_SUCCESS:
+			break;
+		case NVKMS_ALLOC_DEVICE_STATUS_VERSION_MISMATCH:
+			throw std::system_error(EPROTO, std::generic_category(),
+				"NVKMS: the kernel module is not release " NV_VERSION_STRING
+				" (reboot after an update?)");
+		case NVKMS_ALLOC_DEVICE_STATUS_NO_HARDWARE_AVAILABLE:
+			throw std::system_error(ENODEV, std::generic_category(),
+				"NVKMS: no such GPU");
+		default:
+			throw std::system_error(EIO, std::generic_category(),
+				"NVKMS: device allocation failed, status "
+					+ std::to_string((int)params.reply.status));
+	}
 	memcpy(&fInfo, &params.reply, sizeof(fInfo));
 }
 

@@ -4,7 +4,9 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 
-#include <assert.h>
+#include <errno.h>
+
+#include "ErrorUtils.h"
 
 extern "C" {
 #include "nvUnixVersion.h"
@@ -19,7 +21,8 @@ extern "C" {
 NvKmsApi::NvKmsApi()
 {
 	fFd = FileDesc(open("/dev/" NVIDIA_MODESET_DEVICE_NAME, O_RDWR | O_CLOEXEC));
-	assert(fFd.IsSet());
+	if (!fFd.IsSet())
+		RaiseErrno(errno);
 }
 
 int NvKmsApi::Control(NvU32 cmd, void *arg, NvU32 size)
