@@ -132,6 +132,45 @@ their structures:
   object; it makes its own `NV_SEMAPHORE_SURFACE` over the imported memory
   (`hSemaphoreMem` = the imported handle) before using the fence ops.
 
+### Sync objects for OPAQUE_FD (step 3b, designed 2026-12-17)
+
+Mesa's Wayland explicit sync (`wsi_create_image_explicit_sync_drm()`)
+exports two timeline semaphores per swapchain image as `OPAQUE_FD` and
+treats the fds as DRM sync objects on the device's DRM fd: the compositor
+waits on the acquire point and signals the release point, which the WSI
+waits for through `device->sync` (libdrm's `drmSyncobj*`). On Linux NVK's
+`OPAQUE_FD` is a sync object for every sync. On RM it is a dma-buf of the
+sync's page and NVK has no DRM fd, so explicit sync is held off by Mesa
+`6d1c8846` (Haiku only: OPAQUE_FD cleared from the WSI's timeline export
+mask) until this is built:
+
+- **DRM fd:** `nvkmd_nvrm_dev_get_drm_fd()` returns the nvidia-modeset
+  descriptor (`pdev->kmsFd`), which answers `DRM_IOCTL_SYNCOBJ_*`
+  (`ac2be39`), so `device->sync` and libdrm work on it.
+- **OPAQUE_FD export, with kernel fences:** the sync gets a sync object on
+  that descriptor (`SYNCOBJ_CREATE`, timeline or binary) and the fd is
+  `SYNCOBJ_HANDLE_TO_FD`. From then on the sync is in *syncobj mode*:
+  - each GPU signal of value v (binary: point 0) still releases into the
+    sync's own slot, and is `FENCE_ATTACH`ed to the sync object at point v
+    when it is emitted; CPU signals go to the sync object directly;
+  - CPU waits, `get_value` and reset go through the sync object
+    (`device->sync`), since another process may signal it;
+  - a GPU wait on point v: the sync's *import slot* (a second dedicated
+    page with its own fence context) gets `FENCE_WAIT(sync object, v,
+    pre = k-1, post = k)` for the k-th wait, and the GPU acquires k on it.
+    Waits on one sync are ordered, so the slot only rises; a wait on a
+    lower point than an earlier one only waits longer.
+  - `WAIT_PENDING` asks the sync object (`SYNCOBJ_TIMELINE_WAIT` with
+    `WAIT_AVAILABLE`), so the runtime's submit thread handles
+    wait-before-signal as on Linux.
+- **OPAQUE_FD import:** an fd that is a sync object (`SYNCOBJ_FD_TO_HANDLE`
+  succeeds) gives a sync in syncobj mode; a dma-buf (older NVK) still
+  imports as before.
+- **Without kernel fences** (older driver, no syncobj module) everything
+  stays as it is now, and explicit sync stays off.
+- Then Mesa `6d1c8846` is reverted, and `tests/` gets a two-process test of
+  an exported timeline (signal in one, CPU and GPU wait in the other).
+
 ### What it gives
 
 Mesa's Wayland WSI explicit sync with Renga's compositor, Chromium's and
