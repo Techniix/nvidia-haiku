@@ -8,7 +8,13 @@
 
 #include "NvPresent.h"
 
-NvPresent::NvPresent(const Context &context): fContext(context) {}
+// The accelerant's callbacks, for tests that fire hot-plug events.
+NvPresent::Context gStubPresentContext {};
+
+NvPresent::NvPresent(const Context &context): fContext(context)
+{
+	gStubPresentContext = context;
+}
 NvPresent::~NvPresent() {}
 void NvPresent::SetInstance(NvPresent *) {}
 const gpu_present_hooks *NvPresent::Hooks() { return nullptr; }

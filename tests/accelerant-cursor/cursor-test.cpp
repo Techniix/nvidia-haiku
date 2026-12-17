@@ -22,6 +22,7 @@
 #include <Accelerant.h>
 #include <OS.h>
 #include <add-ons/graphics/HardwareCursor.h>	// Renga F-59
+#include <add-ons/graphics/MultiHead.h>
 
 #include <assert.h>
 #include <errno.h>
@@ -53,6 +54,7 @@ extern "C" {
 }
 #include "nv-haiku.h"
 #include "nvkms-haiku.h"
+#include "NvPresent.h"
 
 
 static int sFailures = 0;
@@ -132,6 +134,13 @@ struct FakeKernel {
 	bool failSetModeWithCursor = false;
 	bool failRmAllocMemoryOnce = false;
 	bool failHaikuMapOnce = false;
+
+	// DisplayPort MST (NvMultiHead): with mst set, connector 1 is a DP
+	// connector whose dynamic dpys are mstDpys (dpy id bits) at the DP
+	// addresses in mstAddress. dpy 1 is the classic, static output.
+	bool mst = false;
+	std::set<NvU32> mstDpys;
+	std::map<NvU32, std::string> mstAddress;
 
 	int Handle() { return ++nextHandle; }
 
@@ -320,11 +329,49 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 		case NVKMS_IOCTL_QUERY_DISP: {
 			auto p = (NvKmsQueryDispParams*)arg;
 			p->reply.validDpys = nvNvU32ToDpyIdList(1);
+			if (mst) {
+				p->reply.numConnectors = 1;
+				p->reply.connectorHandles[0] = 1;
+			}
 			return 0;
 		}
 		case NVKMS_IOCTL_QUERY_DPY_DYNAMIC_DATA: {
 			auto p = (NvKmsQueryDpyDynamicDataParams*)arg;
+			NvU32 bits = nvDpyIdListToNvU32(nvAddDpyIdToEmptyDpyIdList(p->request.dpyId));
+			if (bits != 1 && !mstDpys.count(bits)) {
+				errno = EINVAL;	// a dynamic dpy NVKMS has freed
+				return -1;
+			}
 			p->reply.connected = true;
+			return 0;
+		}
+		case NVKMS_IOCTL_QUERY_DPY_STATIC_DATA: {
+			auto p = (NvKmsQueryDpyStaticDataParams*)arg;
+			NvU32 bits = nvDpyIdListToNvU32(nvAddDpyIdToEmptyDpyIdList(p->request.dpyId));
+			p->reply.headMask = 0xf;
+			p->reply.connectorHandle = 1;
+			if (bits == 1)
+				return 0;
+			if (!mstDpys.count(bits)) {
+				errno = EINVAL;
+				return -1;
+			}
+			p->reply.isDpMST = true;
+			strncpy(p->reply.dpAddress, mstAddress[bits].c_str(),
+				sizeof(p->reply.dpAddress) - 1);
+			return 0;
+		}
+		case NVKMS_IOCTL_QUERY_CONNECTOR_STATIC_DATA: {
+			auto p = (NvKmsQueryConnectorStaticDataParams*)arg;
+			p->reply.type = NVKMS_CONNECTOR_TYPE_DP;
+			return 0;
+		}
+		case NVKMS_IOCTL_QUERY_CONNECTOR_DYNAMIC_DATA: {
+			auto p = (NvKmsQueryConnectorDynamicDataParams*)arg;
+			NvU32 bits = 0;
+			for (NvU32 b : mstDpys)
+				bits |= b;
+			p->reply.dynamicDpyIdList = nvNvU32ToDpyIdList(bits);
 			return 0;
 		}
 		case NVKMS_IOCTL_VALIDATE_MODE_INDEX: {
@@ -1013,6 +1060,92 @@ static void TestCleanupFailures()
 		"failing cleanup killed the process (status %#x)", status);
 }
 
+static void TestMultiHeadMst()
+{
+	// MST displays get output numbers when first seen, keep them across
+	// unplug, and a display back at the same DP address gets its old one.
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		FakeKernel &k = sKernel;
+		k.mst = true;
+		k.mstDpys = {0x10};
+		k.mstAddress[0x10] = "1.1";
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		SetDisplayMode(h);
+		auto mh = (const multi_head_hooks*)get_accelerant_hook(B_MULTI_HEAD_HOOKS, nullptr);
+		CHECK(mh != nullptr, "no multi-head table");
+		if (mh == nullptr)
+			_exit(1);
+		extern NvPresent::Context gStubPresentContext;
+		CHECK(gStubPresentContext.hotplug != nullptr, "no hot-plug callback");
+
+		multi_head_info info {};
+		CHECK(mh->count_outputs() == 2, "outputs at load: %u (want 2)",
+			(unsigned)mh->count_outputs());
+		CHECK(mh->get_output_info(0, &info) == B_OK
+			&& (info.flags & B_OUTPUT_MST) == 0, "output 0 marked MST");
+		CHECK(mh->get_output_info(1, &info) == B_OK
+			&& (info.flags & B_OUTPUT_MST) && (info.flags & B_OUTPUT_CONNECTED)
+			&& info.connector == B_CONNECTOR_DISPLAYPORT,
+			"MST output 1 at load: flags %#x connector %u",
+			(unsigned)info.flags, (unsigned)info.connector);
+
+		// A second display on the hub.
+		k.mstDpys.insert(0x20);
+		k.mstAddress[0x20] = "1.2";
+		gStubPresentContext.hotplug();
+		CHECK(mh->count_outputs() == 3, "outputs after plugging 1.2: %u",
+			(unsigned)mh->count_outputs());
+		CHECK(mh->count_outputs() == 3, "a second count_outputs changed the count");
+
+		// 1.1 unplugged: NVKMS frees its dpy; the output stays, unconnected.
+		k.mstDpys.erase(0x10);
+		gStubPresentContext.hotplug();
+		CHECK(mh->count_outputs() == 3, "outputs after unplugging 1.1: %u",
+			(unsigned)mh->count_outputs());
+		info = {};
+		CHECK(mh->get_output_info(1, &info) == B_OK
+			&& (info.flags & B_OUTPUT_CONNECTED) == 0
+			&& (info.flags & B_OUTPUT_MST)
+			&& info.connector == B_CONNECTOR_DISPLAYPORT,
+			"unplugged MST output: flags %#x connector %u",
+			(unsigned)info.flags, (unsigned)info.connector);
+
+		// 1.1 back, under a new dpy id: it takes output 1 again.
+		k.mstDpys.insert(0x40);
+		k.mstAddress[0x40] = "1.1";
+		gStubPresentContext.hotplug();
+		CHECK(mh->count_outputs() == 3, "outputs after replugging 1.1: %u (want 3)",
+			(unsigned)mh->count_outputs());
+		info = {};
+		CHECK(mh->get_output_info(1, &info) == B_OK
+			&& (info.flags & B_OUTPUT_CONNECTED), "replugged 1.1 not on output 1");
+
+		// Unplugged and replaced by a display at another address: new number.
+		k.mstDpys.erase(0x20);
+		k.mstDpys.insert(0x80);
+		k.mstAddress[0x80] = "1.3";
+		gStubPresentContext.hotplug();
+		CHECK(mh->count_outputs() == 4, "outputs after 1.3 replaced 1.2: %u (want 4)",
+			(unsigned)mh->count_outputs());
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"MST test failed (status %#x)", status);
+}
+
 static void TestDisabledBySettings()
 {
 	// The hooks read the setting once per process; run this in a child.
@@ -1039,6 +1172,7 @@ int main()
 	TestTimingEnabled();
 	TestCleanupFailures();
 	TestHardwareCursor();
+	TestMultiHeadMst();
 
 	FakeKernel &k = sKernel;
 	CHECK(k.objects.empty(), "%zu RM objects left after uninit", k.objects.size());
