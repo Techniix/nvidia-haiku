@@ -16,6 +16,7 @@ struct GpuInfo {
 	uint32_t pciDomain = 0;
 	uint8_t pciBus = 0, pciSlot = 0, pciFunction = 0;
 	uint16_t pciDeviceId = 0;
+	uint32_t deviceInstance = 0;	// RM's, which NVKMS calls the device id
 	uint64_t vramTotal = 0;			// bytes, 0 if unknown
 	uint64_t vramFree = 0;			// bytes, valid if vramTotal != 0
 	int32_t pstate = -1;			// P0 = 0 (fastest); -1 if unknown

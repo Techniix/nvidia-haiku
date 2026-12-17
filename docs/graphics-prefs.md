@@ -2,7 +2,7 @@
 
 `preferences/Graphics` in the Quasar package (source `GraphicsPrefs/`), in
 the Deskbar's Preferences menu. Built 2026-12-17; its window, the
-"driver not loaded" page and saving were checked in the Quasar build VM
+"driver not loaded" pages and saving were checked in the Quasar build VM
 (QEMU, no NVIDIA GPU). Nothing has run on the RTX 5070.
 
 ## GPU
@@ -24,6 +24,32 @@ says so. Temperature, fans and power are not shown: the open driver has no
 control for them (on Linux they come from nouveau's hwmon or NVIDIA's
 closed NVML). R-13 (batch 20) is Renga's system-wide monitoring
 interface; the same controls will feed it.
+
+## Displays
+
+One box per connected display, from NVKMS (`DisplayInfo.cpp`), as the
+accelerant sees them: static displays and DisplayPort MST ones. The page
+opens its own NVKMS device, reads, and frees it; it never takes the
+display or sets a mode.
+
+- name, as NVKMS gives it: the EDID's monitor name and the connector,
+  "DELL U2723QE (DP-1)", with the MST address for MST displays;
+- "Built-in panel" for a laptop's own;
+- size in centimetres, from the EDID;
+- colour depth: the bits per colour the display is driven with now
+  (`NV_KMS_DPY_ATTRIBUTE_CURRENT_COLOR_BPC`; "not in use" while it is
+  off) and the most it takes over RGB;
+- HDR: whether the display's EDID announces it (NVKMS's `supportsHDR`).
+  Nothing turns HDR on yet (R-15);
+- variable refresh rate: G-SYNC, Adaptive-Sync, or Adaptive-Sync not
+  validated by NVIDIA (used only when allowed), or no.
+
+Read when the tab is chosen and with Refresh, not on a timer: every query
+makes NVKMS probe the displays again (EDID over I2C or the DisplayPort AUX
+channel). The queries are host-tested against a fake NVKMS
+(`tests/graphics-prefs`, also natively in the build VM); in QEMU the page
+shows "The NVIDIA driver is not loaded." On the next hardware run it
+should list each connected monitor with its real depth and capabilities.
 
 ## Settings
 

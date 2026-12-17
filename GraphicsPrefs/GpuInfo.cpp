@@ -65,6 +65,7 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 
 		NV0080_ALLOC_PARAMETERS deviceParams {};
 		deviceParams.deviceId = id.deviceInstance;
+		info.deviceInstance = id.deviceInstance;
 		deviceParams.hClientShare = rm.Client().Get();
 		NvRmObject device = rm.Client().Alloc(NV01_DEVICE_0, &deviceParams,
 			sizeof(deviceParams));

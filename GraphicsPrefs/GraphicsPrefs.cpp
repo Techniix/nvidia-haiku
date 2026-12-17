@@ -47,6 +47,7 @@
 #include <cstdio>
 #include <string>
 
+#include "DisplayInfo.h"
 #include "GpuInfo.h"
 #include "SettingsFile.h"
 
@@ -73,6 +74,8 @@ enum {
 	kMsgChanged = 'chng',
 	kMsgDefaults = 'dflt',
 	kMsgRevert = 'rvrt',
+	kMsgRefreshDisplays = 'rfdp',
+	kMsgTabSelected = 'tabs',
 };
 
 
@@ -164,6 +167,22 @@ struct Settings {
 };
 
 
+// Removes and deletes every view of a page before it is rebuilt.
+static void
+ClearLayout(BGroupLayout *layout)
+{
+	while (layout->CountItems() > 0) {
+		BLayoutItem *item = layout->RemoveItem((int32)0);
+		BView *view = item->View();
+		delete item;
+		if (view != nullptr) {
+			view->RemoveSelf();
+			delete view;
+		}
+	}
+}
+
+
 class GpuView : public BView {
 public:
 	GpuView()
@@ -179,15 +198,7 @@ public:
 	void Update(const GpuSummary &summary)
 	{
 		// Rebuild: there are a handful of labels, every two seconds.
-		while (fLayout->CountItems() > 0) {
-			BLayoutItem *item = fLayout->RemoveItem((int32)0);
-			BView *view = item->View();
-			delete item;
-			if (view != nullptr) {
-				view->RemoveSelf();
-				delete view;
-			}
-		}
+		ClearLayout(fLayout);
 
 		if (!summary.error.empty())
 			fLayout->AddView(new BStringView("error", summary.error.c_str()));
@@ -240,6 +251,111 @@ public:
 
 private:
 	BGroupLayout *fLayout;
+};
+
+
+// The connected displays, as NVKMS reports them. Read when the tab is
+// chosen and on "Refresh", not on a timer: NVKMS probes the displays again
+// (EDID over I2C or the DisplayPort AUX channel) for every query.
+class DisplaysView : public BView {
+public:
+	DisplaysView()
+		:
+		BView("Displays", 0)
+	{
+		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		fLayout = new BGroupLayout(B_VERTICAL, B_USE_DEFAULT_SPACING);
+		SetLayout(fLayout);
+		fLayout->SetInsets(B_USE_WINDOW_SPACING);
+	}
+
+	void Update(const GpuSummary &gpus)
+	{
+		ClearLayout(fLayout);
+		if (!gpus.driverLoaded) {
+			fLayout->AddView(new BStringView("error",
+				"The NVIDIA driver is not loaded."));
+		}
+		for (const GpuInfo &gpu : gpus.gpus) {
+			if (!gpu.error.empty())
+				continue;
+			DisplaySummary summary = QueryDisplays(gpu.deviceInstance);
+			std::string prefix = gpus.gpus.size() > 1
+				? (gpu.name.empty() ? std::string("NVIDIA GPU") : gpu.name) + ": "
+				: std::string();
+			if (!summary.error.empty()) {
+				fLayout->AddView(new BStringView("error",
+					(prefix + summary.error).c_str()));
+				continue;
+			}
+			if (summary.displays.empty()) {
+				fLayout->AddView(new BStringView("none",
+					(prefix + "No display connected.").c_str()));
+			}
+			for (const DisplayInfo &display : summary.displays)
+				AddDisplay(prefix, display);
+		}
+		BButton *refresh = new BButton("Refresh", new BMessage(kMsgRefreshDisplays));
+		BLayoutBuilder::Group<>(fLayout)
+			.AddGroup(B_HORIZONTAL)
+				.AddGlue()
+				.Add(refresh)
+			.End()
+			.AddGlue();
+	}
+
+private:
+	void AddDisplay(const std::string &prefix, const DisplayInfo &display)
+	{
+		BBox *box = new BBox("display");
+		box->SetLabel((prefix + (display.name.empty() ? std::string("Display")
+			: display.name)).c_str());
+		BGridLayout *grid = new BGridLayout(B_USE_DEFAULT_SPACING,
+			B_USE_SMALL_SPACING);
+		BView *inner = new BView("grid", 0, grid);
+		inner->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		grid->SetInsets(B_USE_DEFAULT_SPACING);
+		int row = 0;
+		auto addRow = [&](const char *label, const std::string &value) {
+			grid->AddView(new BStringView("label", label), 0, row);
+			grid->AddView(new BStringView("value", value.c_str()), 1, row);
+			row++;
+		};
+		if (display.internal)
+			addRow("Type:", "Built-in panel");
+		if (display.widthCm != 0 && display.heightCm != 0) {
+			addRow("Size:", std::to_string(display.widthCm) + " \xc3\x97 "
+				+ std::to_string(display.heightCm) + " cm");
+		}
+		std::string depth = display.currentBpc > 0
+			? FormatBpc(display.currentBpc) + " bits per colour"
+			: std::string("not in use");
+		if (display.maxBpc > 0)
+			depth += " (the display takes up to " + FormatBpc(display.maxBpc) + ")";
+		addRow("Colour depth:", depth);
+		addRow("HDR:", display.hdr ? "supported by the display"
+			: "not supported by the display");
+		addRow("Variable refresh rate:", FormatVrr(display.vrr));
+		box->AddChild(inner);
+		fLayout->AddView(box);
+	}
+
+	BGroupLayout *fLayout;
+};
+
+
+// Tells the window which tab was chosen, so the Displays page reads the
+// displays when it is shown.
+class TabView : public BTabView {
+public:
+	TabView() : BTabView("tabs", B_WIDTH_FROM_LABEL) {}
+
+	void Select(int32 index) override
+	{
+		BTabView::Select(index);
+		if (Window() != nullptr)
+			Window()->PostMessage(kMsgTabSelected);
+	}
 };
 
 
@@ -440,17 +556,20 @@ public:
 			B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE
 				| B_NOT_ZOOMABLE)
 	{
-		BTabView *tabs = new BTabView("tabs", B_WIDTH_FROM_LABEL);
-		tabs->SetBorder(B_NO_BORDER);
+		fTabs = new TabView();
+		fTabs->SetBorder(B_NO_BORDER);
 		fGpuView = new GpuView();
-		tabs->AddTab(fGpuView);
-		tabs->AddTab(new SettingsView());
+		fTabs->AddTab(fGpuView);
+		fDisplaysView = new DisplaysView();
+		fTabs->AddTab(fDisplaysView);
+		fTabs->AddTab(new SettingsView());
 
 		BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
 			.SetInsets(0, B_USE_SMALL_SPACING, 0, 0)
-			.Add(tabs);
+			.Add(fTabs);
 
-		fGpuView->Update(QueryGpus());
+		fGpus = QueryGpus();
+		fGpuView->Update(fGpus);
 		BMessage refresh(kMsgRefresh);
 		fRunner = new BMessageRunner(BMessenger(this), &refresh, 2000000);
 		CenterOnScreen();
@@ -463,15 +582,27 @@ public:
 
 	void MessageReceived(BMessage *message) override
 	{
-		if (message->what == kMsgRefresh) {
-			fGpuView->Update(QueryGpus());
-			return;
+		switch (message->what) {
+			case kMsgRefresh:
+				fGpus = QueryGpus();
+				fGpuView->Update(fGpus);
+				return;
+			case kMsgTabSelected:
+				if (fTabs->ViewForTab(fTabs->Selection()) == fDisplaysView)
+					fDisplaysView->Update(fGpus);
+				return;
+			case kMsgRefreshDisplays:
+				fDisplaysView->Update(fGpus);
+				return;
 		}
 		BWindow::MessageReceived(message);
 	}
 
 private:
+	TabView *fTabs;
 	GpuView *fGpuView;
+	DisplaysView *fDisplaysView;
+	GpuSummary fGpus;
 	BMessageRunner *fRunner;
 };
 
