@@ -70,6 +70,13 @@ NvBool os_dma_buf_enabled = NV_FALSE;
 
 nv_cap_t *nvidia_caps_root = NULL;
 
+/* IMEX channels (memory export between nodes of a multi-node system, through
+ * /dev/nvidia-caps-imex-channels on Linux) do not exist on a desktop GPU or
+ * on Haiku. stubs.c defined this flag as a function, so RM read it as true
+ * and called os_imex_channel_count(), a panic() stub, from
+ * NV0000_CTRL_CMD_SYSTEM_GET_FEATURES, an ordinary system control call. */
+NvBool os_imex_channel_is_supported = NV_FALSE;
+
 /* Linux lists its module parameters here so a "RegistryDwords" entry can set
  * one by name. This port has no such parameters: every key in the
  * registry_dwords driver setting goes straight to RM's registry, which is
@@ -489,6 +496,102 @@ NV_STATUS NV_API_CALL nv_get_phys_pages(void *, void *, NvU32 *)
 
 // #pragma mark - not supported: NUMA, page offlining, files, virtualisation
 
+
+/* The last panic() stubs outside NVLink, NVSwitch, IBM NPU and SPDM, as
+ * logged refusals or safe answers (2026-12-17). None is reached on a
+ * desktop GPU with this port's settings; each now fails the one operation
+ * that wanted it instead of stopping the kernel. */
+
+/* dma-buf import (os_dma_buf_enabled is false) and peer-to-peer I/O memory
+ * (RDMA): neither exists here. Unregistering what was never registered
+ * does nothing. */
+NV_STATUS NV_API_CALL nv_register_sgt(nv_state_t *, NvU64 *, NvU64, NvU32,
+	void **, struct sg_table *, void *)
+{
+	UNSUPPORTED();
+	return NV_ERR_NOT_SUPPORTED;
+}
+
+void NV_API_CALL nv_unregister_sgt(nv_state_t *, struct sg_table **, void **,
+	void *)
+{
+}
+
+NV_STATUS NV_API_CALL nv_register_peer_io_mem(nv_state_t *, NvU64 *, NvU64,
+	void **)
+{
+	UNSUPPORTED();
+	return NV_ERR_NOT_SUPPORTED;
+}
+
+void NV_API_CALL nv_unregister_peer_io_mem(nv_state_t *, void *)
+{
+}
+
+/* Only for GPU memory the CPU maps coherently (Grace systems) under UVM
+ * eviction (phys_mem_allocator_util.c). 0 for both means "no extra
+ * reference", RM's own answer on builds without the OS hooks (SRT). */
+NvU32 NV_API_CALL os_get_page_refcount(NvU64)
+{
+	UNSUPPORTED();
+	return 0;
+}
+
+NvU32 NV_API_CALL os_count_tail_pages(NvU64)
+{
+	UNSUPPORTED();
+	return 0;
+}
+
+/* Runtime power management (dynamic-power.c) is reported as unavailable, so
+ * RM does not run its idle state machine. Should it run, these answers keep
+ * the GPU powered: "mappings not all revoked" makes RM schedule another idle
+ * check instead of powering down, and revoking is refused. The lock pair
+ * guards nothing because no mapping is ever revoked. */
+void NV_API_CALL nv_acquire_mmap_lock(nv_state_t *)
+{
+}
+
+void NV_API_CALL nv_release_mmap_lock(nv_state_t *)
+{
+}
+
+NvBool NV_API_CALL nv_get_all_mappings_revoked_locked(nv_state_t *)
+{
+	return NV_FALSE;
+}
+
+void NV_API_CALL nv_set_safe_to_mmap_locked(nv_state_t *, NvBool)
+{
+}
+
+NV_STATUS NV_API_CALL nv_revoke_gpu_mappings(nv_state_t *)
+{
+	UNSUPPORTED();
+	return NV_ERR_NOT_SUPPORTED;
+}
+
+/* VBIOS emulation (vbioscall.c): Linux narrows the emulated segment to the
+ * I/O memory resources it finds. Left as given, as on Linux when no
+ * resource overlaps. */
+void NV_API_CALL nv_get_updated_emu_seg(NvU32 *, NvU32 *)
+{
+	UNSUPPORTED();
+}
+
+/* No IMEX channels (see os_imex_channel_is_supported); RM checks that flag
+ * first, so these are reached only if that changes. Linux returns the
+ * channel count and -1 for a descriptor that is not a channel. */
+NvS32 NV_API_CALL os_imex_channel_count(void)
+{
+	return 0;
+}
+
+NvS32 NV_API_CALL os_imex_channel_get(NvU64)
+{
+	UNSUPPORTED();
+	return -1;
+}
 
 NV_STATUS NV_API_CALL os_get_numa_node_memory_usage(NvS32, NvU64 *, NvU64 *)
 {

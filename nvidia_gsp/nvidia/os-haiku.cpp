@@ -1090,12 +1090,33 @@ void NV_API_CALL nv_post_event(
 	auto nvhfp = NvHaikuBaseDeviceHandle::FromNvfp(nvfp);
 
 	if (data_valid) {
-		// TODO
+		// Events with data are not queued yet: no Quasar user (NVK, NVKMS)
+		// registers one. nv_get_event() below reports an empty queue.
+		static std::atomic<bool> warned {};
+		if (!warned.exchange(true))
+			dprintf("nvidia: dropped an RM event with data (handle %#" B_PRIx32
+				", index %#" B_PRIx32 "); not supported yet\n", handle, index);
 	} else {
 		nvhfp->SetDatalessEventPending();
 	}
 
 	nvhfp->NotifySelectPool();
+}
+
+
+// NV_ESC_RM_GET_EVENT_DATA: the next queued event with data. None is ever
+// queued (see nv_post_event()), so the queue is always empty, which Linux
+// reports with NV_ERR_GENERIC. Was a panic() stub, so any process issuing
+// that ioctl stopped the kernel.
+int NV_API_CALL nv_get_event(
+	nv_file_private_t *nvfp,
+	nv_event_t *event,
+	NvU32 *pending
+)
+{
+	TRACE("nv_get_event(%p)\n", nvfp);
+	*pending = 0;
+	return NV_ERR_GENERIC;
 }
 
 
