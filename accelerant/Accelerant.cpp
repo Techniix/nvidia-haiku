@@ -17,6 +17,7 @@
 #include "NvPresent.h"
 #include "NvModes.h"
 #include "NvMultiHead.h"
+#include "NvDdc.h"
 
 // Renga's optional cursor size query, B_GET_CURSOR_MAX_SIZE (F-59, aa1cd0da).
 #include <add-ons/graphics/HardwareCursor.h>
@@ -86,6 +87,9 @@ private:
 	// request; output 0 is this accelerant's classic display.
 	std::unique_ptr<NvMultiHead> fMultiHead;
 
+	// Brightness of the display over DDC/CI, created on first use.
+	std::unique_ptr<NvDdc> fDdc;
+
 	void CursorImageChanged();
 
 	NvAccelerant(int devFd);
@@ -138,6 +142,8 @@ public:
 	uint32 OutputOf(uint32 hwHead) const;
 
 	NvMultiHead *MultiHead();
+	// B_GET_BRIGHTNESS/B_SET_BRIGHTNESS on the classic display (output 0).
+	status_t Brightness(bool set, float &value);
 	void AdoptClassicMode(const NvKmsMode *mode, NvKmsBitmap &&frameBuffer);
 };
 
@@ -1008,6 +1014,44 @@ static void LogCursorError(const char *hook, const char *what)
 	}
 }
 
+status_t NvAccelerant::Brightness(bool set, float &value)
+{
+	if (fIsClone)
+		return B_NOT_ALLOWED;
+	NvMultiHead *multi = MultiHead();
+	if (multi == nullptr)
+		return B_NOT_SUPPORTED;
+	size_t size = 0;
+	status_t status = multi->GetEdid(0, nullptr, &size);
+	if (status != B_BUFFER_OVERFLOW)
+		return status == B_OK ? B_ERROR : status;
+	std::vector<uint8> edid(size);
+	status = multi->GetEdid(0, edid.data(), &size);
+	if (status != B_OK)
+		return status;
+	if (!fDdc)
+		fDdc = std::make_unique<NvDdc>(fDevFd.Get());
+	return set ? fDdc->SetBrightness(edid.data(), size, value)
+		: fDdc->GetBrightness(edid.data(), size, &value);
+}
+
+
+// Opt-in, "Monitor brightness over DDC/CI (experimental)" in the Graphics
+// preferences: ddc_brightness true in ~/config/settings/kernel/drivers/
+// nvidia_gsp. The Screen preferences show their brightness slider when
+// get_brightness succeeds.
+static bool DdcBrightnessEnabled()
+{
+	static int8 sEnabled = -1;
+	if (sEnabled < 0) {
+		void *handle = load_driver_settings("nvidia_gsp");
+		sEnabled = get_driver_boolean_parameter(handle, "ddc_brightness", false, true) ? 1 : 0;
+		unload_driver_settings(handle);
+	}
+	return sEnabled != 0;
+}
+
+
 static bool HardwareCursorEnabled()
 {
 	// Opt-out, in ~/config/settings/kernel/drivers/nvidia_gsp:
@@ -1455,6 +1499,39 @@ _EXPORT void *get_accelerant_hook(uint32 feature, void *data)
 					return ToErrorCode(ex);
 				} catch (...) {
 					debug_printf("[!] nvidia_gsp: unexpected exception\n");
+					return (status_t)B_ERROR;
+				}
+			};
+			return (void*)fn;
+		}
+
+		case B_GET_BRIGHTNESS: {
+			if (!DdcBrightnessEnabled())
+				return nullptr;
+			get_brightness fn = [](float *brightness) {
+				if (brightness == nullptr)
+					return (status_t)B_BAD_VALUE;
+				try {
+					return NvAccelerant::Instance()->Brightness(false, *brightness);
+				} catch (const std::system_error &ex) {
+					debug_printf("[!] nvidia_gsp: brightness: %s\n", ex.what());
+					return ToErrorCode(ex);
+				} catch (...) {
+					return (status_t)B_ERROR;
+				}
+			};
+			return (void*)fn;
+		}
+		case B_SET_BRIGHTNESS: {
+			if (!DdcBrightnessEnabled())
+				return nullptr;
+			set_brightness fn = [](float brightness) {
+				try {
+					return NvAccelerant::Instance()->Brightness(true, brightness);
+				} catch (const std::system_error &ex) {
+					debug_printf("[!] nvidia_gsp: brightness: %s\n", ex.what());
+					return ToErrorCode(ex);
+				} catch (...) {
 					return (status_t)B_ERROR;
 				}
 			};

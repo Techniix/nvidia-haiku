@@ -20,6 +20,10 @@
  *      Image compression (experimental) -> image_compression in the same
  *        file (NVK's compressible PTE kinds with RM's compression tags;
  *        programs started afterwards; NVK_NVRM_COMPRESSION overrides it).
+ *      Monitor brightness over DDC/CI (experimental) -> ddc_brightness in
+ *        ~/config/settings/kernel/drivers/nvidia_gsp (the accelerant's
+ *        brightness hooks, for the Screen preferences' slider; at the next
+ *        start of the desktop).
  *
  * Copyright 2026, Quasar contributors. MIT licence.
  */
@@ -105,6 +109,7 @@ struct Settings {
 	bool verbose = false;
 	bool videoDecode = false;
 	bool imageCompression = false;
+	bool ddcBrightness = false;
 
 	static std::string NvkPath() { return UserSettingsPath("quasar/nvk"); }
 	static std::string DriverPath()
@@ -123,6 +128,7 @@ struct Settings {
 		verbose = driver.GetBool("verbose", false);
 		videoDecode = nvk.GetBool("video_decode", false);
 		imageCompression = nvk.GetBool("image_compression", false);
+		ddcBrightness = driver.GetBool("ddc_brightness", false);
 	}
 
 	bool Save() const
@@ -136,13 +142,15 @@ struct Settings {
 		nvk.Set("image_compression", imageCompression ? "true" : "false");
 		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
 		driver.Set("verbose", verbose ? "true" : "false");
+		driver.Set("ddc_brightness", ddcBrightness ? "true" : "false");
 		return nvk.Save(NvkPath()) && driver.Save(DriverPath());
 	}
 
 	bool IsDefault() const
 	{
 		return hangRecovery && hangTimeout == kDefaultHangTimeout
-			&& hardwareCursor && !verbose && !videoDecode && !imageCompression;
+			&& hardwareCursor && !verbose && !videoDecode && !imageCompression
+			&& !ddcBrightness;
 	}
 
 	bool operator==(const Settings &o) const
@@ -150,7 +158,8 @@ struct Settings {
 		return hangRecovery == o.hangRecovery && hangTimeout == o.hangTimeout
 			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose
 			&& videoDecode == o.videoDecode
-			&& imageCompression == o.imageCompression;
+			&& imageCompression == o.imageCompression
+			&& ddcBrightness == o.ddcBrightness;
 	}
 };
 
@@ -271,6 +280,13 @@ public:
 		BStringView *cursorNote = new BStringView("cursorNote",
 			"Takes effect the next time the desktop starts.");
 
+		fDdcBrightness = new BCheckBox("ddc",
+			"Monitor brightness over DDC/CI (experimental)",
+			new BMessage(kMsgChanged));
+		BStringView *ddcNote = new BStringView("ddcNote",
+			"Lets the Screen preferences set an external monitor's "
+			"brightness. Takes effect the next time the desktop starts.");
+
 		fVerbose = new BCheckBox("verbose",
 			"Detailed driver log (for bug reports)", new BMessage(kMsgChanged));
 		BStringView *verboseNote = new BStringView("verboseNote",
@@ -279,7 +295,7 @@ public:
 		BFont small(be_plain_font);
 		small.SetSize(small.Size() * 0.9f);
 		for (BStringView *note : {hangNote, hangNote2, videoNote,
-				compressionNote, cursorNote, verboseNote})
+				compressionNote, cursorNote, ddcNote, verboseNote})
 			note->SetFont(&small);
 
 		fDefaults = new BButton("Defaults", new BMessage(kMsgDefaults));
@@ -309,6 +325,11 @@ public:
 				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
 				.Add(cursorNote)
 			.End()
+			.Add(fDdcBrightness)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(ddcNote)
+			.End()
 			.Add(fVerbose)
 			.AddGroup(B_VERTICAL, 0)
 				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
@@ -330,7 +351,7 @@ public:
 		BView::AttachedToWindow();
 		for (BControl *control : std::initializer_list<BControl *>{
 				fHangRecovery, fHangTimeout, fVideoDecode, fImageCompression,
-				fHardwareCursor, fVerbose,
+				fHardwareCursor, fDdcBrightness, fVerbose,
 				fDefaults, fRevert})
 			control->SetTarget(this);
 		Show(fCurrent);
@@ -348,6 +369,7 @@ public:
 				}
 				fCurrent.hardwareCursor = fHardwareCursor->Value() == B_CONTROL_ON;
 				fCurrent.verbose = fVerbose->Value() == B_CONTROL_ON;
+				fCurrent.ddcBrightness = fDdcBrightness->Value() == B_CONTROL_ON;
 				fCurrent.videoDecode = fVideoDecode->Value() == B_CONTROL_ON;
 				fCurrent.imageCompression
 					= fImageCompression->Value() == B_CONTROL_ON;
@@ -388,6 +410,7 @@ private:
 		fHangTimeout->SetEnabled(s.hangRecovery);
 		fHardwareCursor->SetValue(s.hardwareCursor ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVerbose->SetValue(s.verbose ? B_CONTROL_ON : B_CONTROL_OFF);
+		fDdcBrightness->SetValue(s.ddcBrightness ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVideoDecode->SetValue(s.videoDecode ? B_CONTROL_ON : B_CONTROL_OFF);
 		fImageCompression->SetValue(
 			s.imageCompression ? B_CONTROL_ON : B_CONTROL_OFF);
@@ -399,6 +422,7 @@ private:
 	BOptionPopUp *fHangTimeout;
 	BCheckBox *fHardwareCursor;
 	BCheckBox *fVerbose;
+	BCheckBox *fDdcBrightness;
 	BCheckBox *fVideoDecode;
 	BCheckBox *fImageCompression;
 	BButton *fDefaults;

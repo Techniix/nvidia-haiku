@@ -1954,13 +1954,17 @@ NvBool NV_API_CALL nv_acpi_is_battery_present(void)
 
 //#pragma mark - I2C
 
+// As Linux registers an i2c adapter per port: here the device keeps them
+// for the accelerant's DDC/CI (NV_HAIKU_I2C_*).
 void* NV_API_CALL nv_i2c_add_adapter(nv_state_t *nv, NvU32 port)
 {
-    return nullptr;
+    return NvHaikuBaseDevice::FromNv(nv)->AddI2cAdapter(port);
 }
 
 void NV_API_CALL nv_i2c_del_adapter(nv_state_t *nv, void *data)
 {
+    if (data != nullptr)
+        NvHaikuBaseDevice::FromNv(nv)->RemoveI2cAdapter(data);
 }
 
 

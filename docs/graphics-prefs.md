@@ -38,6 +38,7 @@ by `tests/graphics-prefs`).
 | Hardware video decoding (experimental) | off | `video_decode` in `~/config/settings/quasar/nvk` | programs started afterwards (NVK reads it at instance creation; `NVK_EXPERIMENTAL`, when set, overrides it). H.264 through Vulkan Video, used by the Media Kit back end `nvk` (`docs/VIDEO.md`) |
 | Image compression (experimental) | off | `image_compression` in `~/config/settings/quasar/nvk` | programs started afterwards (NVK's RM back end reads it when it opens the GPU; `NVK_NVRM_COMPRESSION=0/1` overrides it, `NVK_DEBUG=no_compression` turns it off). Compresses dedicated colour, depth/stencil and storage images in video memory, as NVK on nouveau does; off by default until it has run on the hardware |
 | Hardware mouse cursor | on | `hardware_cursor` in `~/config/settings/kernel/drivers/nvidia_gsp` | the next desktop start (the accelerant reads it when it loads) |
+| Monitor brightness over DDC/CI (experimental) | off | `ddc_brightness` in `~/config/settings/kernel/drivers/nvidia_gsp` | the next desktop start. The accelerant then offers `B_GET_BRIGHTNESS`/`B_SET_BRIGHTNESS` for the display: VCP code 0x10 over DDC/CI, on the I2C adapter whose EDID is the display's (RM sends DisplayPort over the AUX channel). The Screen preferences show their slider when reading the brightness works. Off by default until it has run on the hardware |
 | Detailed driver log (for bug reports) | off | `verbose` in the same file | the next boot (the kernel driver reads it when it loads) |
 
 ## Not yet

@@ -110,6 +110,82 @@ NvHaikuBaseDevice::~NvHaikuBaseDevice()
 	// RM stops it when it disables the adapter; never leave the thread
 	// running on freed state.
 	StopRcTimer();
+	for (I2cAdapter *&adapter : fI2cAdapters) {
+		delete adapter;
+		adapter = nullptr;
+	}
+	mutex_destroy(&fI2cLock);
+}
+
+
+// RM registers one adapter per I2C port when it starts the GPU
+// (RmI2cAddGpuPorts) and removes them when it stops it. The pointer is
+// only RM's key for the adapter: rm_i2c_transfer() compares it with the
+// ones it registered and never reads through it.
+void *
+NvHaikuBaseDevice::AddI2cAdapter(NvU32 port)
+{
+	MutexLocker locker(fI2cLock);
+	for (I2cAdapter *&slot : fI2cAdapters) {
+		if (slot == nullptr) {
+			slot = new(std::nothrow) I2cAdapter {port};
+			return slot;
+		}
+	}
+	dprintf("[!] nvidia_gsp: no room for I2C port %" B_PRIu32 "\n", (uint32)port);
+	return nullptr;
+}
+
+
+void
+NvHaikuBaseDevice::RemoveI2cAdapter(void *adapter)
+{
+	MutexLocker locker(fI2cLock);
+	for (I2cAdapter *&slot : fI2cAdapters) {
+		if (slot == adapter) {
+			delete slot;
+			slot = nullptr;
+			return;
+		}
+	}
+}
+
+
+void
+NvHaikuBaseDevice::GetI2cAdapters(nv_haiku_i2c_adapters &list)
+{
+	MutexLocker locker(fI2cLock);
+	list.count = 0;
+	for (uint32 i = 0; i < NV_HAIKU_I2C_MAX_ADAPTERS; i++) {
+		list.port[i] = fI2cAdapters[i] != nullptr
+			? fI2cAdapters[i]->port : NV_HAIKU_I2C_NO_PORT;
+		if (fI2cAdapters[i] != nullptr)
+			list.count = i + 1;
+	}
+}
+
+
+status_t
+NvHaikuBaseDevice::I2cTransfer(nv_haiku_i2c_transfer &transfer)
+{
+	if (transfer.adapter >= NV_HAIKU_I2C_MAX_ADAPTERS || transfer.address > 0x7f
+		|| transfer.length == 0 || transfer.length > NV_HAIKU_I2C_MAX_DATA
+		|| transfer.write > 1)
+		return B_BAD_VALUE;
+	void *adapter;
+	{
+		MutexLocker locker(fI2cLock);
+		adapter = fI2cAdapters[transfer.adapter];
+	}
+	if (adapter == nullptr)
+		return B_BAD_INDEX;
+	// Without fI2cLock: RM takes its own locks here, and holds them when
+	// it removes adapters. An adapter removed meanwhile is no longer RM's,
+	// and RM refuses the transfer.
+	NV_STATUS status = rm_i2c_transfer(nullptr, &fNvState, adapter,
+		transfer.write ? NV_I2C_CMD_WRITE : NV_I2C_CMD_READ, transfer.address,
+		0, transfer.length, transfer.data);
+	return status == NV_OK ? B_OK : B_IO_ERROR;
 }
 
 
@@ -243,6 +319,29 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 				return EINVAL;
 			}
 			*(void**)data = this;
+			return B_OK;
+		}
+		case NV_HAIKU_I2C_GET_ADAPTERS: {
+			if (NV_IS_CTL_DEVICE(fDevice->Nv()))
+				return EINVAL;
+			if (len != sizeof(nv_haiku_i2c_adapters) || !IS_USER_ADDRESS(data))
+				return EINVAL;
+			nv_haiku_i2c_adapters list {};
+			fDevice->GetI2cAdapters(list);
+			return user_memcpy(data, &list, sizeof(list));
+		}
+		case NV_HAIKU_I2C_TRANSFER: {
+			if (NV_IS_CTL_DEVICE(fDevice->Nv()))
+				return EINVAL;
+			if (len != sizeof(nv_haiku_i2c_transfer) || !IS_USER_ADDRESS(data))
+				return EINVAL;
+			nv_haiku_i2c_transfer transfer;
+			CHECK_RET(user_memcpy(&transfer, data, sizeof(transfer)));
+			CHECK_RET(fDevice->I2cTransfer(transfer));
+			if (!transfer.write) {
+				CHECK_RET(user_memcpy((uint8*)data + offsetof(nv_haiku_i2c_transfer, data),
+					transfer.data, transfer.length));
+			}
 			return B_OK;
 		}
 		case NV_HAIKU_MAP: {

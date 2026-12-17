@@ -36,6 +36,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 #include <string>
@@ -57,6 +58,7 @@ extern "C" {
 #include "nvkms-haiku.h"
 #include "NvPresent.h"
 #include "NvMultiHead.h"
+#include "NvDdc.h"
 
 
 static int sFailures = 0;
@@ -161,6 +163,26 @@ struct FakeKernel {
 			lut = *(const NvKmsLutRamps*)(uintptr_t)o.pRamps;
 		return true;
 	}
+
+	// I2C adapters (NV_HAIKU_I2C_*) with monitors on them, for DDC/CI.
+	// displayEdid, when set, is what NVKMS reports for dpy 1.
+	struct Monitor {
+		uint32 port = NV_HAIKU_I2C_NO_PORT;	// NO_PORT: empty slot
+		bool present = false;				// a display answers on it
+		std::vector<uint8_t> edid;
+		bool ddc = true;					// answers DDC/CI
+		uint16_t brightness = 0, maximum = 100;
+		uint8_t edidOffset = 0;
+		std::vector<uint8_t> reply;			// for the next read of 0x37
+		bigtime_t requestTime = 0;
+		int ddcWrites = 0;					// messages to 0x37
+		int corruptReplies = 0;				// garble this many replies
+		int earlyReads = 0;					// reads before 40 ms
+	};
+	std::vector<Monitor> monitors;
+	std::vector<uint8_t> displayEdid;
+
+	int I2cIoctl(NvU32 cmd, void *arg);
 
 	int Handle() { return ++nextHandle; }
 
@@ -363,6 +385,11 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 				return -1;
 			}
 			p->reply.connected = true;
+			if (bits == 1 && !displayEdid.empty()) {
+				p->reply.edid.valid = true;
+				p->reply.edid.bufferSize = (NvU32)displayEdid.size();
+				memcpy(p->reply.edid.buffer, displayEdid.data(), displayEdid.size());
+			}
 			return 0;
 		}
 		case NVKMS_IOCTL_QUERY_DPY_STATIC_DATA: {
@@ -558,8 +585,106 @@ int __wrap_close(int fd)
 	return __real_close(fd);
 }
 
+// A display's I2C side: EDID at 0x50, DDC/CI at 0x37 (VESA DDC/CI 1.1).
+int FakeKernel::I2cIoctl(NvU32 cmd, void *arg)
+{
+	if (cmd == NV_HAIKU_I2C_GET_ADAPTERS) {
+		auto list = (nv_haiku_i2c_adapters*)arg;
+		*list = {};
+		for (uint32 i = 0; i < NV_HAIKU_I2C_MAX_ADAPTERS; i++)
+			list->port[i] = NV_HAIKU_I2C_NO_PORT;
+		for (size_t i = 0; i < monitors.size(); i++) {
+			list->port[i] = monitors[i].port;
+			if (monitors[i].port != NV_HAIKU_I2C_NO_PORT)
+				list->count = (uint32)i + 1;
+		}
+		return 0;
+	}
+	auto t = (nv_haiku_i2c_transfer*)arg;
+	if (t->adapter >= monitors.size() || monitors[t->adapter].port == NV_HAIKU_I2C_NO_PORT
+			|| t->length == 0 || t->length > NV_HAIKU_I2C_MAX_DATA) {
+		errno = EINVAL;
+		return -1;
+	}
+	Monitor &m = monitors[t->adapter];
+	if (!m.present) {
+		errno = EIO;	// nobody acknowledges
+		return -1;
+	}
+	if (t->address == 0x50) {
+		if (t->write) {
+			m.edidOffset = t->data[0];
+			return 0;
+		}
+		for (uint32 i = 0; i < t->length; i++) {
+			size_t at = m.edidOffset + i;
+			t->data[i] = at < m.edid.size() ? m.edid[at] : 0xff;
+		}
+		return 0;
+	}
+	if (t->address != 0x37 || !m.ddc) {
+		errno = EIO;
+		return -1;
+	}
+	if (t->write) {
+		m.ddcWrites++;
+		uint8_t sum = 0x6e;
+		for (uint32 i = 0; i + 1 < t->length; i++)
+			sum ^= t->data[i];
+		if (t->length < 3 || t->data[0] != 0x51 || sum != t->data[t->length - 1]
+				|| (t->data[1] & 0x7f) != t->length - 3) {
+			m.reply.clear();	// a display ignores a bad message
+			return 0;
+		}
+		const uint8_t *msg = t->data + 2;
+		if (msg[0] == 0x01 && t->length == 5) {	// Get VCP
+			uint16_t cur = 0, max = 0;
+			uint8_t rc = 1;	// unsupported code
+			if (msg[1] == 0x10) {
+				rc = 0;
+				cur = m.brightness;
+				max = m.maximum;
+			}
+			m.reply = {0x6e, 0x88, 0x02, rc, msg[1], 0x00, (uint8_t)(max >> 8),
+				(uint8_t)max, (uint8_t)(cur >> 8), (uint8_t)cur};
+			uint8_t r = 0x50;
+			for (uint8_t b : m.reply)
+				r ^= b;
+			m.reply.push_back(r);
+			if (m.corruptReplies > 0) {
+				m.corruptReplies--;
+				m.reply[10] ^= 0x55;
+			}
+			m.requestTime = system_time();
+		} else if (msg[0] == 0x03 && t->length == 7 && msg[1] == 0x10) {	// Set VCP
+			m.brightness = std::min<uint16_t>((uint16_t)(msg[2] << 8 | msg[3]), m.maximum);
+			m.reply.clear();
+		}
+		return 0;
+	}
+	// A read: the pending reply, or the null message.
+#ifndef CURSOR_TEST_HOST
+	if (!m.reply.empty() && system_time() - m.requestTime < 40000)
+		m.earlyReads++;
+#endif
+	std::vector<uint8_t> out = m.reply.empty()
+		? std::vector<uint8_t>{0x6e, 0x80, (uint8_t)(0x50 ^ 0x6e ^ 0x80)} : m.reply;
+	m.reply.clear();
+	for (uint32 i = 0; i < t->length; i++)
+		t->data[i] = i < out.size() ? out[i] : 0;
+	return 0;
+}
+
 static int FakeIoctl(int fd, unsigned long op, void *arg)
 {
+	// The GPU device's I2C ioctls, on the descriptor app_server gave the
+	// accelerant (a /dev/null here, so not one of the fake's). NVKMS's own
+	// ioctl numbers overlap them, on the modeset device.
+	if (sKernel.fds.count(fd) == 0
+			&& (op == NV_HAIKU_BASE + NV_HAIKU_I2C_GET_ADAPTERS
+				|| op == NV_HAIKU_BASE + NV_HAIKU_I2C_TRANSFER))
+		return sKernel.I2cIoctl((NvU32)(op - NV_HAIKU_BASE), arg);
+
 	auto it = sKernel.fds.find(fd);
 	if (it == sKernel.fds.end()) {
 		errno = EBADF;
@@ -617,6 +742,8 @@ bool __wrap_get_driver_boolean_parameter(void *handle, const char *key, bool unk
 	const char *v = (const char*)handle;
 	if (strcmp(key, "cursor_timing") == 0)
 		return strcmp(v, "timing") == 0 ? true : unknownValue;
+	if (strcmp(key, "ddc_brightness") == 0)
+		return strcmp(v, "ddc") == 0 ? true : unknownValue;
 	if (strcmp(v, "false") == 0) return false;
 	if (strcmp(v, "true") == 0) return true;
 	return unknownValue;
@@ -1269,6 +1396,121 @@ static void TestGamma()
 		"gamma test failed (status %#x)", status);
 }
 
+static std::vector<uint8_t> MakeEdid(uint8_t serial)
+{
+	std::vector<uint8_t> e(128, 0);
+	const uint8_t header[8] = {0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0};
+	memcpy(e.data(), header, 8);
+	e[8] = 0x10; e[9] = 0xac;	// a manufacturer id
+	e[12] = serial;
+	e[18] = 1; e[19] = 4;		// EDID 1.4
+	uint8_t sum = 0;
+	for (int i = 0; i < 127; i++)
+		sum += e[i];
+	e[127] = (uint8_t)(0x100 - sum);
+	return e;
+}
+
+static void TestDdcBrightness()
+{
+	// The wire format, against the DDC/CI 1.1 examples: Get VCP 0x10 is
+	// 51 82 01 10 AC, Set VCP 0x10 to 50 is 51 84 03 10 00 32 9A.
+	{
+		uint8_t m[8];
+		CHECK(NvDdc::EncodeGetVcp(0x10, m) == 5 && m[0] == 0x51 && m[1] == 0x82
+			&& m[2] == 0x01 && m[3] == 0x10 && m[4] == 0xac, "Get VCP bytes");
+		CHECK(NvDdc::EncodeSetVcp(0x10, 50, m) == 7 && m[4] == 0 && m[5] == 0x32
+			&& m[6] == 0x9a, "Set VCP bytes: checksum %#x", m[6]);
+		uint8_t r[11] = {0x6e, 0x88, 0x02, 0x00, 0x10, 0x00, 0x00, 0x64, 0x00, 0x32, 0};
+		uint8_t sum = 0x50;
+		for (int i = 0; i < 10; i++)
+			sum ^= r[i];
+		r[10] = sum;
+		uint16 cur = 0, max = 0;
+		CHECK(NvDdc::DecodeGetVcpReply(r, 11, 0x10, cur, max) && cur == 50 && max == 100,
+			"reply decode");
+		r[10] ^= 1;
+		CHECK(!NvDdc::DecodeGetVcpReply(r, 11, 0x10, cur, max), "bad checksum accepted");
+	}
+
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		sHardwareCursorSetting = "ddc";
+		FakeKernel &k = sKernel;
+		auto ours = MakeEdid(1), other = MakeEdid(2);
+		k.displayEdid = ours;
+		k.monitors.resize(4);
+		k.monitors[0].port = 3;					// a port with nothing on it
+		k.monitors[1] = {.port = 5, .present = true, .edid = other,
+			.brightness = 60, .maximum = 100};	// another display
+		// slot 2 free
+		k.monitors[3] = {.port = 7, .present = true, .edid = ours,
+			.brightness = 30, .maximum = 100};
+
+		auto get = (get_brightness)get_accelerant_hook(B_GET_BRIGHTNESS, nullptr);
+		auto set = (set_brightness)get_accelerant_hook(B_SET_BRIGHTNESS, nullptr);
+		CHECK(get != nullptr && set != nullptr, "ddc_brightness true: no brightness hooks");
+		if (get == nullptr || set == nullptr)
+			_exit(1);
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		SetDisplayMode(h);
+
+		float b = -1;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.30f) < 0.001f, "brightness %f (want 0.30)", b);
+		CHECK(set(0.75f) == B_OK && k.monitors[3].brightness == 75,
+			"set 0.75: monitor at %u", k.monitors[3].brightness);
+		CHECK(k.monitors[1].ddcWrites == 0, "DDC/CI sent to the other display");
+		CHECK(set(1.5f) == B_BAD_VALUE && set(-0.1f) == B_BAD_VALUE
+			&& set(std::nanf("")) == B_BAD_VALUE, "out-of-range brightness accepted");
+		CHECK(k.monitors[3].brightness == 75, "a refused value reached the display");
+		CHECK(get(nullptr) == B_BAD_VALUE, "get(nullptr)");
+
+		// A garbled reply is retried once.
+		k.monitors[3].corruptReplies = 1;
+		b = -1;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.75f) < 0.001f, "retry after a bad reply");
+		k.monitors[3].corruptReplies = 2;
+		CHECK(get(&b) != B_OK, "two bad replies accepted");
+
+		// A display that does not answer DDC/CI: an error, no slider.
+		k.monitors[3].ddc = false;
+		CHECK(get(&b) != B_OK, "display without DDC/CI reported a brightness");
+		k.monitors[3].ddc = true;
+
+		// Another monitor on the output: found by its EDID.
+		k.displayEdid = other;
+		b = -1;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.60f) < 0.001f,
+			"after a monitor change: %f (want 0.60)", b);
+
+		// A display whose EDID no adapter has (MST, say): nothing is sent.
+		k.displayEdid = MakeEdid(3);
+		int writes = k.monitors[1].ddcWrites + k.monitors[3].ddcWrites;
+		CHECK(get(&b) == B_ENTRY_NOT_FOUND, "no adapter: %s", "found one");
+		CHECK(set(0.5f) == B_ENTRY_NOT_FOUND, "no adapter: set");
+		CHECK(k.monitors[1].ddcWrites + k.monitors[3].ddcWrites == writes,
+			"DDC/CI sent with no matching display");
+
+		CHECK(k.monitors[1].earlyReads == 0 && k.monitors[3].earlyReads == 0,
+			"replies read before the 40 ms DDC/CI delay");
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"DDC/CI test failed (status %#x)", status);
+}
+
 static void TestDisabledBySettings()
 {
 	// The hooks read the setting once per process; run this in a child.
@@ -1281,6 +1523,9 @@ static void TestDisabledBySettings()
 			&& get_accelerant_hook(B_SET_CURSOR_BITMAP, nullptr) == nullptr
 			&& get_accelerant_hook(B_GET_CURSOR_MAX_SIZE, nullptr) == nullptr;
 		CHECK(none, "hardware_cursor false still exports cursor hooks");
+		CHECK(get_accelerant_hook(B_GET_BRIGHTNESS, nullptr) == nullptr
+			&& get_accelerant_hook(B_SET_BRIGHTNESS, nullptr) == nullptr,
+			"brightness hooks without ddc_brightness");
 		CHECK(sSettingsHandles == 0, "settings handle leaked");
 		_exit(sFailures == 0 ? 0 : 1);
 	}
@@ -1297,6 +1542,7 @@ int main()
 	TestHardwareCursor();
 	TestMultiHeadMst();
 	TestGamma();
+	TestDdcBrightness();
 
 	FakeKernel &k = sKernel;
 	CHECK(k.objects.empty(), "%zu RM objects left after uninit", k.objects.size());

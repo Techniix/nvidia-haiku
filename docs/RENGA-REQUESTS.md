@@ -1196,6 +1196,13 @@ without a copy. Quasar provides the Vulkan side (NVK in Mesa 26.3, H.264;
   already use `B_SET_BRIGHTNESS`/`B_GET_BRIGHTNESS` for laptop panels;
   request: show the slider whenever the hook succeeds, and per display
   once R-6 lands.
+  **Quasar, 2026-12-17:** the driver side is Built, behind an opt-in
+  switch in the Graphics preferences ("Monitor brightness over DDC/CI",
+  `ddc_brightness`): `B_GET_BRIGHTNESS` succeeds when the display answers
+  DDC/CI and fails otherwise, so the slider can follow the hook. For the
+  other displays the same code needs a per-output call in `MultiHead.h`,
+  for example `get_output_brightness(uint32 output, float*)` and
+  `set_output_brightness(uint32 output, float)`.
 - **10-bit output and HDR**: app_server is 8 bits per colour. When Renga
   takes this on, the driver side is a colour format in `display_config`
   (`B_RGBA1010102`) and HDR static metadata (CTA-861.3) per display; no

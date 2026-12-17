@@ -43,6 +43,13 @@ public:
 	int StartRcTimer();
 	int StopRcTimer();
 
+	// RM's I2C adapters (nv_i2c_add_adapter/nv_i2c_del_adapter), for
+	// NV_HAIKU_I2C_GET_ADAPTERS and NV_HAIKU_I2C_TRANSFER.
+	void *AddI2cAdapter(NvU32 port);
+	void RemoveI2cAdapter(void *adapter);
+	void GetI2cAdapters(nv_haiku_i2c_adapters &list);
+	status_t I2cTransfer(nv_haiku_i2c_transfer &transfer);
+
 private:
 	static status_t RcTimerEntry(void *arg);
 	void RcTimerLoop();
@@ -51,6 +58,12 @@ private:
 	ConditionVariable fRcTimerCondition;
 	thread_id fRcTimerThread = -1;
 	bool fRcTimerQuit = false;
+
+	struct I2cAdapter {
+		NvU32 port;
+	};
+	mutex fI2cLock = MUTEX_INITIALIZER("nvidia i2c adapters");
+	I2cAdapter *fI2cAdapters[NV_HAIKU_I2C_MAX_ADAPTERS] {};
 };
 
 
