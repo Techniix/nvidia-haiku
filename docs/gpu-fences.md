@@ -3,8 +3,10 @@
 State: **Designed 2026-12-17.** Kernel half (steps 1 and 2) **Built**
 2026-12-17 in the build VM, not run: `nvidia_gsp/nvidia-modeset/Fences.cpp`,
 ABI in `nvrm_sdk/nvkms-haiku.h`, queue logic host-tested
-(`tests/fence-queue/run.sh`). NVK's half (step 3) not started. Checklist
-item 6 (`RENGA-STATUS.md`).
+(`tests/fence-queue/run.sh`). NVK's `SYNC_FD` export and import (step 3)
+**Built** 2026-12-17, Mesa `2ee91f1c`, with `tests/vk-sync-fd.c` for the
+hardware run; timeline semaphores as sync objects and `FENCE_ATTACH` users
+(Wayland explicit sync) not yet. Checklist item 6 (`RENGA-STATUS.md`).
 
 ## What exists
 
@@ -110,14 +112,22 @@ their structures:
   plus non-stall interrupt from any channel of the GPU, in this process or
   another, reaches the kernel's callback once one channel is bound. To be
   confirmed on the hardware run.
-- Layout: a shareable sync's page starts with `nvrm_sync_data` (payload,
-  `submit_seq`, `wait_seq`, `reset_mark`; 32 bytes). RM owns the words of a
-  slot at `maxSubmittedSemaphoreValueOffset` and
-  `monitoredFenceThresholdOffset`, which may fall inside those 32 bytes, so
-  the fence slot is the first slot past the header (index
-  `ceil(32 / layout.size)`). Each signal of a shareable sync then releases
-  its value into that slot as well as into the payload. Reading the layout
-  on GB205 at the hardware run settles whether one release could serve.
+- Layout: RM's slots are fixed at 32 bytes (payload, timestamp at 8,
+  monitored-fence threshold at 16, max submitted at 24;
+  `mem_mgr_ctrl.c`), and RM writes the threshold word of a slot it has
+  waiters on, which in slot 0 would be the header's `wait_seq`. So a
+  shareable sync's page keeps `nvrm_sync_data` in slot 0 and its payload
+  in slot 1 (offset 32): `sync_value()` and `nvkmd_nvrm_sync_gpu_addr()`
+  pick the word, one release per signal as before. Pooled syncs are
+  unchanged.
+- As built (Mesa `2ee91f1c`): export makes a fence for the last
+  submitted signal and moves `wait_seq` past it (an export consumes the
+  signal like a wait); import gives the temporary sync a fresh page that
+  the kernel sets to 1 when the sync_file signals; a sync's fence context
+  is freed through the retire list, so exported sync_files still signal
+  when the semaphore is destroyed at once. Each import costs a page, an
+  RM surface and a kernel context with its thread; a pool of import
+  pages is the optimisation if a per-frame user shows it.
 - An importer of an `OPAQUE_FD` sync gets the page, not the RM surface
   object; it makes its own `NV_SEMAPHORE_SURFACE` over the imported memory
   (`hSemaphoreMem` = the imported handle) before using the fence ops.
@@ -135,8 +145,11 @@ NVK on nouveau on Linux.
    a host test of the queue logic, built in the VM. **Built 2026-12-17.**
 2. Kernel: `FENCE_WAIT` (import). **Built 2026-12-17**, with step 1.
 3. NVK: the semaphore-surface backing for shareable syncs, then the two
-   extensions; `tests/` gets a two-process export/import test for the
-   hardware run.
+   extensions; `tests/` gets an export/import test for the hardware run.
+   **`SYNC_FD` Built 2026-12-17** (Mesa `2ee91f1c`, `tests/vk-sync-fd.c`,
+   one process). Still to do: syncobj (`OPAQUE_FD` as a DRM sync object)
+   and timeline points through `FENCE_ATTACH`, which Mesa's Wayland WSI
+   explicit sync needs.
 4. `RENGA-REQUESTS.md`: tell Renga the render node path and `dev_t` when
    batch 20's node exists (`main_device` in the compositor).
 

@@ -31,8 +31,8 @@ rend=$(awk -v s="$rstart" 'NR > s && /^}/ { print NR; exit }' "$src")
 
 ${CC:-cc} -std=c11 -g -Wall -Wno-unused-function ${SANITIZE:-} \
 	-I"$work" -I"$nvrm" -I"$mesa/src/util" -I"$mesa/src" \
-	-o "$work/sync-pool-test" "$here/sync-pool-test.c" "$here/stubs.c" -lpthread 2>/dev/null ||
+	-o "$work/sync-pool-test" "$here/sync-pool-test.c" "$here/stubs.c" "$mesa/src/util/u_dynarray.c" -lpthread 2>/dev/null ||
 ${CC:-cc} -std=c11 -g -Wall -Wno-unused-function ${SANITIZE:-} \
 	-I"$work" -I"$nvrm" -I"$mesa/src/util" -I"$mesa/src" \
-	-o "$work/sync-pool-test" "$here/sync-pool-test.c" "$here/stubs.c"
+	-o "$work/sync-pool-test" "$here/sync-pool-test.c" "$here/stubs.c" "$mesa/src/util/u_dynarray.c"
 "$work/sync-pool-test"

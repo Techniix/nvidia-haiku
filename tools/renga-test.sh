@@ -335,6 +335,9 @@ do_run() {
 			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
 			probe_matrix vk-binary-wait-reuse.immediate 120 "$t/vk-binary-wait-reuse" --no-thread
+			# SYNC_FD export/import on the kernel's fences (R-18). Exit 3
+			# (shown as FAIL(3)) means the driver offered no SYNC_FD.
+			NVK_NVRM_DEBUG=1 step vk-sync-fd 120 "$t/vk-sync-fd"
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
 			probe_matrix egl-threads.30fps 90 "$t/egl-surfaceless-threads" --seconds 20 --fps 30
 			probe_matrix egl-threads.pbuffer 90 "$t/egl-surfaceless-threads" --seconds 20 --pbuffer

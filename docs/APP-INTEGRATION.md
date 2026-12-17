@@ -64,6 +64,29 @@ rest of the desktop is unaffected, and the application can exit normally.
 - The log shows `nvk/nvrm: no GPU progress for ...` and one
   `nvk/nvrm: stopped hung <kind> channel` line per channel.
 
+## All Vulkan applications: SYNC_FD semaphores and fences
+
+`VK_KHR_external_semaphore_fd` and `VK_KHR_external_fence_fd` now offer
+`SYNC_FD` handles as well as `OPAQUE_FD` (Mesa `2ee91f1c`, kernel
+`ac2be39`; Built 2026-12-17, not run on the RTX 5070). A semaphore or
+fence exported as a sync_file is a Renga sync object that signals when the
+GPU gets there, and a sync_file from any driver or from
+`/dev/syncobj` can be imported for the GPU to wait on. This is what
+compositors, video pipelines and Chromium use to pass GPU work between
+processes, as on Linux with NVIDIA's stack.
+
+- It needs the kernel driver from `ac2be39` on and Renga's syncobj
+  module (images from `2026.12.05-batch17`); without them NVK offers
+  `OPAQUE_FD` only, as before.
+- `NVK_NVRM_SYNC_FILE=0` turns it off (diagnosis only; nothing for an
+  application to set).
+- A sync_file still pending 5 s after it was made signals with an error
+  (`B_TIMED_OUT`), as nvidia-drm's do, so a hung GPU cannot block a
+  compositor for ever.
+- `tests/vk-sync-fd.c` checks export, import, fence export and a
+  semaphore destroyed right after its export; it runs in
+  `tools/renga-test.sh`.
+
 ## All Vulkan and Zink applications: the Renga WSI
 
 On this branch presentation goes through NVK's swapchains with the RengaWsi

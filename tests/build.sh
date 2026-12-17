@@ -52,6 +52,10 @@ echo "Building vk-binary-wait-reuse"
 $CC $CFLAGS -I"$vkInclude" -o "$out/vk-binary-wait-reuse" \
 	"$testsDir/vk-binary-wait-reuse.c" $vkLib $threadLib
 
+echo "Building vk-sync-fd"
+# shellcheck disable=SC2086
+$CC $CFLAGS -I"$vkInclude" -o "$out/vk-sync-fd" "$testsDir/vk-sync-fd.c" $vkLib
+
 echo "Building egl-surfaceless-threads"
 # shellcheck disable=SC2086
 $CC $CFLAGS -I"$vkInclude" -o "$out/egl-surfaceless-threads" \
@@ -79,6 +83,7 @@ run() {
 run "$out/futex-basic"
 run "$out/vk-binary-wait-reuse"
 run "$out/vk-binary-wait-reuse" --no-thread
+run "$out/vk-sync-fd"
 run "$out/egl-surfaceless-threads" --seconds 60
 run "$out/egl-surfaceless-threads" --seconds 20 --fps 30
 run "$out/egl-surfaceless-threads" --seconds 20 --pbuffer

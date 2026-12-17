@@ -66,6 +66,9 @@ static uint32_t sync_pool_slots_per_page(void) { return 0x1000 / NVRM_SYNC_SLOT_
 
 #include "nvkmd_nvrm_retire.h"
 static struct nvrm_sync_data *sync_data(struct nvkmd_nvrm_sync *s) { return (void *)((char *)s->mem->map + s->offset); }
+static uint64_t *sync_value(struct nvkmd_nvrm_sync *s) { return &sync_data(s)->value; }
+/* Fence backings (dedicated syncs with sync_file use) are not pooled. */
+static void sync_fence_backing_destroy(void *b) { (void)b; }
 bool nvkmd_nvrm_sync_register_channel(struct nvkmd_nvrm_dev *dev, struct nvkmd_nvrm_channel *chan);
 void nvkmd_nvrm_sync_unregister_channel(struct nvkmd_nvrm_dev *dev, struct nvkmd_nvrm_channel *chan);
 void nvkmd_nvrm_sync_pool_finish(struct nvkmd_nvrm_dev *dev);
