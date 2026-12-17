@@ -27,8 +27,10 @@
  * source's surface on their own head.
  *
  * Not yet handled: DisplayPort MST displays behind a connector (NVKMS's
- * dynamic dpys) get no number, and B_OUTPUT_CONFIG_ALLOW_VRR is accepted
- * but VRR is not yet enabled at mode-set time (R-7).
+ * dynamic dpys) get no number. B_OUTPUT_CONFIG_ALLOW_VRR allows G-SYNC
+ * and Adaptive-Sync on the output's head at mode-set time (R-7); flips
+ * with B_GPU_FLIP_VRR then refresh variably. Output 0 driven through the
+ * classic hooks alone keeps a fixed refresh rate.
  *
  * Threads: every hook runs in app_server's thread that called it. HwHeadOf()
  * and OutputOf() are also called from NvPresent's event thread and read only

@@ -489,6 +489,7 @@ NvMultiHead::SetConfiguration(const multi_head_config *configs, uint32 count,
 		display_mode mode {};
 		NvKmsMode nvMode {};
 		uint32 hwHead = kNoHead;
+		bool allowVrr = false;
 	};
 	std::vector<Plan> plan(outputs);
 
@@ -504,6 +505,7 @@ NvMultiHead::SetConfiguration(const multi_head_config *configs, uint32 count,
 		p.source = config.source_output == config.output
 			? B_NO_SOURCE_OUTPUT : config.source_output;
 		p.mode = config.mode;
+		p.allowVrr = (config.flags & B_OUTPUT_CONFIG_ALLOW_VRR) != 0;
 		enabled++;
 	}
 	if (enabled > numHeads)
@@ -603,6 +605,16 @@ NvMultiHead::SetConfiguration(const multi_head_config *configs, uint32 count,
 			.height = (NvU16)mode.timings.vVisible};
 		head.viewPortSizeIn = {.width = (NvU16)mode.timings.hVisible,
 			.height = (NvU16)mode.timings.vVisible};
+		// VRR (R-7), as nvidia-drm does it: the mode set allows G-SYNC and
+		// Adaptive-Sync on the head, which NVKMS enables only if the display
+		// and the connection can do it; each flip then asks for a variable
+		// refresh with allowVrr (NvPresent, B_GPU_FLIP_VRR). Without
+		// B_OUTPUT_CONFIG_ALLOW_VRR the head keeps a fixed refresh rate
+		// whatever the flips ask. Part of the test, since VRR can change
+		// what NVKMS accepts.
+		head.allowGsync = p.allowVrr;
+		head.allowAdaptiveSync = p.allowVrr
+			? NVKMS_ALLOW_ADAPTIVE_SYNC_ALL : NVKMS_ALLOW_ADAPTIVE_SYNC_DISABLED;
 		if (testOnly)
 			continue;
 		const NvKmsBitmap &surface = frameBuffers[

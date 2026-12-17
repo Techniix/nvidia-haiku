@@ -24,6 +24,16 @@ States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
   beside the point and is reverted. NVK now uses wl_shm like a software
   device; the compositor needs no change. Zero-copy and
   `wp_linux_drm_syncobj_v1` wait for the render node (batch 20).
+- **R-7, VRR: the driver side is Built** (2026-12-17, not run on the RTX
+  5070). `set_configuration()` with `B_OUTPUT_CONFIG_ALLOW_VRR` allows
+  G-SYNC and Adaptive-Sync on the output's head (NVKMS turns it on only
+  where the display and link can do it; `B_HEAD_VRR` and
+  `min/max_refresh_millihz` say which), and a flip with `B_GPU_FLIP_VRR`
+  refreshes variably, as nvidia-drm's `vrr_enabled`. For batch 20,
+  app_server's half: set the config flag for outputs the user enabled VRR
+  on, set the flip flag for full-screen flips (NVKMS refuses VRR unless
+  every active head flips), and the on/off switch per display in Screen
+  preferences.
 - **For information:** Renga's lavapipe (Mesa 26.3.0-102, platforms
   `haiku`) has no `VK_KHR_wayland_surface`, so Vulkan programs with
   Wayland windows have no driver on machines without NVK. Not a request:
