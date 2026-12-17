@@ -98,6 +98,30 @@ their structures:
   `wp_linux_drm_syncobj_v1` (Mesa's Wayland WSI explicit sync) uses
   exactly these.
 
+### NVK details for step 3 (read 2026-12-17)
+
+- NVK's RM back end already uses `NV_SEMAPHORE_SURFACE` for its bind
+  context (`nvkmd_nvrm_ctx.c`, `nvRmSemSurf.c`): a 4 KiB surface,
+  `nvRmSemSurfBindChannel()` with `NV2080_NOTIFIERS_FIFO_EVENT_MTHD`, and a
+  `NON_STALL_INTERRUPT` after each release. The shareable syncs follow the
+  same pattern.
+- RM (`src/kernel/gpu/mem_mgr/sem_surf.c`) checks a surface's waiters from
+  a subdevice-wide non-stall event for the bound notify index, so a release
+  plus non-stall interrupt from any channel of the GPU, in this process or
+  another, reaches the kernel's callback once one channel is bound. To be
+  confirmed on the hardware run.
+- Layout: a shareable sync's page starts with `nvrm_sync_data` (payload,
+  `submit_seq`, `wait_seq`, `reset_mark`; 32 bytes). RM owns the words of a
+  slot at `maxSubmittedSemaphoreValueOffset` and
+  `monitoredFenceThresholdOffset`, which may fall inside those 32 bytes, so
+  the fence slot is the first slot past the header (index
+  `ceil(32 / layout.size)`). Each signal of a shareable sync then releases
+  its value into that slot as well as into the payload. Reading the layout
+  on GB205 at the hardware run settles whether one release could serve.
+- An importer of an `OPAQUE_FD` sync gets the page, not the RM surface
+  object; it makes its own `NV_SEMAPHORE_SURFACE` over the imported memory
+  (`hSemaphoreMem` = the imported handle) before using the fence ops.
+
 ### What it gives
 
 Mesa's Wayland WSI explicit sync with Renga's compositor, Chromium's and
