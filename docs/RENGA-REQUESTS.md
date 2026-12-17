@@ -674,16 +674,16 @@ Renga will name the header path and kernel API when the module lands.
 | R-8 | Resizable BAR in the PCI bus manager | Decided (A-13): batch 20 | batch 20 |
 | R-9 | Shutdown and suspend/resume for drivers | Decided (A-13): shutdown hook in batch 20; suspend is F-37, not started | batch 20 |
 | R-10 | Display power: DPMS on idle, per display | Decided (A-13): batch 20 | batch 20 |
-| R-11 | Gamma and colour LUTs | Decided (A-13): batch 20 | batch 20 |
+| R-11 | Gamma and colour LUTs | Decided (A-13): batch 20. Quasar's driver side Built 2026-12-17 (`NvMultiHead::SetGamma`); needs the call in `MultiHead.h` | batch 20 |
 | R-12 | Overlay planes used by app_server (video, direct scanout) | Decided (A-13): batch 20 (interface is R-1's) | batch 20 |
 | R-13 | GPU monitoring interface (temperature, clocks, load, VRAM) | Decided (A-13): batch 20 | batch 20 |
-| R-14 | Hardware video decode in the Media Kit | Partly landed: ffmpeg6 6.1.6-101 with `--enable-vulkan` in the image (`50124e7e83`, batch 17). The NVK/NVDEC back end is Quasar's | GPU stage |
-| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Decided (A-13): batch 20 | batch 20 |
+| R-14 | Hardware video decode in the Media Kit | Partly landed: ffmpeg6 6.1.6-101 with `--enable-vulkan` in the image (`50124e7e83`, batch 17). Quasar's back end `nvk` (NVK H.264 on NVDEC, the Media Kit `VideoAcceleration.h` roster) Built 2026-12-17, opt-in; batch 21's Displays chooses libmedia's back end | GPU stage |
+| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Decided (A-13): batch 20. DDC/CI brightness for the first display Built 2026-12-17 (opt-in), and batch 21's Displays shows its slider; per-output calls and HDR/10-bit wait | batch 20 |
 | R-16 | Native Vulkan window surface: buffers presented through app_server | Accepted as the GPU stage's design (F-47); not built; decision 2 of `gpu-stack.md` | GPU stage |
 | R-17 | Small fixes: `eventfd()` in libroot, `user_fd_kernel_ioctl()` linkage, which image has the new headers | Landed: `0b53eaf9`, image `2026.11.13-devel-vulkan` | done |
 | R-1 amendment | Flips wait on a GPU semaphore, not a file | Landed: `f6b8442e` (plain-memory comment `2ca4e1f9`); implemented in the accelerant | done |
-| R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences not written | done (Renga) |
-| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step written 2026-12-14 (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`); not yet built on the batch 17 image | Quasar |
+| R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences Built 2026-12-17 (kernel fence contexts, NVK `SYNC_FD`; `docs/gpu-fences.md`). Syncobj mode for `OPAQUE_FD` waits for zero-copy presentation (render nodes, batch 20) | done (Renga) |
+| R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step Built (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`): packaged by `make-package.sh` and by the RengaPorts recipe in the build VM, 2026-12-17 | done |
 | R-21 | `futex()` on a page mapped from a device driver and shared between processes | Proposed 2026-12-14 (question first; not a blocker) | F-49 |
 | R-22 | A build path on the Renga PC without the RTX 5070 (filed by Renga for the maintainer, M-28) | Landed: Quasar's build VM, `~/quasar/buildvm.sh` (Renga's note of 2026-12-17); in use | M-28 |
 | R-23 | HDMI and DisplayPort audio: the GPU's HDA function on the PCI bus, and NVIDIA HDMI/DP codecs in the `hda` driver | Proposed 2026-12-17 (P2, not a blocker) | — |
