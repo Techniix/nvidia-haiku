@@ -403,6 +403,22 @@ do_run() {
 		echo "SKIPPED  video-accel-probe (no nvk.so add-on or no compiler)" >>"$report/summary.txt"
 	fi
 
+	# I2C adapters and DDC/CI (read only): what the Graphics preferences'
+	# "Monitor brightness over DDC/CI" switch relies on. Exit 3 is a skip.
+	if have c++; then
+		local ddcBin="$report/ddc-probe"
+		if c++ -std=c++17 -I"$base/nvrm_sdk" -I"$base/accelerant" -o "$ddcBin" \
+				"$base/tests/ddc-probe/ddc-probe.cpp" "$base/accelerant/NvDdc.cpp" \
+				>"$report/ddc-probe-build.txt" 2>&1; then
+			step ddc-probe 30 "$ddcBin"
+			rm -f "$ddcBin"
+		else
+			echo "FAIL     ddc-probe (build; see ddc-probe-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  ddc-probe (no compiler)" >>"$report/summary.txt"
+	fi
+
 	# OBS: its own driver probe first, then the real program.
 	if [ -z "$obsDir" ]; then
 		for d in "$HOME/OBS-Studio_HaikuOS/build/rundir/RelWithDebInfo/bin" \
