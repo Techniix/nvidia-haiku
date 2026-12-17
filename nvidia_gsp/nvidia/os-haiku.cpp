@@ -1511,10 +1511,17 @@ NV_STATUS NV_API_CALL os_get_current_thread(NvU64 *threadId)
     return NV_OK;
 }
 
+// The process an RM client belongs to, recorded when RM creates the client
+// (as Linux's get_task_pid(current)); os_find_ns_pid() reads it back, for
+// RM's per-process accounting (GPU monitoring samples name the process
+// that was busy on an engine).
 void* NV_API_CALL os_get_pid_info(void)
 {
 	TRACE("os_get_pid_info()\n");
-	return malloc(1);
+	pid_t *team = (pid_t *)malloc(sizeof(pid_t));
+	if (team != nullptr)
+		*team = getpid();
+	return team;
 }
 
 void NV_API_CALL os_put_pid_info(void *pid_info)
@@ -1529,7 +1536,10 @@ NV_STATUS NV_API_CALL os_find_ns_pid(void *pid_info, NvU32 *ns_pid)
     if ((pid_info == nullptr) || (ns_pid == nullptr))
         return NV_ERR_INVALID_ARGUMENT;
 
-    *ns_pid = getpid();
+    // Not the caller's team: the one recorded in os_get_pid_info(). A team
+    // that has exited keeps its id here, as a Linux pid in the caller's
+    // namespace would until it is reused.
+    *ns_pid = *(const pid_t *)pid_info;
 
     if (*ns_pid == 0)
         return NV_ERR_OBJECT_NOT_FOUND;
