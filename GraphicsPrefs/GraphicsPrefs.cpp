@@ -205,6 +205,13 @@ public:
 				? FormatBytes(gpu.vramTotal - gpu.vramFree) + " of "
 					+ FormatBytes(gpu.vramTotal)
 				: std::string("unknown"));
+			auto percent = [](int32_t value) {
+				return value >= 0 ? std::to_string(value) + " %"
+					: std::string("unknown");
+			};
+			addRow("Graphics load:", percent(gpu.graphicsLoad));
+			addRow("Memory bandwidth load:", percent(gpu.memoryLoad));
+			addRow("Video decoder load:", percent(gpu.videoDecodeLoad));
 			addRow("Performance state:", gpu.pstate >= 0
 				? "P" + std::to_string(gpu.pstate)
 					+ (gpu.pstate == 0 ? " (fastest)" : "")

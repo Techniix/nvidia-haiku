@@ -1,8 +1,10 @@
 #include "GpuInfo.h"
+#include "GpuLoad.h"
 
 #include <cstdio>
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <fcntl.h>
 #include <unistd.h>
 
@@ -101,6 +103,35 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 			subdevice.Control(NV2080_CTRL_CMD_PERF_GET_CURRENT_PSTATE,
 				&pstate, sizeof(pstate));
 			info.pstate = PstateNumber(pstate.currPstate);
+		} catch (const std::exception &) {
+		}
+
+		// RM samples the engines' busy time about every 140 ms into a
+		// 10-second ring; the newest 7 cover about a second. The
+		// parameters are large (process names per sample), so not on the
+		// stack.
+		auto util = std::make_unique<
+			NV2080_CTRL_PERF_GET_GPUMON_PERFMON_UTIL_SAMPLES_V2_PARAMS>();
+		util->type = NV2080_CTRL_GPUMON_SAMPLE_TYPE_PERFMON_UTIL;
+		util->bufSize = NV2080_CTRL_PERF_GPUMON_PERFMON_UTIL_BUFFER_SIZE;
+		try {
+			subdevice.Control(
+				NV2080_CTRL_CMD_PERF_GET_GPUMON_PERFMON_UTIL_SAMPLES_V2,
+				util.get(), sizeof(*util));
+			const uint32_t size
+				= NV2080_CTRL_PERF_GPUMON_SAMPLE_COUNT_PERFMON_UTIL;
+			auto load = [&](auto engine) {
+				// util is in units of 0.01 %.
+				int64_t average = AverageNewest(size, util->count,
+					util->tracker, 7, [&](uint32_t i) {
+						return (uint64_t)engine(util->samples[i]).util;
+					});
+				return average < 0 ? -1
+					: (int32_t)std::min<int64_t>(100, (average + 50) / 100);
+			};
+			info.graphicsLoad = load([](const auto &s) { return s.gr; });
+			info.memoryLoad = load([](const auto &s) { return s.fb; });
+			info.videoDecodeLoad = load([](const auto &s) { return s.nvdec; });
 		} catch (const std::exception &) {
 		}
 	} catch (const std::exception &e) {

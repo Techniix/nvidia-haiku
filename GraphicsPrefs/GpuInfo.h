@@ -19,6 +19,10 @@ struct GpuInfo {
 	uint64_t vramTotal = 0;			// bytes, 0 if unknown
 	uint64_t vramFree = 0;			// bytes, valid if vramTotal != 0
 	int32_t pstate = -1;			// P0 = 0 (fastest); -1 if unknown
+	// Busy time over about the last second, in percent; -1 if unknown.
+	int32_t graphicsLoad = -1;
+	int32_t memoryLoad = -1;		// frame buffer bandwidth
+	int32_t videoDecodeLoad = -1;
 	std::string error;				// why this GPU could not be read
 };
 

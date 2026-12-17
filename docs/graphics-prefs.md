@@ -12,14 +12,18 @@ NVK uses (`GpuInfo.cpp`):
 
 - name, PCI location and device ID;
 - video memory in use (`FB_GET_INFO_V2`: total and heap free);
+- graphics, memory-bandwidth and video-decoder load: the average of RM's
+  newest seven monitoring samples, about the last second
+  (`PERF_GET_GPUMON_PERFMON_UTIL_SAMPLES_V2`; averaging host-tested by
+  `tests/graphics-prefs`);
 - performance state (`PERF_GET_CURRENT_PSTATE`);
 - the driver's version (`SYSTEM_GET_BUILD_VERSION_V2`).
 
 A value RM does not answer reads "unknown". Without the driver the page
 says so. Temperature, fans and power are not shown: the open driver has no
 control for them (on Linux they come from nouveau's hwmon or NVIDIA's
-closed NVML); utilisation needs the GPU monitor samples and is left for
-R-13.
+closed NVML). R-13 (batch 20) is Renga's system-wide monitoring
+interface; the same controls will feed it.
 
 ## Settings
 
