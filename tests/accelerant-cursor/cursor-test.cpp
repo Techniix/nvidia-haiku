@@ -164,6 +164,34 @@ struct FakeKernel {
 		return true;
 	}
 
+	// HDR (R-15) on head 0. hdrCapable is what QUERY_DPY_DYNAMIC_DATA
+	// reports for dpy 1. As in nvkms-flip.c, an HDR infoframe or BT.2100
+	// colorimetry for a display without HDR fails the whole request.
+	bool hdrCapable = false;
+	bool hdrInfoFrame = false;
+	NvKmsInfoFrameEOTF hdrEotf = NVKMS_INFOFRAME_EOTF_SDR_GAMMA;
+	NvKmsHDRStaticMetadata hdrMetadata {};
+	NvKmsOutputColorimetry colorimetry = NVKMS_OUTPUT_COLORIMETRY_DEFAULT;
+	int hdrFlips = 0;
+	int hdrSpecifiedInModeset = 0;
+	bool tfSpecified = false;
+	bool RecordHdr(const NvKmsFlipCommonParams &f)
+	{
+		bool info = f.hdrInfoFrame.specified ? (bool)f.hdrInfoFrame.enabled : hdrInfoFrame;
+		NvKmsOutputColorimetry col = f.colorimetry.specified ? f.colorimetry.val : colorimetry;
+		if ((info || col == NVKMS_OUTPUT_COLORIMETRY_BT2100) && !hdrCapable)
+			return false;
+		if (f.tf.specified)
+			tfSpecified = true;
+		hdrInfoFrame = info;
+		if (f.hdrInfoFrame.specified && info) {
+			hdrEotf = f.hdrInfoFrame.eotf;
+			hdrMetadata = f.hdrInfoFrame.staticMetadata;
+		}
+		colorimetry = col;
+		return true;
+	}
+
 	// I2C adapters (NV_HAIKU_I2C_*) with monitors on them, for DDC/CI.
 	// displayEdid, when set, is what NVKMS reports for dpy 1.
 	struct Monitor {
@@ -385,6 +413,7 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 				return -1;
 			}
 			p->reply.connected = true;
+			p->reply.supportsHDR = bits == 1 && hdrCapable;
 			if (bits == 1 && !displayEdid.empty()) {
 				p->reply.edid.valid = true;
 				p->reply.edid.bufferSize = (NvU32)displayEdid.size();
@@ -506,6 +535,12 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			}
 			if (head.flip.lut.output.specified)
 				lutSpecifiedInModeset++;
+			if (!RecordHdr(head.flip)) {
+				errno = EINVAL;
+				return -1;
+			}
+			if (head.flip.hdrInfoFrame.specified && head.flip.colorimetry.specified)
+				hdrSpecifiedInModeset++;
 			modesets++;
 			if (head.flip.cursor.imageSpecified)
 				modesetsWithCursor++;
@@ -536,6 +571,20 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			}
 			coreUpdatePending = true;
 			cursor = h;
+			return 0;
+		}
+		case NVKMS_IOCTL_FLIP: {
+			// Only the accelerant's HDR flips reach here (NvPresent is a
+			// stub in this test): one head, no layer changes.
+			auto p = (NvKmsFlipParams*)arg;
+			auto one = (const NvKmsFlipRequestOneHead*)(uintptr_t)p->request.pFlipHead;
+			if (p->request.numFlipHeads != 1 || one->head != 0 || !p->request.commit
+					|| one->flip.layer[NVKMS_MAIN_LAYER].surface.specified
+					|| !RecordHdr(one->flip)) {
+				errno = EINVAL;
+				return -1;
+			}
+			hdrFlips++;
 			return 0;
 		}
 		case NVKMS_IOCTL_MOVE_CURSOR: {
@@ -1396,6 +1445,109 @@ static void TestGamma()
 		"gamma test failed (status %#x)", status);
 }
 
+static void TestHdr()
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		FakeKernel &k = sKernel;
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		NvMultiHead *mh = NvAccelerantMultiHead();
+		CHECK(mh != nullptr, "no multi-head table");
+		if (mh == nullptr)
+			_exit(1);
+
+		// SDR: every mode set says so, which a display without HDR accepts.
+		SetDisplayMode(h);
+		CHECK(k.hdrSpecifiedInModeset == 1 && !k.hdrInfoFrame
+			&& k.colorimetry == NVKMS_OUTPUT_COLORIMETRY_DEFAULT,
+			"SDR mode set: specified %d, infoframe %d", k.hdrSpecifiedInModeset,
+			k.hdrInfoFrame);
+
+		NvKmsHDRStaticMetadata md {};
+		md.displayPrimaries[0] = {35400, 14600};	// BT.2020 red
+		md.whitePoint = {15635, 16450};				// D65
+		md.maxDisplayMasteringLuminance = 1000;
+		md.maxCLL = 1000;
+		md.maxFALL = 400;
+
+		// A display without HDR: refused before NVKMS sees anything.
+		CHECK(!mh->SupportsHdr(0), "SDR display reported as HDR");
+		CHECK(mh->SetHdr(0, &md, NVKMS_INFOFRAME_EOTF_ST2084) == B_NOT_SUPPORTED,
+			"HDR on an SDR display not refused");
+		CHECK(k.hdrFlips == 0, "a refused SetHdr flipped");
+
+		k.hdrCapable = true;
+		CHECK(mh->SupportsHdr(0), "HDR display not reported");
+		CHECK(mh->SetHdr(0, &md, NVKMS_INFOFRAME_EOTF_SDR_GAMMA) == B_BAD_VALUE,
+			"SDR EOTF accepted for HDR");
+		CHECK(mh->SetHdr(99, &md, NVKMS_INFOFRAME_EOTF_ST2084) == B_BAD_INDEX,
+			"output 99 accepted");
+		CHECK(k.hdrFlips == 0, "a refused SetHdr flipped");
+
+		// On, applied at once by a flip that touches no layer.
+		CHECK(mh->SetHdr(0, &md, NVKMS_INFOFRAME_EOTF_ST2084) == B_OK, "SetHdr PQ");
+		CHECK(k.hdrFlips == 1 && k.hdrInfoFrame && k.hdrEotf == NVKMS_INFOFRAME_EOTF_ST2084
+			&& k.colorimetry == NVKMS_OUTPUT_COLORIMETRY_BT2100,
+			"HDR flip: flips %d, infoframe %d, eotf %d, colorimetry %d", k.hdrFlips,
+			k.hdrInfoFrame, k.hdrEotf, k.colorimetry);
+		CHECK(memcmp(&k.hdrMetadata, &md, sizeof(md)) == 0, "metadata not passed through");
+		CHECK(!k.tfSpecified, "the transfer function was set (the ramp would be ignored)");
+
+		// Kept across mode sets.
+		k.hdrInfoFrame = false;
+		SetDisplayMode(h);
+		CHECK(k.hdrInfoFrame && k.colorimetry == NVKMS_OUTPUT_COLORIMETRY_BT2100,
+			"mode set dropped HDR");
+
+		// Another display without HDR plugged in: the mode set goes through in
+		// SDR, and HDR comes back with an HDR display.
+		k.hdrCapable = false;
+		int modesets = k.modesets;
+		SetDisplayMode(h);
+		CHECK(k.modesets == modesets + 1 && !k.hdrInfoFrame
+			&& k.colorimetry == NVKMS_OUTPUT_COLORIMETRY_DEFAULT,
+			"mode set on an SDR display: modesets %d, infoframe %d", k.modesets - modesets,
+			k.hdrInfoFrame);
+		k.hdrCapable = true;
+		SetDisplayMode(h);
+		CHECK(k.hdrInfoFrame, "HDR not restored on an HDR display");
+
+		// HLG.
+		CHECK(mh->SetHdr(0, &md, NVKMS_INFOFRAME_EOTF_HLG) == B_OK
+			&& k.hdrEotf == NVKMS_INFOFRAME_EOTF_HLG, "HLG");
+
+		// A refused flip keeps the previous state for later mode sets.
+		k.failKmsOnce.insert(NVKMS_IOCTL_FLIP);
+		CHECK(mh->SetHdr(0, nullptr, NVKMS_INFOFRAME_EOTF_SDR_GAMMA) != B_OK,
+			"failed flip reported OK");
+		SetDisplayMode(h);
+		CHECK(k.hdrInfoFrame && k.hdrEotf == NVKMS_INFOFRAME_EOTF_HLG,
+			"refused change used at the next mode set");
+
+		// Off.
+		CHECK(mh->SetHdr(0, nullptr, NVKMS_INFOFRAME_EOTF_SDR_GAMMA) == B_OK, "off");
+		CHECK(!k.hdrInfoFrame && k.colorimetry == NVKMS_OUTPUT_COLORIMETRY_DEFAULT,
+			"off left HDR signalling on");
+		SetDisplayMode(h);
+		CHECK(!k.hdrInfoFrame, "mode set after off turned HDR on");
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"HDR test failed (status %#x)", status);
+}
+
 static std::vector<uint8_t> MakeEdid(uint8_t serial)
 {
 	std::vector<uint8_t> e(128, 0);
@@ -1542,6 +1694,7 @@ int main()
 	TestHardwareCursor();
 	TestMultiHeadMst();
 	TestGamma();
+	TestHdr();
 	TestDdcBrightness();
 
 	FakeKernel &k = sKernel;

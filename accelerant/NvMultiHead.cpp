@@ -506,6 +506,7 @@ NvMultiHead::SubmitMode(Output &out, uint32 hwHead, const NvKmsMode *mode,
 		layer.sizeOut.val = layer.sizeIn.val;
 		layer.sizeOut.specified = true;
 		FillLut(OutputIndex(out), head.flip.lut);
+		FillHdr(OutputIndex(out), head.flip);
 		// A modeset clears the cursor; carry this output's over.
 		if (out.cursorVisible && fCursorSurface != 0) {
 			head.flip.cursor.image.surfaceHandle[NVKMS_LEFT] = fCursorSurface;
@@ -733,6 +734,7 @@ NvMultiHead::SetConfiguration(const multi_head_config *configs, uint32 count,
 		// whatever the flips ask. Part of the test, since VRR can change
 		// what NVKMS accepts.
 		FillLut(i, head.flip.lut);
+		FillHdr(i, head.flip);
 		head.allowGsync = p.allowVrr;
 		head.allowAdaptiveSync = p.allowVrr
 			? NVKMS_ALLOW_ADAPTIVE_SYNC_ALL : NVKMS_ALLOW_ADAPTIVE_SYNC_DISABLED;
@@ -923,6 +925,87 @@ NvMultiHead::SetGamma(uint32 output, const uint16 *red, const uint16 *green,
 		}
 	}
 	out.gamma = std::move(ramps);
+	return B_OK;
+}
+
+
+bool
+NvMultiHead::SupportsHdr(uint32 output)
+{
+	if (output >= Count())
+		return false;
+	auto reply = std::make_unique<NvKmsQueryDpyDynamicDataReply>();
+	QueryDynamic(fOutputs[output]->dpy, *reply);
+	return reply->connected && reply->supportsHDR;
+}
+
+
+// As nvidia-drm through NVKMS-KAPI: the infoframe and the colorimetry are
+// always given, so a head another output used before keeps neither. The
+// transfer function is left as it is (NONE): NVKMS would otherwise encode
+// the output itself and ignore the gamma ramp.
+/*static*/ void
+NvMultiHead::FillHdrParams(const HdrState *hdr, NvKmsFlipCommonParams &flip)
+{
+	flip.hdrInfoFrame.specified = true;
+	flip.hdrInfoFrame.enabled = hdr != nullptr;
+	if (hdr != nullptr) {
+		flip.hdrInfoFrame.eotf = hdr->eotf;
+		flip.hdrInfoFrame.staticMetadata = hdr->metadata;
+	}
+	flip.colorimetry.specified = true;
+	flip.colorimetry.val = hdr != nullptr
+		? NVKMS_OUTPUT_COLORIMETRY_BT2100 : NVKMS_OUTPUT_COLORIMETRY_DEFAULT;
+}
+
+
+void
+NvMultiHead::FillHdr(uint32 output, NvKmsFlipCommonParams &flip)
+{
+	const HdrState *hdr = output < Count() ? fOutputs[output]->hdr.get() : nullptr;
+	if (hdr != nullptr && !SupportsHdr(output))
+		hdr = nullptr;
+	FillHdrParams(hdr, flip);
+}
+
+
+status_t
+NvMultiHead::SetHdr(uint32 output, const NvKmsHDRStaticMetadata *metadata,
+	NvKmsInfoFrameEOTF eotf)
+{
+	if (output >= Count())
+		return B_BAD_INDEX;
+	Output &out = *fOutputs[output];
+
+	std::unique_ptr<HdrState> hdr;
+	if (metadata != nullptr) {
+		if (eotf != NVKMS_INFOFRAME_EOTF_ST2084 && eotf != NVKMS_INFOFRAME_EOTF_HLG)
+			return B_BAD_VALUE;
+		if (!SupportsHdr(output))
+			return B_NOT_SUPPORTED;
+		hdr = std::make_unique<HdrState>(HdrState {eotf, *metadata});
+	}
+
+	uint32 hwHead = out.hwHead.load();
+	if (hwHead != kNoHead) {
+		// Only the HDR fields: the layers keep what they scan out.
+		NvKmsFlipRequestOneHead one {};
+		one.sd = 0;
+		one.head = hwHead;
+		FillHdrParams(hdr.get(), one.flip);
+		NvKmsFlipParams flip {};
+		flip.request.deviceHandle = fContext.kmsDev->Get();
+		flip.request.pFlipHead = nvKmsPointerToNvU64(&one);
+		flip.request.numFlipHeads = 1;
+		flip.request.commit = true;
+		if (fContext.kms->Control(NVKMS_IOCTL_FLIP, &flip, sizeof(flip)) < 0) {
+			int error = errno;
+			debug_printf("[!] NvMultiHead: HDR %s on head %" B_PRIu32 " failed: %s\n",
+				hdr != nullptr ? "on" : "off", hwHead, strerror(error));
+			return B_ERROR;
+		}
+	}
+	out.hdr = std::move(hdr);
 	return B_OK;
 }
 

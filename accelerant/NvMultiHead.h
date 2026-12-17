@@ -140,6 +140,27 @@ public:
 	// every mode set says which one it wants.
 	void FillLut(uint32 output, NvKmsSetLutCommonParams &lut) const;
 
+	// HDR output (R-15), every output, 0 included. metadata nullptr: SDR, no
+	// HDR infoframe and the display's default colorimetry. Otherwise the HDR
+	// static metadata infoframe (CTA-861.3, type 1) with eotf ST 2084 (PQ) or
+	// HLG, and BT.2100 colorimetry. The driver converts nothing: whoever turns
+	// it on scans out content already encoded for that EOTF in BT.2020, as
+	// compositors on Linux do when nvidia-drm sets these NVKMS fields. NVKMS
+	// chooses the bits per colour (10 where the display and link allow).
+	// B_NOT_SUPPORTED if the display reports no HDR support. Applied by a
+	// flip on the output's head if it is on; kept for its next mode set
+	// otherwise. Not in any hook table yet: Renga's MultiHead.h has no call
+	// for it (R-15, batch 20).
+	status_t SetHdr(uint32 output, const NvKmsHDRStaticMetadata *metadata,
+		NvKmsInfoFrameEOTF eotf);
+	// The display on the output says it can show HDR (its EDID's HDR static
+	// metadata block, as NVKMS reads it).
+	bool SupportsHdr(uint32 output);
+	// The output's HDR state for a SET_MODE request on its head. A display
+	// that cannot show HDR (another one plugged in since SetHdr()) gets SDR,
+	// since NVKMS refuses the whole mode set otherwise; the setting is kept.
+	void FillHdr(uint32 output, NvKmsFlipCommonParams &flip);
+
 	// The classic hooks changed the cursor image or hot spot: show the new
 	// one on every output 1.. that shows a cursor. surface 0: no image.
 	void SetCursorImage(NvKmsSurfaceHandle surface, int32 hotX, int32 hotY);
@@ -158,6 +179,12 @@ public:
 	void Hotplug();
 
 private:
+	struct HdrState {
+		NvKmsInfoFrameEOTF eotf;
+		NvKmsHDRStaticMetadata metadata;
+	};
+	static void FillHdrParams(const HdrState *hdr, NvKmsFlipCommonParams &flip);
+
 	struct Output {
 		NVDpyId dpy;
 		// A DisplayPort MST display (NVKMS dynamic dpy). Its dpy id can go
@@ -176,6 +203,7 @@ private:
 		bool cursorVisible = false;
 		int32 cursorX = 0, cursorY = 0;
 		std::unique_ptr<NvKmsLutRamps> gamma;	// nullptr: identity
+		std::unique_ptr<HdrState> hdr;			// nullptr: SDR
 	};
 
 	Output *Extra(uint32 output);	// outputs 1.., else throws EINVAL

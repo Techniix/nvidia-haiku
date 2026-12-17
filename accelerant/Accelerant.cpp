@@ -467,9 +467,12 @@ void NvAccelerant::SetMode(const display_mode &mode, const NvKmsBitmap &framebuf
 		params.request.disp[0].head[0].flip.cursor.position = CursorOrigin();
 		params.request.disp[0].head[0].flip.cursor.positionSpecified = true;
 	}
-	// Output 0's gamma ramp (R-11), in case head 0 drove another output.
-	if (fMultiHead)
+	// Output 0's gamma ramp (R-11) and HDR state (R-15), in case head 0
+	// drove another output.
+	if (fMultiHead) {
 		fMultiHead->FillLut(0, params.request.disp[0].head[0].flip.lut);
+		fMultiHead->FillHdr(0, params.request.disp[0].head[0].flip);
+	}
 
 	try {
 		CheckErrno(fKms.Control(NVKMS_IOCTL_SET_MODE, &params, sizeof(params)));

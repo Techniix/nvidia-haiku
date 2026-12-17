@@ -678,7 +678,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-12 | Overlay planes used by app_server (video, direct scanout) | Decided (A-13): batch 20 (interface is R-1's) | batch 20 |
 | R-13 | GPU monitoring interface (temperature, clocks, load, VRAM) | Decided (A-13): batch 20 | batch 20 |
 | R-14 | Hardware video decode in the Media Kit | Partly landed: ffmpeg6 6.1.6-101 with `--enable-vulkan` in the image (`50124e7e83`, batch 17). Quasar's back end `nvk` (NVK H.264 on NVDEC, the Media Kit `VideoAcceleration.h` roster) Built 2026-12-17, opt-in; batch 21's Displays chooses libmedia's back end | GPU stage |
-| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Decided (A-13): batch 20. DDC/CI brightness for the first display Built 2026-12-17 (opt-in), and batch 21's Displays shows its slider; per-output calls and HDR/10-bit wait | batch 20 |
+| R-15 | Monitor brightness (DDC/CI), HDR and 10-bit output | Decided (A-13): batch 20. DDC/CI brightness for the first display Built 2026-12-17 (opt-in), and batch 21's Displays shows its slider; HDR signalling Built 2026-12-17 (`NvMultiHead::SetHdr`). Per-output calls, the HDR call and 10-bit composition wait | batch 20 |
 | R-16 | Native Vulkan window surface: buffers presented through app_server | Accepted as the GPU stage's design (F-47); not built; decision 2 of `gpu-stack.md` | GPU stage |
 | R-17 | Small fixes: `eventfd()` in libroot, `user_fd_kernel_ioctl()` linkage, which image has the new headers | Landed: `0b53eaf9`, image `2026.11.13-devel-vulkan` | done |
 | R-1 amendment | Flips wait on a GPU semaphore, not a file | Landed: `f6b8442e` (plain-memory comment `2ca4e1f9`); implemented in the accelerant | done |
@@ -1227,6 +1227,40 @@ only switch a user needs.
   takes this on, the driver side is a colour format in `display_config`
   (`B_RGBA1010102`) and HDR static metadata (CTA-861.3) per display; no
   work needed before then.
+  **Quasar, 2026-12-17:** the HDR signalling half is Built and
+  host-tested (`NvMultiHead::SetHdr`, `SupportsHdr`), as nvidia-drm does
+  it through NVKMS: the HDR static metadata infoframe with the ST 2084
+  (PQ) or HLG EOTF, BT.2100 colorimetry, and NVKMS choosing 10 bits per
+  colour where the display and link allow. It is applied by a flip at
+  once and kept per output across mode sets; a display without HDR
+  support is refused, and after a hot-plug gets SDR (NVKMS rejects the
+  whole mode set otherwise). The driver converts nothing: the compositor
+  renders PQ- or HLG-encoded BT.2020 content, as on Linux. What it needs
+  from Renga is a call in `MultiHead.h`, for example
+
+  ```c
+  typedef struct {
+  	uint16	primaries[3][2];		/* red, green, blue: x, y in units of
+  									   0.00002 (CTA-861.3) */
+  	uint16	white_point[2];
+  	uint16	max_mastering_luminance;	/* cd/m2 */
+  	uint16	min_mastering_luminance;	/* 0.0001 cd/m2 */
+  	uint16	max_content_light_level;	/* cd/m2 */
+  	uint16	max_frame_average_light_level;	/* cd/m2 */
+  } hdr_static_metadata;
+
+  #define B_HDR_EOTF_PQ		2	/* SMPTE ST 2084, as in CTA-861 */
+  #define B_HDR_EOTF_HLG	3
+
+  	/* metadata NULL: back to SDR. */
+  	status_t	(*set_output_hdr)(uint32 output, uint32 eotf,
+  					const hdr_static_metadata* metadata);
+  ```
+
+  and a `multi_head_info` flag for "this display can show HDR". The
+  other half, scanning out 10-bit (`B_RGBA1010102`) or 16-bit float
+  frame buffers that app_server composes in, is app_server's design;
+  NVKMS takes those surface formats.
 
 Not needed from Renga: power and clock management while running (GSP does
 it), multi-GPU, and video encode (no NVENC; `docs/VIDEO.md`).
