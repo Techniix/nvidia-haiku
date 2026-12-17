@@ -8,6 +8,21 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-17: GPU fences, and explicit sync held off
+
+- **R-18, Quasar's half, Built** (not run): the nvidia-modeset descriptor
+  answers `DRM_IOCTL_SYNCOBJ_*` and has semaphore-surface fence ops
+  (`ac2be39`); NVK exports and imports `SYNC_FD` semaphores and fences
+  through them (Mesa `2ee91f1c`). The fences are Renga syncobj fences from
+  `create_fence()`, signalled from a kernel thread, so the module's
+  thread-context rule holds. Nothing new is needed from Renga.
+- **Explicit sync is off for NVK on Wayland for now** (Mesa `6d1c8846`).
+  Mesa's WSI would use `wp_linux_drm_syncobj_v1` with Renga's compositor
+  and fail to create the swapchain, because NVK's `OPAQUE_FD` is not yet a
+  sync object. NVK clients present with implicit sync until syncobj mode
+  (`docs/gpu-fences.md`) is built; the compositor needs no change. Other
+  clients of the protocol are unaffected.
+
 ## Renga's note of 2026-12-17 (PR #168): M-27 and R-22
 
 - **M-27 acknowledged.** Quasar keeps one checklist (`RENGA-STATUS.md`,
