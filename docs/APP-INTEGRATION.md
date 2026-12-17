@@ -59,8 +59,10 @@ rest of the desktop is unaffected, and the application can exit normally.
 
 - `NVK_NVRM_HANG_TIMEOUT=<seconds>` changes the limit; `0` turns hang
   detection off (an application with single GPU jobs longer than 10 s, such
-  as a long compute dispatch, may need it). The Graphics panel will offer it
-  per application (checklist item 10).
+  as a long compute dispatch, may need it). The Graphics preferences offer
+  it as "Recover from GPU hangs" with a timeout (`hang_timeout` in
+  `~/config/settings/quasar/nvk`, read by programs started afterwards); the
+  environment variable overrides it (`docs/graphics-prefs.md`).
 - The log shows `nvk/nvrm: no GPU progress for ...` and one
   `nvk/nvrm: stopped hung <kind> channel` line per channel.
 

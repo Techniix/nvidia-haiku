@@ -218,6 +218,7 @@ do_build() {
 	step host-renga-wsi-layer 300 "$base/tests/renga-wsi-layer/run.sh"
 	step host-accelerant-cursor 300 "$base/tests/accelerant-cursor/run.sh"
 	step host-frametimes 300 "$base/tests/frametimes/run.sh"
+	step host-graphics-prefs 300 "$base/tests/graphics-prefs/run.sh"
 
 	say "Making the package"
 	local pkgArgs=()

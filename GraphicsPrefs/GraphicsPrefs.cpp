@@ -1,0 +1,419 @@
+/*
+ * Graphics: Quasar's preferences for the NVIDIA driver.
+ *
+ *  - "GPU": what the driver reports about each GPU (name, PCI location,
+ *    video memory in use, performance state, driver version), refreshed
+ *    every two seconds.
+ *  - "Settings": the driver's user-facing switches, saved as soon as they
+ *    change, like the other preferences:
+ *      Recover from GPU hangs, after N seconds -> hang_timeout in
+ *        ~/config/settings/quasar/nvk (NVK; 0 = off; programs started
+ *        afterwards). NVK_NVRM_HANG_TIMEOUT still overrides it.
+ *      Hardware mouse cursor -> hardware_cursor in
+ *        ~/config/settings/kernel/drivers/nvidia_gsp (the accelerant; at
+ *        the next start of the desktop).
+ *      Detailed driver log -> verbose in the same file (the kernel driver;
+ *        at the next boot).
+ *
+ * Copyright 2026, Quasar contributors. MIT licence.
+ */
+
+#include <Application.h>
+#include <Box.h>
+#include <Button.h>
+#include <CheckBox.h>
+#include <FindDirectory.h>
+#include <GroupLayout.h>
+#include <GridLayoutBuilder.h>
+#include <LayoutBuilder.h>
+#include <MessageRunner.h>
+#include <SpaceLayoutItem.h>
+#include <Path.h>
+#include <OptionPopUp.h>
+#include <StringView.h>
+#include <TabView.h>
+#include <Window.h>
+
+#include <cstdio>
+#include <string>
+
+#include "GpuInfo.h"
+#include "SettingsFile.h"
+
+
+static const char *kSignature = "application/x-vnd.Quasar-GraphicsPrefs";
+
+static const long kDefaultHangTimeout = 10;	// NVK's default, seconds
+static const long kMaxHangTimeout = 3600;		// NVK's limit
+
+// The hang timeouts offered, in seconds.
+static const long kTimeoutChoices[] = {5, 10, 20, 30, 60, 120, 300, 600};
+
+static std::string
+TimeoutLabel(long seconds)
+{
+	if (seconds % 60 == 0 && seconds >= 60)
+		return std::to_string(seconds / 60)
+			+ (seconds == 60 ? " minute" : " minutes");
+	return std::to_string(seconds) + (seconds == 1 ? " second" : " seconds");
+}
+
+enum {
+	kMsgRefresh = 'rfsh',
+	kMsgChanged = 'chng',
+	kMsgDefaults = 'dflt',
+	kMsgRevert = 'rvrt',
+};
+
+
+static std::string
+UserSettingsPath(const char *leaf)
+{
+	BPath path;
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, &path) != B_OK)
+		return std::string("/boot/home/config/settings/") + leaf;
+	path.Append(leaf);
+	return path.Path();
+}
+
+
+static std::string
+FormatBytes(uint64_t bytes)
+{
+	char buffer[32];
+	if (bytes >= (1ull << 30))
+		snprintf(buffer, sizeof(buffer), "%.1f GiB", bytes / (double)(1ull << 30));
+	else
+		snprintf(buffer, sizeof(buffer), "%llu MiB",
+			(unsigned long long)(bytes >> 20));
+	return buffer;
+}
+
+
+// The values the Settings tab edits, read from and written to the two
+// files.
+struct Settings {
+	bool hangRecovery = true;
+	long hangTimeout = kDefaultHangTimeout;
+	bool hardwareCursor = true;
+	bool verbose = false;
+
+	static std::string NvkPath() { return UserSettingsPath("quasar/nvk"); }
+	static std::string DriverPath()
+		{ return UserSettingsPath("kernel/drivers/nvidia_gsp"); }
+
+	void Load()
+	{
+		SettingsFile nvk, driver;
+		nvk.Load(NvkPath());
+		driver.Load(DriverPath());
+		long timeout = nvk.GetNumber("hang_timeout", kDefaultHangTimeout, 0,
+			kMaxHangTimeout);
+		hangRecovery = timeout != 0;
+		hangTimeout = timeout != 0 ? timeout : kDefaultHangTimeout;
+		hardwareCursor = driver.GetBool("hardware_cursor", true);
+		verbose = driver.GetBool("verbose", false);
+	}
+
+	bool Save() const
+	{
+		SettingsFile nvk, driver;
+		if (!nvk.Load(NvkPath()) || !driver.Load(DriverPath()))
+			return false;
+		nvk.Set("hang_timeout",
+			std::to_string(hangRecovery ? hangTimeout : 0));
+		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
+		driver.Set("verbose", verbose ? "true" : "false");
+		return nvk.Save(NvkPath()) && driver.Save(DriverPath());
+	}
+
+	bool IsDefault() const
+	{
+		return hangRecovery && hangTimeout == kDefaultHangTimeout
+			&& hardwareCursor && !verbose;
+	}
+
+	bool operator==(const Settings &o) const
+	{
+		return hangRecovery == o.hangRecovery && hangTimeout == o.hangTimeout
+			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose;
+	}
+};
+
+
+class GpuView : public BView {
+public:
+	GpuView()
+		:
+		BView("GPU", 0)
+	{
+		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		fLayout = new BGroupLayout(B_VERTICAL, B_USE_DEFAULT_SPACING);
+		SetLayout(fLayout);
+		fLayout->SetInsets(B_USE_WINDOW_SPACING);
+	}
+
+	void Update(const GpuSummary &summary)
+	{
+		// Rebuild: there are a handful of labels, every two seconds.
+		while (fLayout->CountItems() > 0) {
+			BLayoutItem *item = fLayout->RemoveItem((int32)0);
+			BView *view = item->View();
+			delete item;
+			if (view != nullptr) {
+				view->RemoveSelf();
+				delete view;
+			}
+		}
+
+		if (!summary.error.empty())
+			fLayout->AddView(new BStringView("error", summary.error.c_str()));
+		for (const GpuInfo &gpu : summary.gpus) {
+			BBox *box = new BBox("gpu");
+			box->SetLabel(gpu.name.empty() ? "NVIDIA GPU" : gpu.name.c_str());
+			BGridLayout *grid = new BGridLayout(B_USE_DEFAULT_SPACING,
+				B_USE_SMALL_SPACING);
+			BView *inner = new BView("grid", 0, grid);
+			inner->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+			grid->SetInsets(B_USE_DEFAULT_SPACING);
+			int row = 0;
+			auto addRow = [&](const char *label, const std::string &value) {
+				grid->AddView(new BStringView("label", label), 0, row);
+				grid->AddView(new BStringView("value", value.c_str()), 1, row);
+				row++;
+			};
+			char pci[64];
+			snprintf(pci, sizeof(pci), "%04x:%02x:%02x.%x (device %04x)",
+				gpu.pciDomain, gpu.pciBus, gpu.pciSlot, gpu.pciFunction,
+				gpu.pciDeviceId);
+			addRow("PCI location:", pci);
+			addRow("Video memory in use:", gpu.vramTotal != 0
+				? FormatBytes(gpu.vramTotal - gpu.vramFree) + " of "
+					+ FormatBytes(gpu.vramTotal)
+				: std::string("unknown"));
+			addRow("Performance state:", gpu.pstate >= 0
+				? "P" + std::to_string(gpu.pstate)
+					+ (gpu.pstate == 0 ? " (fastest)" : "")
+				: std::string("unknown"));
+			if (!gpu.error.empty())
+				addRow("Error:", gpu.error);
+			box->AddChild(inner);
+			fLayout->AddView(box);
+		}
+		if (summary.driverLoaded) {
+			fLayout->AddView(new BStringView("version",
+				("Driver version: " + (summary.driverVersion.empty()
+					? std::string("unknown") : summary.driverVersion)).c_str()));
+		}
+		fLayout->AddItem(BSpaceLayoutItem::CreateGlue());
+	}
+
+private:
+	BGroupLayout *fLayout;
+};
+
+
+class SettingsView : public BView {
+public:
+	SettingsView()
+		:
+		BView("Settings", 0)
+	{
+		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+
+		fHangRecovery = new BCheckBox("hang", "Recover from GPU hangs",
+			new BMessage(kMsgChanged));
+		fHangTimeout = new BOptionPopUp("timeout",
+			"Stop a program's GPU work after:", new BMessage(kMsgChanged));
+		for (long seconds : kTimeoutChoices)
+			fHangTimeout->AddOption(TimeoutLabel(seconds).c_str(), seconds);
+		BStringView *hangNote = new BStringView("hangNote",
+			"A program whose GPU work makes no progress for that long gets "
+			"a device-lost error instead of freezing the display.");
+		BStringView *hangNote2 = new BStringView("hangNote2",
+			"Applies to programs started afterwards.");
+
+		fHardwareCursor = new BCheckBox("cursor", "Hardware mouse cursor",
+			new BMessage(kMsgChanged));
+		BStringView *cursorNote = new BStringView("cursorNote",
+			"Takes effect the next time the desktop starts.");
+
+		fVerbose = new BCheckBox("verbose",
+			"Detailed driver log (for bug reports)", new BMessage(kMsgChanged));
+		BStringView *verboseNote = new BStringView("verboseNote",
+			"Takes effect at the next boot.");
+
+		BFont small(be_plain_font);
+		small.SetSize(small.Size() * 0.9f);
+		for (BStringView *note : {hangNote, hangNote2, cursorNote, verboseNote})
+			note->SetFont(&small);
+
+		fDefaults = new BButton("Defaults", new BMessage(kMsgDefaults));
+		fRevert = new BButton("Revert", new BMessage(kMsgRevert));
+
+		BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
+			.SetInsets(B_USE_WINDOW_SPACING)
+			.Add(fHangRecovery)
+			.AddGroup(B_VERTICAL, B_USE_SMALL_SPACING)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(fHangTimeout)
+				.Add(hangNote)
+				.Add(hangNote2)
+			.End()
+			.Add(fHardwareCursor)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(cursorNote)
+			.End()
+			.Add(fVerbose)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(verboseNote)
+			.End()
+			.AddGlue()
+			.AddGroup(B_HORIZONTAL)
+				.Add(fDefaults)
+				.Add(fRevert)
+				.AddGlue()
+			.End();
+
+		fOriginal.Load();
+		fCurrent = fOriginal;
+	}
+
+	void AttachedToWindow() override
+	{
+		BView::AttachedToWindow();
+		for (BControl *control : std::initializer_list<BControl *>{
+				fHangRecovery, fHangTimeout, fHardwareCursor, fVerbose,
+				fDefaults, fRevert})
+			control->SetTarget(this);
+		Show(fCurrent);
+	}
+
+	void MessageReceived(BMessage *message) override
+	{
+		switch (message->what) {
+			case kMsgChanged:
+				fCurrent.hangRecovery = fHangRecovery->Value() == B_CONTROL_ON;
+				{
+					int32 seconds;
+					if (fHangTimeout->SelectedOption(nullptr, &seconds) >= 0)
+						fCurrent.hangTimeout = seconds;
+				}
+				fCurrent.hardwareCursor = fHardwareCursor->Value() == B_CONTROL_ON;
+				fCurrent.verbose = fVerbose->Value() == B_CONTROL_ON;
+				Apply();
+				break;
+			case kMsgDefaults:
+				fCurrent = Settings();
+				Apply();
+				break;
+			case kMsgRevert:
+				fCurrent = fOriginal;
+				Apply();
+				break;
+			default:
+				BView::MessageReceived(message);
+		}
+	}
+
+private:
+	void Apply()
+	{
+		if (!fCurrent.Save()) {
+			// Show what is really on disk.
+			fCurrent.Load();
+		}
+		Show(fCurrent);
+	}
+
+	void Show(const Settings &s)
+	{
+		fHangRecovery->SetValue(s.hangRecovery ? B_CONTROL_ON : B_CONTROL_OFF);
+		// A value set outside the panel gets its own entry.
+		if (fHangTimeout->SelectOptionFor((int32)s.hangTimeout) != B_OK) {
+			fHangTimeout->AddOption(TimeoutLabel(s.hangTimeout).c_str(),
+				s.hangTimeout);
+			fHangTimeout->SelectOptionFor((int32)s.hangTimeout);
+		}
+		fHangTimeout->SetEnabled(s.hangRecovery);
+		fHardwareCursor->SetValue(s.hardwareCursor ? B_CONTROL_ON : B_CONTROL_OFF);
+		fVerbose->SetValue(s.verbose ? B_CONTROL_ON : B_CONTROL_OFF);
+		fDefaults->SetEnabled(!s.IsDefault());
+		fRevert->SetEnabled(!(s == fOriginal));
+	}
+
+	BCheckBox *fHangRecovery;
+	BOptionPopUp *fHangTimeout;
+	BCheckBox *fHardwareCursor;
+	BCheckBox *fVerbose;
+	BButton *fDefaults;
+	BButton *fRevert;
+	Settings fOriginal;
+	Settings fCurrent;
+};
+
+
+class GraphicsWindow : public BWindow {
+public:
+	GraphicsWindow()
+		:
+		BWindow(BRect(100, 100, 300, 200), "Graphics", B_TITLED_WINDOW,
+			B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE
+				| B_NOT_ZOOMABLE)
+	{
+		BTabView *tabs = new BTabView("tabs", B_WIDTH_FROM_LABEL);
+		tabs->SetBorder(B_NO_BORDER);
+		fGpuView = new GpuView();
+		tabs->AddTab(fGpuView);
+		tabs->AddTab(new SettingsView());
+
+		BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
+			.SetInsets(0, B_USE_SMALL_SPACING, 0, 0)
+			.Add(tabs);
+
+		fGpuView->Update(QueryGpus());
+		BMessage refresh(kMsgRefresh);
+		fRunner = new BMessageRunner(BMessenger(this), &refresh, 2000000);
+		CenterOnScreen();
+	}
+
+	~GraphicsWindow() override
+	{
+		delete fRunner;
+	}
+
+	void MessageReceived(BMessage *message) override
+	{
+		if (message->what == kMsgRefresh) {
+			fGpuView->Update(QueryGpus());
+			return;
+		}
+		BWindow::MessageReceived(message);
+	}
+
+private:
+	GpuView *fGpuView;
+	BMessageRunner *fRunner;
+};
+
+
+class GraphicsApp : public BApplication {
+public:
+	GraphicsApp() : BApplication(kSignature) {}
+
+	void ReadyToRun() override
+	{
+		(new GraphicsWindow())->Show();
+	}
+};
+
+
+int
+main()
+{
+	GraphicsApp app;
+	app.Run();
+	return 0;
+}

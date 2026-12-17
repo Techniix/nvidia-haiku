@@ -1,0 +1,151 @@
+#include "GpuInfo.h"
+
+#include <cstdio>
+#include <cstring>
+#include <exception>
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <NvRmApi.h>
+#include <NvRmDevice.h>
+#include <ErrorUtils.h>
+
+extern "C" {
+#include "class/cl0080.h"	// NV01_DEVICE_0
+#include "class/cl2080.h"	// NV20_SUBDEVICE_0
+#include "ctrl/ctrl0000/ctrl0000gpu.h"
+#include "ctrl/ctrl0000/ctrl0000system.h"
+#include "ctrl/ctrl2080/ctrl2080fb.h"
+#include "ctrl/ctrl2080/ctrl2080gpu.h"
+#include "ctrl/ctrl2080/ctrl2080perf.h"
+}
+
+
+static const int kMaxGpus = 32;
+
+
+static int32_t
+PstateNumber(NvU32 pstate)
+{
+	// NV2080_CTRL_PERF_PSTATES_P0.. are single bits.
+	for (int32_t i = 0; i < 32; i++) {
+		if (pstate == (1u << i))
+			return i;
+	}
+	return -1;
+}
+
+
+static void
+QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
+{
+	info.pciDomain = card.pci_info.domain;
+	info.pciBus = card.pci_info.bus;
+	info.pciSlot = card.pci_info.slot;
+	info.pciFunction = card.pci_info.function;
+	info.pciDeviceId = card.pci_info.device_id;
+
+	// The GPU's own node is open while RM objects for it exist, as NVK
+	// keeps it (opening it attaches the GPU).
+	char node[64];
+	snprintf(node, sizeof(node), "/dev/graphics/nvidia%u", card.minor_number);
+	int fd = open(node, O_RDWR | O_CLOEXEC);
+	if (fd < 0) {
+		info.error = std::string("cannot open ") + node;
+		return;
+	}
+
+	try {
+		NV0000_CTRL_GPU_GET_ID_INFO_V2_PARAMS id {};
+		id.gpuId = card.gpu_id;
+		rm.Control(rm.Client().Get(), NV0000_CTRL_CMD_GPU_GET_ID_INFO_V2,
+			&id, sizeof(id));
+
+		NV0080_ALLOC_PARAMETERS deviceParams {};
+		deviceParams.deviceId = id.deviceInstance;
+		deviceParams.hClientShare = rm.Client().Get();
+		NvRmObject device = rm.Client().Alloc(NV01_DEVICE_0, &deviceParams,
+			sizeof(deviceParams));
+		NV2080_ALLOC_PARAMETERS subdeviceParams {};
+		subdeviceParams.subDeviceId = id.subDeviceInstance;
+		NvRmObject subdevice = device.Alloc(NV20_SUBDEVICE_0,
+			&subdeviceParams, sizeof(subdeviceParams));
+
+		NV2080_CTRL_GPU_GET_NAME_STRING_PARAMS name {};
+		name.gpuNameStringFlags = NV2080_CTRL_GPU_GET_NAME_STRING_FLAGS_TYPE_ASCII;
+		try {
+			subdevice.Control(NV2080_CTRL_CMD_GPU_GET_NAME_STRING, &name,
+				sizeof(name));
+			info.name.assign((const char *)name.gpuNameString.ascii,
+				strnlen((const char *)name.gpuNameString.ascii,
+					sizeof(name.gpuNameString.ascii)));
+		} catch (const std::exception &) {
+		}
+
+		NV2080_CTRL_FB_GET_INFO_V2_PARAMS fb {};
+		fb.fbInfoListSize = 2;
+		fb.fbInfoList[0].index = NV2080_CTRL_FB_INFO_INDEX_TOTAL_RAM_SIZE;
+		fb.fbInfoList[1].index = NV2080_CTRL_FB_INFO_INDEX_HEAP_FREE;
+		try {
+			subdevice.Control(NV2080_CTRL_CMD_FB_GET_INFO_V2, &fb, sizeof(fb));
+			// Both in KiB.
+			info.vramTotal = (uint64_t)fb.fbInfoList[0].data * 1024;
+			info.vramFree = (uint64_t)fb.fbInfoList[1].data * 1024;
+			if (info.vramFree > info.vramTotal)
+				info.vramFree = info.vramTotal;
+		} catch (const std::exception &) {
+		}
+
+		NV2080_CTRL_PERF_GET_CURRENT_PSTATE_PARAMS pstate {};
+		try {
+			subdevice.Control(NV2080_CTRL_CMD_PERF_GET_CURRENT_PSTATE,
+				&pstate, sizeof(pstate));
+			info.pstate = PstateNumber(pstate.currPstate);
+		} catch (const std::exception &) {
+		}
+	} catch (const std::exception &e) {
+		info.error = e.what();
+	}
+	close(fd);
+}
+
+
+GpuSummary
+QueryGpus()
+{
+	GpuSummary summary;
+	if (access("/dev/nvidiactl", F_OK) != 0) {
+		summary.error = "The NVIDIA driver is not loaded.";
+		return summary;
+	}
+	summary.driverLoaded = true;
+
+	try {
+		NvRmApi rm;
+
+		NV0000_CTRL_SYSTEM_GET_BUILD_VERSION_V2_PARAMS version {};
+		try {
+			rm.Control(rm.Client().Get(),
+				NV0000_CTRL_CMD_SYSTEM_GET_BUILD_VERSION_V2, &version,
+				sizeof(version));
+			summary.driverVersion.assign(version.driverVersionBuffer,
+				strnlen(version.driverVersionBuffer,
+					sizeof(version.driverVersionBuffer)));
+		} catch (const std::exception &) {
+		}
+
+		nv_ioctl_card_info_t cards[kMaxGpus] {};
+		rm.CardInfo(cards, kMaxGpus);
+		for (const nv_ioctl_card_info_t &card : cards) {
+			if (!card.valid)
+				continue;
+			summary.gpus.emplace_back();
+			QueryOne(rm, card, summary.gpus.back());
+		}
+		if (summary.gpus.empty())
+			summary.error = "No NVIDIA GPU was found.";
+	} catch (const std::exception &e) {
+		summary.error = std::string("The driver did not answer: ") + e.what();
+	}
+	return summary;
+}

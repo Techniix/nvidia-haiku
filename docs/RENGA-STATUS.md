@@ -59,7 +59,7 @@ Quasar revision that built there. "Tested" always means the RTX 5070.
 | 7 | Zero-copy presentation; GPU path (render nodes) for Linux programs | Measurement first: `QUASAR_FRAMETIMES` frame-time summaries in Mesa's WSI (Mesa `b4696288`), Built, statistics host-tested (`tests/frametimes`); `renga-test.sh` collects them for `vk-wayland-present` and OBS (`frametimes.txt`). Zero-copy itself Not started (driver half of R-1 Built) | With Renga's batch 20 GPU item |
 | 8 | Eglantine Vulkan completeness | Extension parity with NVK on nouveau, read from the source (2026-12-17): the table is shared, and the RM back end differed only in its `kmd_info` flags. `VK_EXT_map_memory_placed`: Built (kernel `NV_HAIKU_MAP` with `B_EXACT_ADDRESS`, Mesa `54278800`), `tests/vk-map-placed` Built, Haiku reservation semantics QEMU-checked. Still missing: `VK_EXT_external_memory_host` (R-5), image compression (`has_compression`: RM comptag allocation, Not started), `VK_KHR_display`/`VK_EXT_display_control` (no DRM KMS; row 9) | `vulkaninfo` from the card; R-5; compression |
 | 9 | Display: hot-plug, VRR, high refresh, MST, HDMI/DP audio, per-output cursor | Partly Built (multi-head, hot-plug events, cursor). VRR, driver side Built 2026-12-17: `B_OUTPUT_CONFIG_ALLOW_VRR` allows G-SYNC/Adaptive-Sync at mode set (as nvidia-drm), flips with `B_GPU_FLIP_VRR` refresh variably | VRR: app_server setting the flags and a Screen preferences switch (R-7, batch 20); MST; audio with Renga's HDA |
-| 10 | Power, monitoring, Graphics panel page, quiet logs | Quiet logs Built; rest Not started | R-13 (monitoring interface), the panel |
+| 10 | Power, monitoring, Graphics panel page, quiet logs | Quiet logs Built. Graphics preferences Built (`docs/graphics-prefs.md`): GPU page (name, PCI, video memory in use, performance state, driver version) and settings for hang recovery (Mesa `6c18c01d`), hardware cursor and the detailed log; QEMU-checked window and saving. Power and temperature Not started (no open RM control) | R-13 (monitoring interface), the panel |
 | 11 | Remaining RM panic stubs implemented or logged refusals | Built `16461bb`: none left outside NVLink/NVSwitch/IBM NPU/SPDM (two were reachable: the IMEX flag, `nv_get_event`) | The NVLink/NVSwitch/NPU/SPDM group (about 111), unreachable without those links |
 | 12 | Hardware video decode, H.264 first | Built (NVK video in row 1); Media Kit back end Not started | `VideoAcceleration.h` back end |
 | 13 | Hardware video encode | Not on Linux's open stack either (no NVENC without NVIDIA's user space) | — |
@@ -228,7 +228,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Mesa on a branch of `Techniix/mesa` (replacing `tools/patches/mesa-nvk`) | Done | Now `renga-26.3`; host tests pass against it; not built for Renga |
 | `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Not started | |
 | Game mode hook | Blocked | Renga F-50 |
-| Graphics settings panel | Not started | |
+| Graphics settings panel | Built 2026-12-17 (`GraphicsPrefs/`, `docs/graphics-prefs.md`); window, no-driver page and saving checked in the build VM (QEMU); settings code host-tested | GPU page and the settings' effect need the RTX 5070 |
 | RengaPorts recipes | Not started | |
 
 ## Questions for the maintainer

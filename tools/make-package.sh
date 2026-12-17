@@ -8,6 +8,7 @@
 #   Vulkan window-system layer         add-ons/vulkan/implicit_layer.d
 #   (OpenGL comes from Renga's mesa package: Zink on NVK, R-20)
 #   GSP firmware                       data/firmware/nvidia/<version>
+#   Graphics preferences               preferences/Graphics
 #
 #   tools/make-package.sh [--revision N] [--output DIR]
 #
@@ -113,6 +114,11 @@ for f in "$wsiLayer.so" "$wsiLayer.json"; do
 	put "$layerDir/$f" "add-ons/vulkan/implicit_layer.d/$f"
 done
 note "Vulkan window-system layer ($wsiLayer)"
+
+# The Graphics preferences (GPU information and the driver's settings).
+put "$src/preferences/Graphics" preferences/Graphics
+link ../../../../preferences/Graphics data/deskbar/menu/Preferences/Graphics
+note "Graphics preferences"
 
 if [ -e "$src/apps/Nebula/ModesetTool" ]; then
 	put "$src/apps/Nebula/ModesetTool" apps/Quasar/ModesetTool

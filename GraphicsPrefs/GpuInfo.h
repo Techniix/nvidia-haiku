@@ -1,0 +1,36 @@
+#pragma once
+
+/*
+ * What the Graphics preferences show about each NVIDIA GPU, from RM
+ * controls on /dev/nvidiactl (the same ones NVK uses). Every value that RM
+ * does not answer is left unknown, so the page shows what it can.
+ */
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+
+struct GpuInfo {
+	std::string name;				// "NVIDIA GeForce RTX 5070"
+	uint32_t pciDomain = 0;
+	uint8_t pciBus = 0, pciSlot = 0, pciFunction = 0;
+	uint16_t pciDeviceId = 0;
+	uint64_t vramTotal = 0;			// bytes, 0 if unknown
+	uint64_t vramFree = 0;			// bytes, valid if vramTotal != 0
+	int32_t pstate = -1;			// P0 = 0 (fastest); -1 if unknown
+	std::string error;				// why this GPU could not be read
+};
+
+
+struct GpuSummary {
+	bool driverLoaded = false;		// /dev/nvidiactl exists
+	std::string driverVersion;		// RM's build version, "" if unknown
+	std::vector<GpuInfo> gpus;
+	std::string error;				// why nothing could be read
+};
+
+
+// Reads everything now (a few RM controls per GPU); call it from a thread
+// other than the window's if it is called often.
+GpuSummary QueryGpus();
