@@ -1,0 +1,181 @@
+SUMMARY="NVIDIA GPU driver for Renga: kernel driver, accelerant and NVK Vulkan"
+DESCRIPTION="Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware \
+(Turing and newer), built on NVIDIA's open GPU kernel modules and X547's \
+nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and \
+accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga \
+window-system layer, the Media Kit video back end, the Graphics \
+preferences and NVIDIA's GSP firmware. OpenGL runs on it through Zink in \
+Renga's mesa package."
+HOMEPAGE="https://github.com/Techniix/nvidia-haiku"
+COPYRIGHT="2024-2026 X547 (nvidia-haiku)
+	2026 Quasar contributors
+	NVIDIA Corporation
+	The Mesa contributors"
+LICENSE="MIT
+	GNU GPL v2"
+REVISION="1"
+
+# Quasar (Techniix/nvidia-haiku, branch renga) and the two trees it pins as
+# submodules; GitHub's archives leave submodule directories empty, so they
+# are sources of their own.
+quasarCommit="666062df58ccdb56658c3e0d69402d814e5f6527"
+mesaCommit="ee190e714052eea9ef94fcf4806642936a22cf43"
+nvidiaCommit="fedfa10ec7a27ea6afd0775867ad2699a34232db"
+SOURCE_URI="https://github.com/Techniix/nvidia-haiku/archive/$quasarCommit.tar.gz"
+CHECKSUM_SHA256="cabfa51e797c4500071a729b5c006b5a4742438708359d26a9d9ad0e6d501f48"
+SOURCE_DIR="nvidia-haiku-$quasarCommit"
+SOURCE_URI_2="https://github.com/Techniix/mesa/archive/$mesaCommit.tar.gz"
+CHECKSUM_SHA256_2="7be4001361521aae72a1273a689233c5b884e0a5f41868f0caf42aa9dbebaf2b"
+SOURCE_DIR_2="mesa-$mesaCommit"
+SOURCE_URI_3="https://github.com/Techniix/open-gpu-kernel-modules/archive/$nvidiaCommit.tar.gz"
+CHECKSUM_SHA256_3="30f3a9cdb7970d88ee106d9366fd9e0470ac610ff0194b2479bf548e5455cd0e"
+SOURCE_DIR_3="open-gpu-kernel-modules-$nvidiaCommit"
+
+# Build-time only, packaged nowhere: SPIRV-LLVM-Translator and libclc for
+# NVK's internal OpenCL shaders (mesa_clc), matched to LLVM $llvmVersion.
+# tools/build-clc-deps.sh builds them from these (CLC_SOURCES).
+llvmVersion="21.1.8"
+llvmMajor="${llvmVersion%%.*}"
+sltVersion="21.1.14"
+spirvHeadersCommit="5c6004e758e0c80185ef2cee93ae5c10fa342a5b"	# its spirv-headers-tag.conf
+SOURCE_URI_4="https://github.com/KhronosGroup/SPIRV-LLVM-Translator/archive/refs/tags/v$sltVersion.tar.gz"
+CHECKSUM_SHA256_4="b9b79eb00109d6d4c4338e7dc4930647c33d32781cd2f6fd7cb8513f82e761c2"
+SOURCE_DIR_4="SPIRV-LLVM-Translator-$sltVersion"
+SOURCE_URI_5="https://github.com/KhronosGroup/SPIRV-Headers/archive/$spirvHeadersCommit.tar.gz"
+CHECKSUM_SHA256_5="cc1bdb9d3ecee75c00eab4e60387909d27152ec5f13ac928ee984ae952b6f70c"
+SOURCE_DIR_5="SPIRV-Headers-$spirvHeadersCommit"
+SOURCE_URI_6="https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/libclc-$llvmVersion.src.tar.xz"
+CHECKSUM_SHA256_6="6c2677362a53531c35edf482bdc9171ea0471ca0a1e9138ac9b5a1782925616f"
+SOURCE_DIR_6="libclc-$llvmVersion.src"
+SOURCE_URI_7="https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/cmake-$llvmVersion.src.tar.xz"
+CHECKSUM_SHA256_7="85735f20fd8c81ecb0a09abb0c267018475420e93b65050cc5b7634eab744de9"
+SOURCE_DIR_7="cmake-$llvmVersion.src"
+
+# The Rust crates Mesa's NAK compiler takes through Meson wraps
+# (subprojects/*-rs.wrap), which would otherwise download them during the
+# build; the checksums are the wraps' source_hash.
+SOURCE_URI_8="https://static.crates.io/crates/paste/paste-1.0.14.crate#noarchive"
+CHECKSUM_SHA256_8="de3145af08024dea9fa9914f381a17b8fc6034dfb00f3a84013f7ff43f29ed4c"
+SOURCE_URI_9="https://static.crates.io/crates/proc-macro2/proc-macro2-1.0.86.crate#noarchive"
+CHECKSUM_SHA256_9="5e719e8df665df0d1c8fbfd238015744736151d4445ec0836b8e628aae103b77"
+SOURCE_URI_10="https://static.crates.io/crates/quote/quote-1.0.35.crate#noarchive"
+CHECKSUM_SHA256_10="291ec9ab5efd934aaf503a6466c5d5251535d108ee747472c3977cc5acc868ef"
+SOURCE_URI_11="https://static.crates.io/crates/rustc-hash/rustc-hash-2.1.1.crate#noarchive"
+CHECKSUM_SHA256_11="357703d41365b4b27c590e3ed91eabb1b663f07c4c084095e60cbed4362dff0d"
+SOURCE_URI_12="https://static.crates.io/crates/syn/syn-2.0.87.crate#noarchive"
+CHECKSUM_SHA256_12="25aa4ce346d03a6dcd68dd8b4010bcb74e54e62c90c573f394c46eae99aba32d"
+SOURCE_URI_13="https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.12.crate#noarchive"
+CHECKSUM_SHA256_13="3354b9ac3fae1ff6755cb6db53683adb661634f67557942dea4facebec0fee4b"
+
+ARCHITECTURES="!all x86_64"
+
+PROVIDES="
+	quasar = $portVersion
+	renga_package = 1
+	"
+# What the binaries link (tools/make-package.sh --stage prints the same
+# list), plus what is loaded at run time: the Vulkan loader loads NVK, and
+# OpenGL on NVIDIA is Zink from Renga's mesa package (R-20).
+REQUIRES="
+	haiku
+	lib:libavcodec
+	lib:libavutil
+	lib:libelf
+	lib:libexpat
+	lib:libspirv_tools
+	lib:libvulkan
+	lib:libwayland_client_renga
+	lib:libz
+	lib:libzstd
+	mesa >= 26.3.0
+	"
+CONFLICTS="
+	nebula
+	"
+
+BUILD_REQUIRES="
+	haiku_devel
+	devel:libavcodec
+	devel:libavutil
+	devel:libelf
+	devel:libexpat
+	devel:libllvm >= $llvmMajor
+	devel:libomp	# LLVM's CMake package refers to it (SPIRV-LLVM-Translator)
+	devel:libspirv_tools
+	devel:libvulkan
+	devel:libwayland_client_renga
+	devel:libwayland_server_renga
+	devel:libz
+	devel:libzstd
+	devel:spirv_headers
+	vulkan_headers
+	wayland_protocols
+	"
+BUILD_PREREQUIRES="
+	cmd:bindgen
+	cmd:bison
+	cmd:cbindgen
+	cmd:clang >= $llvmMajor
+	cmd:cmake
+	cmd:find
+	cmd:flex
+	cmd:g++
+	cmd:gcc
+	cmd:glslangvalidator
+	cmd:ld
+	cmd:llvm_config >= $llvmMajor
+	cmd:m4
+	cmd:make
+	cmd:meson
+	cmd:ninja
+	cmd:objcopy
+	cmd:objdump
+	cmd:pkg_config
+	cmd:python3
+	cmd:rustc
+	cmd:strings
+	cmd:strip
+	cmd:wayland_scanner
+	cmd:which
+	cmd:zip
+	mako_python3.14
+	packaging_python3.14
+	pyyaml_python3.14
+	"
+
+BUILD()
+{
+	# The pinned trees where Build.sh looks for its submodules.
+	rmdir mesa-nvk open-gpu-kernel-modules 2>/dev/null || true
+	ln -sfn "$sourceDir2" mesa-nvk
+	ln -sfn "$sourceDir3" open-gpu-kernel-modules
+
+	# Meson takes a wrap's file from packagecache when its hash matches.
+	local cache="$sourceDir2/subprojects/packagecache" crate
+	mkdir -p "$cache"
+	for crate in "$sourceDir8" "$sourceDir9" "$sourceDir10" "$sourceDir11" \
+			"$sourceDir12" "$sourceDir13"; do
+		for f in "$crate"/*.crate; do
+			cp "$f" "$cache/$(basename "$f" .crate).tar.gz"
+		done
+	done
+
+	local clcSources="$PWD/clc-sources"
+	mkdir -p "$clcSources/llvm-project"
+	ln -sfn "$sourceDir4" "$clcSources/SPIRV-LLVM-Translator"
+	ln -sfn "$sourceDir5" "$clcSources/SPIRV-Headers"
+	ln -sfn "$sourceDir6" "$clcSources/llvm-project/libclc"
+	ln -sfn "$sourceDir7" "$clcSources/llvm-project/cmake"
+	CLC_SOURCES="$clcSources" JOBS="$jobs" tools/build-clc-deps.sh
+
+	JOBS="$jobs" ./Build.sh
+}
+
+INSTALL()
+{
+	# The package's layout, as tools/make-package.sh gives the .hpkg it
+	# builds outside HaikuPorter: kernel driver and links, accelerant, NVK
+	# and its manifest, the window-system layer, the video back end,
+	# Graphics preferences, ModesetTool, Deskbar entries and the firmware.
+	tools/make-package.sh --stage "$prefix"
+}

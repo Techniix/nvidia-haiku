@@ -388,7 +388,10 @@ Not run on the RTX 5070 yet.
   quasar`), or link to the build instructions instead. Publishing needs
   a RengaPorts recipe that builds the kernel driver, accelerant, NVK,
   Zink and libglvnd from the Quasar and Techniix/mesa sources. Quasar will
-  provide it once the RTX 5070 runs the full test matrix cleanly. The
+  provide it once the RTX 5070 runs the full test matrix cleanly. (Since
+  R-20, Zink and libglvnd come from Renga's mesa package, so the recipe
+  builds the kernel driver, accelerant and NVK. It is written and builds
+  with HaikuPorter: `packaging/rengaports/` in Quasar, 2026-12-17.) The
   open item is OBS's GPU hang; Vulkan, the GL threading pattern and
   teardown already pass.
 - **Multi-head:** answered in R-19 (unchanged since `62087d5`). Version 1
