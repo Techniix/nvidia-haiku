@@ -219,7 +219,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Temperature, fan, clocks, utilisation, VRAM reporting | Utilisation and VRAM Built 2026-12-17 (Graphics preferences, `90390ca`) | Temperature, fans and power: no control in the open RM headers |
 | Suspend/resume hooks | Not started | Renga F-37 |
 | Recovery from channel and GPU faults | Built 2026-12-17 | An RC error becomes `VK_ERROR_DEVICE_LOST` during CPU waits (0009); a channel with no progress for `NVK_NVRM_HANG_TIMEOUT` s (10) is stopped and reported lost (Mesa `54d147ad`, `docs/APP-INTEGRATION.md`). Not run on the RTX 5070. GSP itself not answering (RPC timeouts of about 6 s each, Xid 119) is RM's own handling, as on Linux |
-| Quiet logging by default | Syntax-checked (kernel), host-tested (NVK), patch applies (VideoStreamsWsi) | `verbose true` in the driver settings file, `NVK_NVRM_DEBUG`, `VIDEOSTREAMSWSI_DEBUG` |
+| Quiet logging by default | Syntax-checked (kernel), host-tested (NVK), patch applies (VideoStreamsWsi); accelerant Built 2026-12-17 | `verbose true` in the driver settings file, `NVK_NVRM_DEBUG`, `VIDEOSTREAMSWSI_DEBUG`. The accelerant logged a line for every hook call (`NvAccelerant::GetDisplayMode` and the rest, 19 hooks) to the syslog; it now does so only with `verbose true`. Errors and one-off events (outputs found, cursor state) are logged as before |
 | Remaining panic stubs (`nvidia_gsp/nvidia/stubs.c`) | Built `16461bb` | None outside NVLink/NVSwitch/IBM NPU/SPDM: implemented, safe answers or logged refusals (see the commit). The IMEX flag was a variable defined as a function, read as true |
 
 ## Renga integration

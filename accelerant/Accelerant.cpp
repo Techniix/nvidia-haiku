@@ -22,6 +22,7 @@
 // Renga's optional cursor size query, B_GET_CURSOR_MAX_SIZE (F-59, aa1cd0da).
 #include <add-ons/graphics/HardwareCursor.h>
 
+#include <atomic>
 #include <memory>
 
 extern "C" {
@@ -29,6 +30,30 @@ extern "C" {
 }
 
 #include "common/edid.h"
+
+
+// "verbose true" in ~/config/settings/kernel/drivers/nvidia_gsp, the switch
+// that makes the kernel driver log everything ("Detailed driver log" in the
+// Graphics preferences), also logs each accelerant hook call. Errors ("[!]")
+// and one-off events are logged either way. Read once per app_server start.
+static bool AccelerantVerbose()
+{
+	static std::atomic<int8> sVerbose {-1};
+	int8 verbose = sVerbose.load(std::memory_order_relaxed);
+	if (verbose < 0) {
+		void *handle = load_driver_settings("nvidia_gsp");
+		verbose = get_driver_boolean_parameter(handle, "verbose", false, true) ? 1 : 0;
+		unload_driver_settings(handle);
+		sVerbose.store(verbose, std::memory_order_relaxed);
+	}
+	return verbose != 0;
+}
+
+#define TRACE_HOOK(name) \
+	do { \
+		if (AccelerantVerbose()) \
+			debug_printf("NvAccelerant::" name "\n"); \
+	} while (false)
 
 
 static inline status_t ToErrorCode(const std::system_error &ex)
@@ -241,7 +266,7 @@ bool NvAccelerant::ValidateMode(const NvKmsMode &mode)
 
 void NvAccelerant::Init(int fd)
 {
-	debug_printf("NvAccelerant::Init\n");
+	TRACE_HOOK("Init");
 
 	sInstance = new NvAccelerant(fd);
 }
@@ -250,21 +275,21 @@ static const char kCloneInfo[] = "/dev/graphics/nvidia0"; // FIXME
 
 ssize_t NvAccelerant::CloneInfoSize()
 {
-	debug_printf("NvAccelerant::CloneInfoSize\n");
+	TRACE_HOOK("CloneInfoSize");
 
 	return strlen(kCloneInfo) + 1;
 }
 
 void NvAccelerant::GetCloneInfo(void* data)
 {
-	debug_printf("NvAccelerant::GetCloneInfo\n");
+	TRACE_HOOK("GetCloneInfo");
 
 	strcpy((char*)data, kCloneInfo);
 }
 
 void NvAccelerant::Clone(void* data)
 {
-	debug_printf("NvAccelerant::Clone\n");
+	TRACE_HOOK("Clone");
 
 	FileDesc devFd(open((char*)data, O_RDWR | O_CLOEXEC));
 	CheckErrno(devFd.Get());
@@ -283,7 +308,7 @@ NvAccelerant::~NvAccelerant()
 
 void NvAccelerant::Uninit()
 {
-	debug_printf("NvAccelerant::Uninit\n");
+	TRACE_HOOK("Uninit");
 
 	delete sInstance;
 	sInstance = nullptr;
@@ -291,7 +316,7 @@ void NvAccelerant::Uninit()
 
 void NvAccelerant::GetDeviceInfo(accelerant_device_info* adi)
 {
-	debug_printf("NvAccelerant::GetDeviceInfo\n");
+	TRACE_HOOK("GetDeviceInfo");
 
 	NV2080_CTRL_GPU_GET_NAME_STRING_PARAMS getNameParams = {
 		.gpuNameStringFlags = NV2080_CTRL_GPU_GET_NAME_STRING_FLAGS_TYPE_ASCII,
@@ -312,14 +337,14 @@ void NvAccelerant::GetDeviceInfo(accelerant_device_info* adi)
 
 uint32 NvAccelerant::ModeCount()
 {
-	debug_printf("NvAccelerant::ModeCount\n");
+	TRACE_HOOK("ModeCount");
 
 	return fModeList.size();
 }
 
 void NvAccelerant::GetModeList(display_mode* mode)
 {
-	debug_printf("NvAccelerant::GetModeList\n");
+	TRACE_HOOK("GetModeList");
 
 	int32 i = 0;
 	for (const auto &nvKmsMode: fModeList) {
@@ -381,7 +406,7 @@ bool IsDisplayModeWithinBounds(display_mode &mode, const display_mode &low, cons
 
 status_t NvAccelerant::ProposeMode(display_mode *target, display_mode *low, display_mode *high)
 {
-	debug_printf("NvAccelerant::ProposeMode\n");
+	TRACE_HOOK("ProposeMode");
 
 	for (int32 i = 0; i < (int32)fModeList.size(); i++) {
 		const auto &nvKmsMode = fModeList[i];
@@ -459,7 +484,7 @@ void NvAccelerant::SetMode(const display_mode &mode, const NvKmsBitmap &framebuf
 
 void NvAccelerant::SetDisplayMode(display_mode* modeToSet)
 {
-	debug_printf("NvAccelerant::SetDisplayMode\n");
+	TRACE_HOOK("SetDisplayMode");
 
 	if (
 		modeToSet->virtual_width != modeToSet->timing.h_display ||
@@ -546,7 +571,7 @@ void NvAccelerant::AdoptClassicMode(const NvKmsMode *mode, NvKmsBitmap &&frameBu
 
 void NvAccelerant::GetDisplayMode(display_mode* currentMode)
 {
-	debug_printf("NvAccelerant::GetDisplayMode\n");
+	TRACE_HOOK("GetDisplayMode");
 
 	if (fCurrentMode.timings.hVisible == 0) {
 		RaiseErrno(ENOENT);
@@ -556,7 +581,7 @@ void NvAccelerant::GetDisplayMode(display_mode* currentMode)
 
 void NvAccelerant::GetFrameBufferConfig(frame_buffer_config* frameBuffer)
 {
-	debug_printf("NvAccelerant::GetFrameBufferConfig\n");
+	TRACE_HOOK("GetFrameBufferConfig");
 
 	if (!fFramebuffer.IsSet()) {
 		RaiseErrno(ENOENT);
@@ -568,7 +593,7 @@ void NvAccelerant::GetFrameBufferConfig(frame_buffer_config* frameBuffer)
 
 void NvAccelerant::GetPixelClockLimits(display_mode* dm, uint32* low, uint32* high)
 {
-	debug_printf("NvAccelerant::GetPixelClockLimits\n");
+	TRACE_HOOK("GetPixelClockLimits");
 
 	*low = UINT32_MAX;
 	*high = 0;
@@ -592,14 +617,14 @@ void NvAccelerant::GetPixelClockLimits(display_mode* dm, uint32* low, uint32* hi
 
 uint32 NvAccelerant::DpmsCapabilities()
 {
-	debug_printf("NvAccelerant::DpmsCapabilities\n");
+	TRACE_HOOK("DpmsCapabilities");
 
 	return B_DPMS_ON | B_DPMS_OFF;
 }
 
 uint32 NvAccelerant::DpmsMode()
 {
-	debug_printf("NvAccelerant::DpmsMode\n");
+	TRACE_HOOK("DpmsMode");
 
 	switch (fDpmsState) {
 		case NV_KMS_DPY_ATTRIBUTE_DPMS_ON:
@@ -613,7 +638,7 @@ uint32 NvAccelerant::DpmsMode()
 
 void NvAccelerant::SetDpmsMode(uint32 dpms_flags)
 {
-	debug_printf("NvAccelerant::SetDpmsMode\n");
+	TRACE_HOOK("SetDpmsMode");
 
 	NvS64 value;
 	switch (dpms_flags) {
@@ -641,7 +666,7 @@ void NvAccelerant::SetDpmsMode(uint32 dpms_flags)
 
 void NvAccelerant::GetPreferredDisplayMode(display_mode* preferredMode)
 {
-	debug_printf("NvAccelerant::GetPreferredDisplayMode\n");
+	TRACE_HOOK("GetPreferredDisplayMode");
 
 	for (NvU32 i = 0;; i++) {
 		NvKmsValidateModeIndexParams params {};
@@ -664,14 +689,14 @@ void NvAccelerant::GetPreferredDisplayMode(display_mode* preferredMode)
 
 void NvAccelerant::GetMonitorInfo(monitor_info* info)
 {
-	debug_printf("NvAccelerant::GetMonitorInfo\n");
+	TRACE_HOOK("GetMonitorInfo");
 
 	RaiseErrno(ENOSYS);
 }
 
 void NvAccelerant::GetEdidInfo(void* info, uint32 size, uint32* _version)
 {
-	debug_printf("NvAccelerant::GetEdidInfo\n");
+	TRACE_HOOK("GetEdidInfo");
 
 	if (size < sizeof(struct edid1_info)) {
 		RaiseErrno(B_BUFFER_OVERFLOW);
