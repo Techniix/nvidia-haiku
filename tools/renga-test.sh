@@ -360,6 +360,13 @@ do_run() {
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
 			probe_matrix egl-threads.30fps 90 "$t/egl-surfaceless-threads" --seconds 20 --fps 30
 			probe_matrix egl-threads.pbuffer 90 "$t/egl-surfaceless-threads" --seconds 20 --pbuffer
+			# Image compression (Mesa 43f89073, opt-in): Zink's render
+			# targets on NIL's compressible kinds with RM's compression
+			# tags. Corruption would show as a FAIL; a "compressed memory
+			# ... not available" line in the step's output means RM gave
+			# no tags and the uncompressed fallback ran.
+			NVK_NVRM_COMPRESSION=1 NVK_NVRM_DEBUG=1 \
+				step egl-threads.compression 90 "$t/egl-surfaceless-threads" --seconds 20
 		else
 			echo "FAIL     tests-build" >>"$report/summary.txt"
 		fi
@@ -371,6 +378,26 @@ do_run() {
 	if have vulkaninfo; then
 		NVK_EXPERIMENTAL=video NVK_NVRM_DEBUG=1 \
 			with_timeout 60 "$report/vulkaninfo-video.txt" vulkaninfo || true
+	fi
+
+	# The Media Kit video back end (VideoAccel/, add-on nvk.so) as
+	# libmedia's roster loads it, with NVK's video decode on: it should
+	# find the GPU and list H.264. Exit 3 means it found no device.
+	local accel=/boot/system/add-ons/media/video_accelerators/nvk.so
+	[ -e "$accel" ] || accel="$base/install.$(getarch 2>/dev/null || uname -m)/add-ons/media/video_accelerators/nvk.so"
+	if [ -e "$accel" ] && have c++; then
+		local probeBin="$report/video-accel-probe"
+		if c++ -I/boot/system/develop/headers/private -o "$probeBin" \
+				"$base/tests/video-accel/probe.cpp" -lmedia -lbe \
+				>"$report/video-accel-probe-build.txt" 2>&1; then
+			NVK_EXPERIMENTAL=video NVK_NVRM_DEBUG=1 \
+				step video-accel-probe 60 "$probeBin" "$accel"
+			rm -f "$probeBin"
+		else
+			echo "FAIL     video-accel-probe (build; see video-accel-probe-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  video-accel-probe (no nvk.so add-on or no compiler)" >>"$report/summary.txt"
 	fi
 
 	# OBS: its own driver probe first, then the real program.
