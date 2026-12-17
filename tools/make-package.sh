@@ -9,6 +9,8 @@
 #   (OpenGL comes from Renga's mesa package: Zink on NVK, R-20)
 #   GSP firmware                       data/firmware/nvidia/<version>
 #   Graphics preferences               preferences/Graphics
+#   Media Kit video back end "nvk"     add-ons/media/video_accelerators
+#     (when Build.sh found ffmpeg6_devel)
 #
 #   tools/make-package.sh [--revision N] [--output DIR]
 #
@@ -119,6 +121,14 @@ note "Vulkan window-system layer ($wsiLayer)"
 put "$src/preferences/Graphics" preferences/Graphics
 link ../../../../preferences/Graphics data/deskbar/menu/Preferences/Graphics
 note "Graphics preferences"
+
+# The Media Kit's hardware video back end (NVK's Vulkan Video through
+# FFmpeg). Optional: Build.sh skips it without ffmpeg6_devel.
+if [ -e "$src/add-ons/media/video_accelerators/nvk.so" ]; then
+	put "$src/add-ons/media/video_accelerators/nvk.so" \
+		add-ons/media/video_accelerators/nvk.so
+	note "Media Kit video back end (nvk)"
+fi
 
 if [ -e "$src/apps/Nebula/ModesetTool" ]; then
 	put "$src/apps/Nebula/ModesetTool" apps/Quasar/ModesetTool

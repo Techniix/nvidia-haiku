@@ -47,6 +47,16 @@ driver offers and expects.
 - Driver settings that help only Eglantine go in its per-application
   profile.
 
+## Media Kit players (MediaPlayer and others): hardware video decoding
+
+No application change. Renga's FFmpeg plug-in asks the
+`VideoAcceleration.h` roster for a back end; Quasar's add-on `nvk`
+(`docs/VIDEO.md`) answers for H.264 when "Hardware video decoding" is on in
+the Graphics preferences, and the plug-in decodes in software otherwise. To
+force a choice while testing: `RENGA_VIDEO_ACCELERATION=nvk` or `=off`.
+Programs that use FFmpeg directly (not the Media Kit) can use the same
+Vulkan Video decode with `-hwaccel vulkan`, under the same switch.
+
 ## All Vulkan and Zink applications: GPU hangs
 
 A GPU hang no longer leaves an application waiting forever (Mesa

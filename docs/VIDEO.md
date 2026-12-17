@@ -10,7 +10,7 @@ missing, and the plan for Renga's Media Kit.
 | H.264 decode through Vulkan Video (NVK) | Written, not built or run | Mesa 26.3's NVK, experimental: `NVK_EXPERIMENTAL=video` |
 | H.265, AV1, VP9 decode | Not available | Not in NVK yet; upstream reports its H.265 work wedging GSP |
 | Encode (NVENC) | Not possible for now | No public programming interface; see below |
-| Renga Media Kit back end (`VideoAcceleration.h`) | Planned | On top of Vulkan Video; see below |
+| Renga Media Kit back end (`VideoAcceleration.h`) | Built 2026-12-17; loaded in QEMU (no device there) | `VideoAccel/`, the add-on `nvk.so`: Vulkan Video through FFmpeg; see below |
 
 ## Decode
 
@@ -26,7 +26,10 @@ Quasar's Mesa branch `renga-26.3` adds that to the RM back end:
   with the decoder object allocated on it. Submission and synchronisation
   work as on the graphics channel.
 
-To try it, the application runs with `NVK_EXPERIMENTAL=video`. NVK then
+To try it, turn on "Hardware video decoding (experimental)" in the
+Graphics preferences (`video_decode` in `~/config/settings/quasar/nvk`,
+read by NVK at instance creation, Mesa `6ada7a9c`), or run the application
+with `NVK_EXPERIMENTAL=video`, which overrides the setting. NVK then
 reports a video decode queue family and `VK_KHR_video_decode_queue`,
 `VK_KHR_video_decode_h264`. FFmpeg's Vulkan hwaccel can use it:
 
@@ -65,22 +68,42 @@ If NVIDIA publishes the NVENC interface, as it did for NVDEC's
 (`nvdec_drv.h`, used by NVK), the same RM channel work as for decode would
 apply.
 
-## Media Kit back end (plan)
+## Media Kit back end
 
 Renga's `VideoAcceleration.h` (Media Kit phase 5) loads video back ends as
 add-ons from `add-ons/media/video_accelerators`. Its decoder takes whole
 compressed packets, and NVIDIA's hardware wants parsed parameters (slice
 headers, SPS/PPS), so a back end needs a bitstream parser.
 
-The plan is a vendor-neutral back end on top of Vulkan Video, using FFmpeg's
-Vulkan hwaccel for parsing and decoding, rather than one tied to NVIDIA:
+Quasar's back end, `nvk` (`VideoAccel/NvkVideoAccelerator.cpp`, the add-on
+`nvk.so`), uses FFmpeg for both: libavcodec's decoders with the Vulkan
+hwaccel parse the packets and decode on NVK's video queue, as with NVK on
+Linux.
 
-- It works with any Vulkan driver with video decode, so the LinuxKPI DRM
-  drivers can use it too.
-- FFmpeg's parsers are mature; writing new ones would not be.
-- It depends on Renga's FFmpeg being built with Vulkan
-  (`--enable-vulkan`); that is to be checked with Renga.
+- It opens FFmpeg's Vulkan device on the NVIDIA GPU and offers a codec
+  only if NVK enabled its decode extension there. Today that is H.264
+  (constrained baseline, main, high; up to 4096x4096, NV12), and only with
+  "Hardware video decoding" on. H.265 main and main 10 (P010) appear by
+  themselves when NVK adds `VK_KHR_video_decode_h265`. Without any, the
+  add-on reports no device and the FFmpeg plug-in decodes in software.
+- Each picture is copied from the GPU into memory as NV12 or P010, which
+  is what `VideoAccelSurface` hands out (`area` -1). Zero-copy display of
+  the Vulkan images waits on Renga's GPU stage (R-1 buffers, R-12 overlay,
+  F-47).
+- No encoder: NVK has no Vulkan Video encode (see Encode).
+- `Build.sh` builds it when Renga's `ffmpeg6_devel` (FFmpeg 6.1 with
+  `--enable-vulkan`) is installed; the package then requires its
+  libraries. Without it the build skips the back end with a message.
+- Licences: the add-on is Quasar's own code (MIT). It links Renga's
+  FFmpeg 6.1 libraries dynamically (LGPL 2.1 or later as Renga builds them;
+  user space, not the kernel). Nothing from FFmpeg is copied into the tree.
 
-Decoded surfaces come back as NV12 (8-bit) and later P010 (10-bit), which
-is what `VideoAccelSurface` expects. Zero-copy display of decoded frames
-waits on Renga's GPU stage (F-47).
+Which back end the Media Kit uses is Renga's setting
+(`~/config/settings/system/video_acceleration`, or
+`RENGA_VIDEO_ACCELERATION=nvk`); by default hardware back ends are tried
+first.
+
+Checks: built in the build VM; `tests/video-accel/probe.cpp` loads the
+add-on as libmedia's roster does. In QEMU it refuses a wrong interface
+version and finds no device (exit 3), as expected without an NVIDIA GPU.
+Decoding through it needs the RTX 5070.

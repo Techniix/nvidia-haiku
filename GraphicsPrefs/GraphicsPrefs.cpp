@@ -14,6 +14,9 @@
  *        the next start of the desktop).
  *      Detailed driver log -> verbose in the same file (the kernel driver;
  *        at the next boot).
+ *      Hardware video decoding (experimental) -> video_decode in
+ *        ~/config/settings/quasar/nvk (NVK's Vulkan Video; programs started
+ *        afterwards; NVK_EXPERIMENTAL, when set, overrides it).
  *
  * Copyright 2026, Quasar contributors. MIT licence.
  */
@@ -97,6 +100,7 @@ struct Settings {
 	long hangTimeout = kDefaultHangTimeout;
 	bool hardwareCursor = true;
 	bool verbose = false;
+	bool videoDecode = false;
 
 	static std::string NvkPath() { return UserSettingsPath("quasar/nvk"); }
 	static std::string DriverPath()
@@ -113,6 +117,7 @@ struct Settings {
 		hangTimeout = timeout != 0 ? timeout : kDefaultHangTimeout;
 		hardwareCursor = driver.GetBool("hardware_cursor", true);
 		verbose = driver.GetBool("verbose", false);
+		videoDecode = nvk.GetBool("video_decode", false);
 	}
 
 	bool Save() const
@@ -122,6 +127,7 @@ struct Settings {
 			return false;
 		nvk.Set("hang_timeout",
 			std::to_string(hangRecovery ? hangTimeout : 0));
+		nvk.Set("video_decode", videoDecode ? "true" : "false");
 		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
 		driver.Set("verbose", verbose ? "true" : "false");
 		return nvk.Save(NvkPath()) && driver.Save(DriverPath());
@@ -130,13 +136,14 @@ struct Settings {
 	bool IsDefault() const
 	{
 		return hangRecovery && hangTimeout == kDefaultHangTimeout
-			&& hardwareCursor && !verbose;
+			&& hardwareCursor && !verbose && !videoDecode;
 	}
 
 	bool operator==(const Settings &o) const
 	{
 		return hangRecovery == o.hangRecovery && hangTimeout == o.hangTimeout
-			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose;
+			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose
+			&& videoDecode == o.videoDecode;
 	}
 };
 
@@ -233,6 +240,12 @@ public:
 		BStringView *hangNote2 = new BStringView("hangNote2",
 			"Applies to programs started afterwards.");
 
+		fVideoDecode = new BCheckBox("video",
+			"Hardware video decoding (experimental)", new BMessage(kMsgChanged));
+		BStringView *videoNote = new BStringView("videoNote",
+			"H.264 through Vulkan Video, for the Media Kit and other "
+			"programs. Applies to programs started afterwards.");
+
 		fHardwareCursor = new BCheckBox("cursor", "Hardware mouse cursor",
 			new BMessage(kMsgChanged));
 		BStringView *cursorNote = new BStringView("cursorNote",
@@ -245,7 +258,8 @@ public:
 
 		BFont small(be_plain_font);
 		small.SetSize(small.Size() * 0.9f);
-		for (BStringView *note : {hangNote, hangNote2, cursorNote, verboseNote})
+		for (BStringView *note : {hangNote, hangNote2, videoNote, cursorNote,
+				verboseNote})
 			note->SetFont(&small);
 
 		fDefaults = new BButton("Defaults", new BMessage(kMsgDefaults));
@@ -259,6 +273,11 @@ public:
 				.Add(fHangTimeout)
 				.Add(hangNote)
 				.Add(hangNote2)
+			.End()
+			.Add(fVideoDecode)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(videoNote)
 			.End()
 			.Add(fHardwareCursor)
 			.AddGroup(B_VERTICAL, 0)
@@ -285,7 +304,8 @@ public:
 	{
 		BView::AttachedToWindow();
 		for (BControl *control : std::initializer_list<BControl *>{
-				fHangRecovery, fHangTimeout, fHardwareCursor, fVerbose,
+				fHangRecovery, fHangTimeout, fVideoDecode, fHardwareCursor,
+				fVerbose,
 				fDefaults, fRevert})
 			control->SetTarget(this);
 		Show(fCurrent);
@@ -303,6 +323,7 @@ public:
 				}
 				fCurrent.hardwareCursor = fHardwareCursor->Value() == B_CONTROL_ON;
 				fCurrent.verbose = fVerbose->Value() == B_CONTROL_ON;
+				fCurrent.videoDecode = fVideoDecode->Value() == B_CONTROL_ON;
 				Apply();
 				break;
 			case kMsgDefaults:
@@ -340,6 +361,7 @@ private:
 		fHangTimeout->SetEnabled(s.hangRecovery);
 		fHardwareCursor->SetValue(s.hardwareCursor ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVerbose->SetValue(s.verbose ? B_CONTROL_ON : B_CONTROL_OFF);
+		fVideoDecode->SetValue(s.videoDecode ? B_CONTROL_ON : B_CONTROL_OFF);
 		fDefaults->SetEnabled(!s.IsDefault());
 		fRevert->SetEnabled(!(s == fOriginal));
 	}
@@ -348,6 +370,7 @@ private:
 	BOptionPopUp *fHangTimeout;
 	BCheckBox *fHardwareCursor;
 	BCheckBox *fVerbose;
+	BCheckBox *fVideoDecode;
 	BButton *fDefaults;
 	BButton *fRevert;
 	Settings fOriginal;
