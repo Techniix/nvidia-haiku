@@ -42,8 +42,11 @@ driver offers and expects.
 
 ## Eglantine (RengaPorts)
 
-- Presents through VideoStreamsWsi's headless surface and a `BitmapHook`
-  today. It moves to the Renga WSI once that exists.
+- Presents through a headless surface and a `BitmapHook`. On this branch
+  that surface comes from the Renga WSI layer instead of VideoStreamsWsi,
+  with no change to Eglantine (see "the Renga WSI" below).
+- Vulkan extensions: NVK's set as on nouveau, read from the source;
+  `VK_EXT_external_memory_host`, on Eglantine's list, waits on R-5.
 - Driver settings that help only Eglantine go in its per-application
   profile.
 
