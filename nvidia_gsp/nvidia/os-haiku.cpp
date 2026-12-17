@@ -21,6 +21,7 @@ extern "C" {
 #include <kernel.h>
 #include <lock.h>
 #include <interrupts.h>
+#include <smp.h>
 #include <vm/vm.h>
 #include <condition_variable.h>
 #include <DPC.h>
@@ -1317,13 +1318,18 @@ NvU64 NV_API_CALL os_get_cpu_frequency(void)
 NvU32 NV_API_CALL os_get_cpu_count()
 {
     TRACE("os_get_cpu_count()\n");
-    return 1; // TODO
+    return smp_get_num_cpus();
 }
 
+// RM keeps interrupt-time thread state per CPU (threadStateInitISRLockless
+// and its free, from rm_isr()): with every CPU reported as 0, interrupts
+// on two CPUs shared one slot. In the interrupt handler the value is
+// stable; elsewhere it is a hint, as Linux's get_cpu()/put_cpu() pair
+// gives.
 NvU32 NV_API_CALL os_get_cpu_number()
 {
     TRACE("os_get_cpu_number()\n");
-    return 0; // TODO
+    return smp_get_current_cpu();
 }
 
 NvU64 NV_API_CALL os_get_tick_resolution(void)
