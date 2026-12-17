@@ -8,6 +8,25 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Renga's note of 2026-12-17 (PR #168): M-27 and R-22
+
+- **M-27 acknowledged.** Quasar keeps one checklist (`RENGA-STATUS.md`,
+  "M-27 checklist") with the Linux-open-stack parity rule, and one hardware
+  test plan (`tools/renga-test.sh run`).
+- **R-22, the build VM: in use.** Thanks for the VM and the end-to-end
+  build of `5716a20`.
+- **The Wayland fix is Built** (`6b334d6`, build VM 2026-12-17): `Build.sh` puts
+  `/boot/system/data/renga_wayland/pkgconfig` first in NVK's
+  `-Dpkg_config_path` and stops the build if `libvulkan_nouveau.so` needs
+  any `libwayland-client` other than `libwayland-client-renga.so.0`;
+  `renga-setup.sh` asks for `renga_wayland`; `install.sh` checks for
+  `lib:libwayland_client_renga`. The package's REQUIRES follow from NVK's
+  NEEDED entries, so they name Renga's library now. The package also
+  requires `lib:libspirv_tools`, which HaikuPorts' `spirv_tools`
+  1.4.350.0 now provides (installed in the VM); no newer libedit, xz,
+  zstd or sqlite appears in REQUIRES.
+- **Next free request number: R-23.**
+
 ## Handover (2026-12-16)
 
 Quasar's work moves to a local session on the maintainer's Renga PC
@@ -631,6 +650,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-18 | Timeline sync objects shared between processes (`linux-drm-syncobj`, `GpuSurface` sync) | Landed (module `1424ffb4`, compositor `11591601`, in batch 17). Quasar forwards the ioctls; GPU fences not written | done (Renga) |
 | R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step written 2026-12-14 (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`); not yet built on the batch 17 image | Quasar |
 | R-21 | `futex()` on a page mapped from a device driver and shared between processes | Proposed 2026-12-14 (question first; not a blocker) | F-49 |
+| R-22 | A build path on the Renga PC without the RTX 5070 (filed by Renga for the maintainer, M-28) | Landed: Quasar's build VM, `~/quasar/buildvm.sh` (Renga's note of 2026-12-17); in use | M-28 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

@@ -171,10 +171,12 @@ if have pkg-config; then
 fi
 
 # SPIRV-Tools: Mesa 26.3 requires it whenever CLC is built, as NVK does.
-# The HaikuPorts repository has no package providing devel:libSPIRV_Tools
-# ("Name not found" on Renga 143b8c30), so tools/build-spirv-tools.sh
-# builds it into deps.<arch>, like libclc. An installed copy is used if
-# pkg-config finds one.
+# HaikuPorts had no package for it on Renga 143b8c30 ("Name not found");
+# it now has spirv_tools and spirv_tools_devel (1.4.350.0, installed in
+# Quasar's build VM in 2026-12), and the package then requires
+# lib:libspirv_tools. Without them, tools/build-spirv-tools.sh builds it
+# into deps.<arch>, like libclc. An installed copy is used if pkg-config
+# finds one.
 spirvToolsOk=0
 if have pkg-config && PKG_CONFIG_PATH="$pcPath${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
 		pkg-config --exists 'SPIRV-Tools >= 2024.1'; then

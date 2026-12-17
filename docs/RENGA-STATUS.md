@@ -33,6 +33,37 @@ WSI, with Mesa's generated headers made by Mesa's own generators. It finds
 wrong types and signatures; it does not find link errors or GCC-only errors,
 and says nothing about behaviour.
 
+## M-27 checklist
+
+The maintainer's goal (M-27, 2026-12-17): by the end of Renga's batch 20,
+every item is at least **Built** (compiled for Renga against the current
+image in Quasar's build VM, packaged, installable beside Renga's Mesa), with
+host or QEMU tests wherever they can run, so that only checks on the RTX 5070
+remain. The target is parity with Linux's open NVIDIA stack (NVIDIA's open
+kernel modules plus Mesa NVK); what that stack lacks too is marked "Not on
+Linux's open stack either" and not forced. The sections after this one are
+the detailed record.
+
+Build path: `~/quasar/buildvm.sh` (R-22), a Renga VM of `ce/main` (batch 18
+system) under QEMU+KVM on the maintainer's PC. A "Built" below names the
+Quasar revision that built there. "Tested" always means the RTX 5070.
+
+| # | Item | State | To reach Built / next |
+| --- | --- | --- | --- |
+| 1 | Kernel driver, accelerant, NVK, RengaWsi build and package on Renga | Built `16461bb` (build VM, 2026-12-17; `quasar-570.133.07-1-x86_64.hpkg`, 76 MB) | Hardware: install and boot |
+| 2 | Futex path (Mesa `d214eccd`, `97b1cade`; `tests/futex-basic`) | Built (in row 1) | Hardware: `futex-basic` on the RTX 5070; R-21 for the last re-checks |
+| 3 | NVK beside Renga's Mesa and Zink, linking Renga's `libwayland-client-renga` | Built `6b334d6` (`Build.sh` checks NEEDED; REQUIRES name `lib:libwayland_client_renga`) | Hardware: `vulkaninfo`, Zink on NVK |
+| 4 | OBS hang analysis tooling (`push_sync` run, probe matrix) | Built (scripts) | Hardware: one `renga-test.sh run` |
+| 5 | Hang recovery: a stuck channel recovered without taking down app_server; no freeze on exit | Not started (analysis under way: RPC timeouts, panic stubs on teardown) | Write after the analysis; build |
+| 6 | R-18: GPU fences and syncobjs in NVK | Not started (ioctl forwarding Built) | Write; Renga's kernel side of GPU fences |
+| 7 | Zero-copy presentation; GPU path (render nodes) for Linux programs | Not started (driver half of R-1 Built) | With Renga's batch 20 GPU item |
+| 8 | Eglantine Vulkan completeness | Not started | `vulkaninfo` from the card; extension list against Linux NVK |
+| 9 | Display: hot-plug, VRR, high refresh, MST, HDMI/DP audio, per-output cursor | Partly Built (multi-head, hot-plug events, cursor) | VRR with R-7; MST; audio with Renga's HDA |
+| 10 | Power, monitoring, Graphics panel page, quiet logs | Quiet logs Built; rest Not started | R-13 (monitoring interface), the panel |
+| 11 | Remaining RM panic stubs implemented or logged refusals | Built `16461bb`: none left outside NVLink/NVSwitch/IBM NPU/SPDM (two were reachable: the IMEX flag, `nv_get_event`) | The NVLink/NVSwitch/NPU/SPDM group (about 111), unreachable without those links |
+| 12 | Hardware video decode, H.264 first | Built (NVK video in row 1); Media Kit back end Not started | `VideoAcceleration.h` back end |
+| 13 | Hardware video encode | Not on Linux's open stack either (no NVENC without NVIDIA's user space) | — |
+
 ## Decisions
 
 - **Native driver, no LinuxKPI (2026-11-11).** NVIDIA's kernel code is ported
@@ -187,7 +218,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Suspend/resume hooks | Not started | Renga F-37 |
 | Recovery from channel and GPU faults | Not started | NVK 0009 turns an RC error into `VK_ERROR_DEVICE_LOST` during CPU waits |
 | Quiet logging by default | Syntax-checked (kernel), host-tested (NVK), patch applies (VideoStreamsWsi) | `verbose true` in the driver settings file, `NVK_NVRM_DEBUG`, `VIDEOSTREAMSWSI_DEBUG` |
-| Remaining panic stubs (`nvidia_gsp/nvidia/stubs.c`) | Reduced | 19 outside NVLink/NVSwitch/IBM NPU/SPDM: scatter-gather and peer DMA, page refcounts, IMEX channels, mmap revocation, PCI recovery |
+| Remaining panic stubs (`nvidia_gsp/nvidia/stubs.c`) | Built `16461bb` | None outside NVLink/NVSwitch/IBM NPU/SPDM: implemented, safe answers or logged refusals (see the commit). The IMEX flag was a variable defined as a function, read as true |
 
 ## Renga integration
 
