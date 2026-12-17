@@ -24,6 +24,7 @@ extern "C" {
 
 #include "KmsDriver.h"
 #include "KmsDevice.h"
+#include "KapiGlue.h"
 
 
 #define NVKMS_LOG_PREFIX "nvidia-modeset: "
@@ -287,6 +288,10 @@ void nvkms_free_timer(nvkms_timer_handle_t *handle)
 
 void nvkms_event_queue_changed(nvkms_per_open_handle_t *pOpenKernel, NvBool eventsAvailable)
 {
+	// A KAPI client's events go to its own thread (KapiGlue.cpp); any other
+	// client is a user-space modeset handle.
+	if (nv_haiku_kapi_event_queue_changed(pOpenKernel, eventsAvailable))
+		return;
 	NvHaikuKmsDeviceHandle::FromNvKmsHandle(pOpenKernel)->EventQueueChanged(eventsAvailable);
 }
 
@@ -341,26 +346,7 @@ NvBool nvkms_fd_is_nvidia_chardev(int fd)
 }
 
 
-// #pragma mark - kapi (not used)
-
-struct nvkms_per_open* nvkms_open_from_kapi(struct NvKmsKapiDevice *device)
-{
-	return NULL;
-}
-
-void nvkms_close_from_kapi(struct nvkms_per_open *popen)
-{
-}
-
-NvBool nvkms_ioctl_from_kapi(struct nvkms_per_open *popen, NvU32 cmd, void *params_address, const size_t params_size)
-{
-	return NV_FALSE;
-}
-
-NvBool nvkms_ioctl_from_kapi_try_pmlock(struct nvkms_per_open *popen, NvU32 cmd, void *params_address, const size_t params_size)
-{
-	return NV_FALSE;
-}
+// KAPI clients (nvkms_open_from_kapi() and the rest) are in KapiGlue.cpp.
 
 
 // #pragma mark - semaphore
@@ -375,7 +361,8 @@ nvkms_sema_handle_t *nvkms_sema_alloc(void)
 	if (!sema.IsSet()) {
 		return NULL;
 	}
-	sema->sem.SetTo(create_sem(0, "nvkms_sema_t"));
+	// A mutex-like semaphore, as Linux's sema_init(&sema->os_sema, 1).
+	sema->sem.SetTo(create_sem(1, "nvkms_sema_t"));
 	if (!sema->sem.IsSet()) {
 		return NULL;
 	}
@@ -387,14 +374,18 @@ void nvkms_sema_free(nvkms_sema_handle_t *sema)
 	delete(sema);
 }
 
+// down() takes the semaphore and up() gives it back, as on Linux. They were
+// swapped, and the count started at 0, so the semaphore excluded nothing.
+// Only KAPI uses it (each KAPI device's lock), so nothing noticed before
+// KAPI was enabled.
 void nvkms_sema_down(nvkms_sema_handle_t *sema)
 {
-	release_sem_etc(sema->sem.Get(), 1, B_DO_NOT_RESCHEDULE);
+	acquire_sem(sema->sem.Get());
 }
 
 void nvkms_sema_up(nvkms_sema_handle_t *sema)
 {
-	acquire_sem(sema->sem.Get());
+	release_sem(sema->sem.Get());
 }
 
 

@@ -12,6 +12,7 @@ extern "C" {
 #include "nvidia/nv-haiku-kernel.h"
 
 #include "KmsDevice.h"
+#include "KapiGlue.h"
 
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -29,6 +30,9 @@ NvHaikuKmsDriver::~NvHaikuKmsDriver()
 	// Drain the timer queue without the NVKMS lock held: DoDPC acquires it,
 	// and Fini() waits for in-flight DPCs to complete.
 	fTimerQueue.Fini();
+	// Every KAPI client has closed by now (they belong to other modules of
+	// this driver, unloaded first); stop their event thread.
+	nv_haiku_kapi_fini();
 	if (fNvidiaModule != nullptr) {
 		put_module(NV_HAIKU_MODULE_NAME);
 	}

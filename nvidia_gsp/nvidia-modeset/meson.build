@@ -3,6 +3,7 @@ lib_nvidia_gsp_modeset = shared_library('nvidia_gsp_modeset',
 	'KmsDriver.cpp',
 	'KmsDevice.cpp',
 	'TimerQueue.cpp',
+	'KapiGlue.cpp',
 	include_directories: [
 		'..',
 		'../../nvrm_sdk',	# nvkms-haiku.h, shared with the accelerant
