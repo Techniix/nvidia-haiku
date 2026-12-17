@@ -226,7 +226,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | --- | --- | --- |
 | Build and run unchanged on Renga | Tested on Renga `143b8c30` (2026-11-20); not yet on image `2026.12.14-batch18` | Next hardware step: `HANDOVER-LOCAL.md`, "Building and testing" |
 | Mesa on a branch of `Techniix/mesa` (replacing `tools/patches/mesa-nvk`) | Done | Now `renga-26.3`; host tests pass against it; not built for Renga |
-| `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Not started | |
+| `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Checked 2026-12-17 | Mesa's `epoll`, `eventfd` and `inotify` users (`os_file.c`, `os_file_notify.c`) are Linux-only and not built for Haiku. `memfd_create()` is in Renga's libgnu, which Mesa's check did not link, so anonymous files (Wayland `wl_shm` buffers) were unlinked files on disk; Mesa `ee190e71` finds it there. The accelerant's `eventfd` (hot-plug, vblank) is Renga's libroot `eventfd` (R-17) |
 | Game mode hook | Blocked | Renga F-50 |
 | Graphics settings panel | Built 2026-12-17 (`GraphicsPrefs/`, `docs/graphics-prefs.md`); window, no-driver page and saving checked in the build VM (QEMU); settings code host-tested | GPU page and the settings' effect need the RTX 5070 |
 | RengaPorts recipes | Not started | |
