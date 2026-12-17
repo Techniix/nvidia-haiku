@@ -259,11 +259,14 @@ NvMultiHead::GetInfo(uint32 output, multi_head_info *info)
 	if (staticResult < 0 && out.dynamic) {
 		// An unplugged MST display: an empty DisplayPort output.
 		info->connector = B_CONNECTOR_DISPLAYPORT;
+		info->flags |= B_OUTPUT_MST;
 		return B_OK;
 	}
 	CheckErrno(staticResult);
 	if (dpyStatic.reply.mobileInternal)
 		info->flags |= B_HEAD_INTERNAL;
+	if (out.dynamic || dpyStatic.reply.isDpMST)
+		info->flags |= B_OUTPUT_MST;
 
 	NvKmsQueryConnectorStaticDataParams connector {};
 	connector.request.deviceHandle = fContext.kmsDev->Get();
