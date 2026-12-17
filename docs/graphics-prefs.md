@@ -49,7 +49,9 @@ makes NVKMS probe the displays again (EDID over I2C or the DisplayPort AUX
 channel). The queries are host-tested against a fake NVKMS
 (`tests/graphics-prefs`, also natively in the build VM); in QEMU the page
 shows "The NVIDIA driver is not loaded." On the next hardware run it
-should list each connected monitor with its real depth and capabilities.
+should list each connected monitor with its real depth and capabilities;
+`renga-test.sh` records the same in its report (`display-report` step,
+`tests/display-report`, the same `DisplayInfo.cpp`).
 
 ## Settings
 

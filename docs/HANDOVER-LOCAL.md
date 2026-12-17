@@ -168,7 +168,10 @@ QEMU could check is in each commit. On the next hardware run,
   `verbose` (`42cbd6a`); HDR signalling per output, driver side waiting
   for Renga's call (R-15, `d8290b1`). With an HDR monitor on the next
   hardware run, `SupportsHdr` should be true for it (nothing turns HDR
-  on until Renga's call exists).
+  on until Renga's call exists). The Graphics preferences gained a
+  Displays page (`4b328c8`); `renga-test.sh`'s `display-report` step
+  prints the same for the report (name, bits per colour now and at most,
+  HDR, variable refresh): compare it with the monitors actually attached.
 
 ## Open requests to Renga
 

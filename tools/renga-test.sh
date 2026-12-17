@@ -419,6 +419,26 @@ do_run() {
 		echo "SKIPPED  ddc-probe (no compiler)" >>"$report/summary.txt"
 	fi
 
+	# The connected displays as NVKMS reports them (what the Graphics
+	# preferences' Displays page shows): read only, no mode set.
+	if have c++; then
+		local dispBin="$report/display-report"
+		local nv="$base/open-gpu-kernel-modules"
+		if c++ -std=c++17 -I"$base/GraphicsPrefs" -I"$base/nvrm_sdk" \
+				-I"$nv/src/common/sdk/nvidia/inc" -I"$nv/src/common/inc" \
+				-I"$nv/src/common/unix/common/inc" -I"$nv/src/nvidia-modeset/interface" \
+				-o "$dispBin" "$base/tests/display-report/display-report.cpp" \
+				"$base/GraphicsPrefs/DisplayInfo.cpp" \
+				>"$report/display-report-build.txt" 2>&1; then
+			step display-report 30 "$dispBin"
+			rm -f "$dispBin"
+		else
+			echo "FAIL     display-report (build; see display-report-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  display-report (no compiler)" >>"$report/summary.txt"
+	fi
+
 	# OBS: its own driver probe first, then the real program.
 	if [ -z "$obsDir" ]; then
 		for d in "$HOME/OBS-Studio_HaikuOS/build/rundir/RelWithDebInfo/bin" \
