@@ -374,6 +374,13 @@ do_run() {
 		# this run is for the commands that hang. OBS is slower with it.
 		local obsDebug=(NVK_DEBUG=push_sync NVK_NVRM_PUSH_SYNC_TIMEOUT=10)
 		[ "${QUASAR_OBS_PUSH_SYNC:-1}" = 0 ] && obsDebug=()
+		# Hang recovery (Mesa "nvkmd/nvrm: stop hung channels"): after 30 s
+		# without GPU progress NVK stops the stalled channels and reports the
+		# device lost. 30 s, not the default 10, so push_sync's dump (10 s)
+		# comes first; push_sync's timeout stops the channel it gave up on as
+		# well. Closing OBS afterwards then tests the exit of a process whose
+		# channel was stopped, the case that froze the machine on 2026-11-20.
+		obsDebug+=(NVK_NVRM_HANG_TIMEOUT=30)
 		echo "------------------------------------------------------------------"
 		echo "OBS will start on the GPU path with its watchdog off."
 		if [ ${#obsDebug[@]} -gt 0 ]; then
@@ -401,6 +408,10 @@ do_run() {
 		echo "obs: user answered '$answer' (h = it froze)" >>"$report/summary.txt"
 		grep -c "CPU wait not satisfied" "$report/obs-run.txt" 2>/dev/null \
 			| sed 's/^/obs: stall reports in obs-run.txt: /' >>"$report/summary.txt"
+		# Expected after a hang: a "stopped hung ... channel" line per channel, then
+		# "the device is lost", and OBS closes without freezing the machine.
+		grep -c -E "nvk/nvrm: (stopped hung|stopping hung)" "$report/obs-run.txt" 2>/dev/null \
+			| sed 's/^/obs: hang recoveries (channels stopped) in obs-run.txt: /' >>"$report/summary.txt"
 		# Closing a process whose GPU channel is hung froze the whole machine
 		# on 2026-11-20. Save everything first.
 		report="$report/before-obs-exit" collect_state

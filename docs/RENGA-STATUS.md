@@ -54,7 +54,7 @@ Quasar revision that built there. "Tested" always means the RTX 5070.
 | 2 | Futex path (Mesa `d214eccd`, `97b1cade`; `tests/futex-basic`) | Built (in row 1) | Hardware: `futex-basic` on the RTX 5070; R-21 for the last re-checks |
 | 3 | NVK beside Renga's Mesa and Zink, linking Renga's `libwayland-client-renga` | Built `6b334d6` (`Build.sh` checks NEEDED; REQUIRES name `lib:libwayland_client_renga`) | Hardware: `vulkaninfo`, Zink on NVK |
 | 4 | OBS hang analysis tooling (`push_sync` run, probe matrix) | Built (scripts) | Hardware: one `renga-test.sh run` |
-| 5 | Hang recovery: a stuck channel recovered without taking down app_server; no freeze on exit | Not started (analysis under way: RPC timeouts, panic stubs on teardown) | Write after the analysis; build |
+| 5 | Hang recovery: a stuck channel recovered without taking down app_server; no freeze on exit | Built (Quasar pins Mesa `54d147ad`): after 10 s without GPU progress NVK stops the stalled channels (`STOP_CHANNEL`, immediate) and reports the device lost, as nouveau's 10 s job timeout does on Linux; teardown then frees a stopped channel. Reachable panic stubs removed (row 11) | Hardware: the OBS run (`NVK_NVRM_HANG_TIMEOUT=30` there), then closing OBS; the Graphics panel setting with row 10 |
 | 6 | R-18: GPU fences and syncobjs in NVK | Not started (ioctl forwarding Built) | Write; Renga's kernel side of GPU fences |
 | 7 | Zero-copy presentation; GPU path (render nodes) for Linux programs | Not started (driver half of R-1 Built) | With Renga's batch 20 GPU item |
 | 8 | Eglantine Vulkan completeness | Not started | `vulkaninfo` from the card; extension list against Linux NVK |
@@ -216,7 +216,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Clock and power management through GSP | Not started | The OS interface now reports "no runtime power management" as Linux without CONFIG_PM does; the idle state machine's mmap-revocation hooks are still panic stubs on purpose |
 | Temperature, fan, clocks, utilisation, VRAM reporting | Not started | |
 | Suspend/resume hooks | Not started | Renga F-37 |
-| Recovery from channel and GPU faults | Not started | NVK 0009 turns an RC error into `VK_ERROR_DEVICE_LOST` during CPU waits |
+| Recovery from channel and GPU faults | Built 2026-12-17 | An RC error becomes `VK_ERROR_DEVICE_LOST` during CPU waits (0009); a channel with no progress for `NVK_NVRM_HANG_TIMEOUT` s (10) is stopped and reported lost (Mesa `54d147ad`, `docs/APP-INTEGRATION.md`). Not run on the RTX 5070. GSP itself not answering (RPC timeouts of about 6 s each, Xid 119) is RM's own handling, as on Linux |
 | Quiet logging by default | Syntax-checked (kernel), host-tested (NVK), patch applies (VideoStreamsWsi) | `verbose true` in the driver settings file, `NVK_NVRM_DEBUG`, `VIDEOSTREAMSWSI_DEBUG` |
 | Remaining panic stubs (`nvidia_gsp/nvidia/stubs.c`) | Built `16461bb` | None outside NVLink/NVSwitch/IBM NPU/SPDM: implemented, safe answers or logged refusals (see the commit). The IMEX flag was a variable defined as a function, read as true |
 

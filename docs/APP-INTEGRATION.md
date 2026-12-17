@@ -47,6 +47,23 @@ driver offers and expects.
 - Driver settings that help only Eglantine go in its per-application
   profile.
 
+## All Vulkan and Zink applications: GPU hangs
+
+A GPU hang no longer leaves an application waiting forever (Mesa
+`54d147ad`, Built 2026-12-17, not run on the RTX 5070). When the
+application's channels have work queued and none has made progress for 10
+seconds, NVK stops the stalled channels and the application gets
+`VK_ERROR_DEVICE_LOST` (through Zink, a lost OpenGL context), as on Linux
+with nouveau, whose kernel scheduler times a job out after 10 seconds. The
+rest of the desktop is unaffected, and the application can exit normally.
+
+- `NVK_NVRM_HANG_TIMEOUT=<seconds>` changes the limit; `0` turns hang
+  detection off (an application with single GPU jobs longer than 10 s, such
+  as a long compute dispatch, may need it). The Graphics panel will offer it
+  per application (checklist item 10).
+- The log shows `nvk/nvrm: no GPU progress for ...` and one
+  `nvk/nvrm: stopped hung <kind> channel` line per channel.
+
 ## All Vulkan and Zink applications: the Renga WSI
 
 On this branch presentation goes through NVK's swapchains with the RengaWsi
