@@ -231,3 +231,16 @@ still runs or only app_server waits on RM's lock.
   session keeps printing after the freeze answers the question, and its
   last syslog lines show where the teardown stopped.
 - Working answer: (c), until the maintainer says (a) or (b) is possible.
+
+**Q-M3 (2026-12-16): packages for the Mesa syntax check on the Renga PC.**
+`tools/crosscheck/run.sh` runs here (29 files, 0 failed against Renga
+`e506087`, 2026-12-16). `tools/crosscheck/mesa.sh`, which checks NVK's RM
+back end and the Renga WSI, needs Python `mako` and `yaml` and `cbindgen`;
+the WSL system has no pip, venv or cargo, and installing them needs sudo.
+- Options: (a) the maintainer runs
+  `sudo apt install python3-mako python3-yaml cbindgen`; (b) nothing is
+  installed and Mesa changes are checked only by the build on Renga.
+- Recommendation: (a): Mesa changes are the ones most often written ahead
+  of a hardware run.
+- Working answer: (b) until the packages appear; Mesa changes are marked
+  "Written", not "Syntax-checked".
