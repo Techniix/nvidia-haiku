@@ -929,6 +929,27 @@ NvMultiHead::SetGamma(uint32 output, const uint16 *red, const uint16 *green,
 }
 
 
+status_t
+NvMultiHead::Brightness(uint32 output, bool set, float &value)
+{
+	if (output >= Count())
+		return B_BAD_INDEX;
+	size_t size = 0;
+	status_t status = GetEdid(output, nullptr, &size);
+	if (status != B_BUFFER_OVERFLOW)
+		return status == B_OK ? B_ERROR : status;
+	std::vector<uint8> edid(size);
+	status = GetEdid(output, edid.data(), &size);
+	if (status != B_OK)
+		return status;
+	Output &out = *fOutputs[output];
+	if (!out.ddc)
+		out.ddc = std::make_unique<NvDdc>(fContext.devFd);
+	return set ? out.ddc->SetBrightness(edid.data(), size, value)
+		: out.ddc->GetBrightness(edid.data(), size, &value);
+}
+
+
 bool
 NvMultiHead::SupportsHdr(uint32 output)
 {

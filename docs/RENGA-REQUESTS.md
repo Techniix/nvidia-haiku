@@ -1215,7 +1215,8 @@ only switch a user needs.
   switch in the Graphics preferences ("Monitor brightness over DDC/CI",
   `ddc_brightness`): `B_GET_BRIGHTNESS` succeeds when the display answers
   DDC/CI and fails otherwise, so the slider can follow the hook. For the
-  other displays the same code needs a per-output call in `MultiHead.h`,
+  other displays the driver side is ready too (`NvMultiHead::Brightness`
+  per output, 2026-12-17); it needs a per-output call in `MultiHead.h`,
   for example `get_output_brightness(uint32 output, float*)` and
   `set_output_brightness(uint32 output, float)`.
   **Seen on `batch/21-cp-tracker` (2026-12-17):** Displays shows its

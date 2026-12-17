@@ -17,7 +17,6 @@
 #include "NvPresent.h"
 #include "NvModes.h"
 #include "NvMultiHead.h"
-#include "NvDdc.h"
 
 // Renga's optional cursor size query, B_GET_CURSOR_MAX_SIZE (F-59, aa1cd0da).
 #include <add-ons/graphics/HardwareCursor.h>
@@ -113,7 +112,6 @@ private:
 	std::unique_ptr<NvMultiHead> fMultiHead;
 
 	// Brightness of the display over DDC/CI, created on first use.
-	std::unique_ptr<NvDdc> fDdc;
 
 	void CursorImageChanged();
 
@@ -964,6 +962,7 @@ NvMultiHead *NvAccelerant::MultiHead()
 			.kms = &fKms,
 			.kmsDev = &fKmsDev,
 			.disp = fDisp,
+			.devFd = fDevFd.Get(),
 			.classicDpy = fDpyId,
 			.classicHwHead = fHead,
 			.adoptClassic = [](const NvKmsMode *mode, NvKmsBitmap &&frameBuffer) {
@@ -1049,18 +1048,7 @@ status_t NvAccelerant::Brightness(bool set, float &value)
 	NvMultiHead *multi = MultiHead();
 	if (multi == nullptr)
 		return B_NOT_SUPPORTED;
-	size_t size = 0;
-	status_t status = multi->GetEdid(0, nullptr, &size);
-	if (status != B_BUFFER_OVERFLOW)
-		return status == B_OK ? B_ERROR : status;
-	std::vector<uint8> edid(size);
-	status = multi->GetEdid(0, edid.data(), &size);
-	if (status != B_OK)
-		return status;
-	if (!fDdc)
-		fDdc = std::make_unique<NvDdc>(fDevFd.Get());
-	return set ? fDdc->SetBrightness(edid.data(), size, value)
-		: fDdc->GetBrightness(edid.data(), size, &value);
+	return multi->Brightness(0, set, value);
 }
 
 

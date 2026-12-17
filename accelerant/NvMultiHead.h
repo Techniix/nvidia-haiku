@@ -71,6 +71,7 @@ static const uint32_t kNvNoHead = ~(uint32_t)0;
 #include <NvKmsDevice.h>
 
 #include "NvKmsBitmap.h"
+#include "NvDdc.h"
 
 
 class NvMultiHead {
@@ -80,6 +81,7 @@ public:
 		NvKmsApi *kms;
 		NvKmsDevice *kmsDev;
 		NvKmsDispHandle disp;
+		int devFd;				// the GPU device, for DDC/CI over its I2C buses
 		NVDpyId classicDpy;		// output 0
 		NvU32 classicHwHead;	// its hardware head (0)
 		// set_configuration() changed output 0: mode nullptr turned it off,
@@ -161,6 +163,14 @@ public:
 	// since NVKMS refuses the whole mode set otherwise; the setting is kept.
 	void FillHdr(uint32 output, NvKmsFlipCommonParams &flip);
 
+	// Brightness over DDC/CI (R-15), every output, 0 included: the display
+	// whose EDID matches the output's, found on RM's I2C buses (NvDdc). Each
+	// output keeps its own search result and command pacing. Only output 0
+	// is in a hook table (B_GET_BRIGHTNESS/B_SET_BRIGHTNESS, behind the
+	// ddc_brightness setting); the others wait for a per-output call in
+	// MultiHead.h.
+	status_t Brightness(uint32 output, bool set, float &value);
+
 	// The classic hooks changed the cursor image or hot spot: show the new
 	// one on every output 1.. that shows a cursor. surface 0: no image.
 	void SetCursorImage(NvKmsSurfaceHandle surface, int32 hotX, int32 hotY);
@@ -204,6 +214,7 @@ private:
 		int32 cursorX = 0, cursorY = 0;
 		std::unique_ptr<NvKmsLutRamps> gamma;	// nullptr: identity
 		std::unique_ptr<HdrState> hdr;			// nullptr: SDR
+		std::unique_ptr<NvDdc> ddc;				// created at first use
 	};
 
 	Output *Extra(uint32 output);	// outputs 1.., else throws EINVAL

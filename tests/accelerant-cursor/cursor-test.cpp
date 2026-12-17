@@ -209,6 +209,8 @@ struct FakeKernel {
 	};
 	std::vector<Monitor> monitors;
 	std::vector<uint8_t> displayEdid;
+	std::map<NvU32, std::vector<uint8_t>> mstEdid;	// by MST dpy id bits
+	int getAdaptersCalls = 0;
 
 	int I2cIoctl(NvU32 cmd, void *arg);
 
@@ -414,10 +416,12 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			}
 			p->reply.connected = true;
 			p->reply.supportsHDR = bits == 1 && hdrCapable;
-			if (bits == 1 && !displayEdid.empty()) {
+			const std::vector<uint8_t> *edid = bits == 1 ? &displayEdid
+				: mstEdid.count(bits) ? &mstEdid[bits] : nullptr;
+			if (edid != nullptr && !edid->empty()) {
 				p->reply.edid.valid = true;
-				p->reply.edid.bufferSize = (NvU32)displayEdid.size();
-				memcpy(p->reply.edid.buffer, displayEdid.data(), displayEdid.size());
+				p->reply.edid.bufferSize = (NvU32)edid->size();
+				memcpy(p->reply.edid.buffer, edid->data(), edid->size());
 			}
 			return 0;
 		}
@@ -638,6 +642,7 @@ int __wrap_close(int fd)
 int FakeKernel::I2cIoctl(NvU32 cmd, void *arg)
 {
 	if (cmd == NV_HAIKU_I2C_GET_ADAPTERS) {
+		getAdaptersCalls++;
 		auto list = (nv_haiku_i2c_adapters*)arg;
 		*list = {};
 		for (uint32 i = 0; i < NV_HAIKU_I2C_MAX_ADAPTERS; i++)
@@ -1663,6 +1668,69 @@ static void TestDdcBrightness()
 		"DDC/CI test failed (status %#x)", status);
 }
 
+static void TestDdcPerOutput()
+{
+	// Output 0 and output 1, each with its own monitor: each output finds its
+	// own and keeps it, so alternating between them searches the buses once
+	// per output. Output 1 is an MST display only because that is how the
+	// fake makes a second output; on hardware MST displays have no I2C
+	// adapter (as on Linux), and output 1 would be a display on another
+	// connector.
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		FakeKernel &k = sKernel;
+		auto first = MakeEdid(1), second = MakeEdid(2);
+		k.displayEdid = first;
+		k.mst = true;
+		k.mstDpys = {0x10};
+		k.mstAddress[0x10] = "1.1";
+		k.mstEdid[0x10] = second;
+		k.monitors.resize(2);
+		k.monitors[0] = {.port = 5, .present = true, .edid = second,
+			.brightness = 60, .maximum = 100};
+		k.monitors[1] = {.port = 7, .present = true, .edid = first,
+			.brightness = 30, .maximum = 100};
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		SetDisplayMode(h);
+		NvMultiHead *mh = NvAccelerantMultiHead();
+		CHECK(mh != nullptr && mh->Count() == 2, "outputs: %u",
+			mh != nullptr ? mh->Count() : 0);
+		if (mh == nullptr || mh->Count() != 2)
+			_exit(1);
+
+		float b = -1;
+		CHECK(mh->Brightness(1, false, b) == B_OK && std::fabs(b - 0.60f) < 0.001f,
+			"output 1: %f (want 0.60)", b);
+		CHECK(mh->Brightness(0, false, b) == B_OK && std::fabs(b - 0.30f) < 0.001f,
+			"output 0: %f (want 0.30)", b);
+		float v = 0.8f;
+		CHECK(mh->Brightness(1, true, v) == B_OK && k.monitors[0].brightness == 80
+			&& k.monitors[1].brightness == 30, "set output 1: %u, output 0's monitor %u",
+			k.monitors[0].brightness, k.monitors[1].brightness);
+		CHECK(mh->Brightness(0, false, b) == B_OK && std::fabs(b - 0.30f) < 0.001f
+			&& mh->Brightness(1, false, b) == B_OK && std::fabs(b - 0.80f) < 0.001f,
+			"after the set");
+		CHECK(k.getAdaptersCalls == 2, "bus searches: %d (want one per output)",
+			k.getAdaptersCalls);
+		CHECK(mh->Brightness(2, false, b) == B_BAD_INDEX, "output 2 accepted");
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"per-output DDC/CI test failed (status %#x)", status);
+}
+
 static void TestDisabledBySettings()
 {
 	// The hooks read the setting once per process; run this in a child.
@@ -1696,6 +1764,7 @@ int main()
 	TestGamma();
 	TestHdr();
 	TestDdcBrightness();
+	TestDdcPerOutput();
 
 	FakeKernel &k = sKernel;
 	CHECK(k.objects.empty(), "%zu RM objects left after uninit", k.objects.size());
