@@ -215,7 +215,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 
 | Area | State | Notes |
 | --- | --- | --- |
-| Clock and power management through GSP | Not started | The OS interface now reports "no runtime power management" as Linux without CONFIG_PM does; the idle state machine's mmap-revocation hooks are still panic stubs on purpose |
+| Clock and power management through GSP | Built (GSP's own); runtime power-down not offered | GSP firmware manages clocks and performance states itself, as with the open driver on Linux (the Graphics preferences show the performance state). The OS interface reports "no runtime power management", as Linux without CONFIG_PM does, so RM never powers the idle GPU down (RTD3); its mmap-revocation hooks answer so that the GPU stays powered should the idle machine run (`16461bb`, no panics). Powering down an idle GPU would need Renga's suspend support (F-37) |
 | Temperature, fan, clocks, utilisation, VRAM reporting | Utilisation and VRAM Built 2026-12-17 (Graphics preferences, `90390ca`) | Temperature, fans and power: no control in the open RM headers |
 | Suspend/resume hooks | Not started | Renga F-37 |
 | Recovery from channel and GPU faults | Built 2026-12-17 | An RC error becomes `VK_ERROR_DEVICE_LOST` during CPU waits (0009); a channel with no progress for `NVK_NVRM_HANG_TIMEOUT` s (10) is stopped and reported lost (Mesa `54d147ad`, `docs/APP-INTEGRATION.md`). Not run on the RTX 5070. GSP itself not answering (RPC timeouts of about 6 s each, Xid 119) is RM's own handling, as on Linux |
