@@ -31,6 +31,7 @@
 #include <Application.h>
 #include <Box.h>
 #include <Button.h>
+#include <Messenger.h>
 #include <CheckBox.h>
 #include <FindDirectory.h>
 #include <GroupLayout.h>
@@ -45,6 +46,9 @@
 #include <Window.h>
 
 #include <cstdio>
+#include <memory>
+#include <utility>
+#include <vector>
 #include <string>
 
 #include "DisplayInfo.h"
@@ -76,6 +80,7 @@ enum {
 	kMsgRevert = 'rvrt',
 	kMsgRefreshDisplays = 'rfdp',
 	kMsgTabSelected = 'tabs',
+	kMsgDisplaysRead = 'dprd',
 };
 
 
@@ -254,9 +259,48 @@ private:
 };
 
 
+// The Displays page's data: each GPU's displays, read by
+// DisplayQueryThread() so the window never waits for NVKMS.
+struct DisplayGroup {
+	std::string prefix;			// "GPU name: " with several GPUs, else ""
+	DisplaySummary summary;
+};
+
+struct DisplayQueryResult {
+	bool driverLoaded = false;
+	std::vector<DisplayGroup> groups;
+};
+
+struct DisplayQueryJob {
+	BMessenger target;
+	bool driverLoaded = false;
+	std::vector<std::pair<std::string, uint32_t>> gpus;	// prefix, device id
+};
+
+
+// Reads every GPU's displays and posts kMsgDisplaysRead with the result
+// (a DisplayQueryResult the window then owns). If the window is gone the
+// message cannot be sent and the result is freed here.
+static status_t
+DisplayQueryThread(void *data)
+{
+	std::unique_ptr<DisplayQueryJob> job((DisplayQueryJob *)data);
+	auto result = std::make_unique<DisplayQueryResult>();
+	result->driverLoaded = job->driverLoaded;
+	for (const auto &[prefix, deviceId] : job->gpus)
+		result->groups.push_back({prefix, QueryDisplays(deviceId)});
+	BMessage done(kMsgDisplaysRead);
+	done.AddPointer("result", result.get());
+	if (job->target.SendMessage(&done) == B_OK)
+		result.release();
+	return B_OK;
+}
+
+
 // The connected displays, as NVKMS reports them. Read when the tab is
-// chosen and on "Refresh", not on a timer: NVKMS probes the displays again
-// (EDID over I2C or the DisplayPort AUX channel) for every query.
+// chosen and on "Refresh", not on a timer, and on a thread of its own:
+// NVKMS probes the displays again (EDID over I2C or the DisplayPort AUX
+// channel) for every query.
 class DisplaysView : public BView {
 public:
 	DisplaysView()
@@ -269,20 +313,23 @@ public:
 		fLayout->SetInsets(B_USE_WINDOW_SPACING);
 	}
 
-	void Update(const GpuSummary &gpus)
+	void ShowReading()
 	{
 		ClearLayout(fLayout);
-		if (!gpus.driverLoaded) {
+		fLayout->AddView(new BStringView("reading", "Reading the displays\xe2\x80\xa6"));
+		fLayout->AddItem(BSpaceLayoutItem::CreateGlue());
+	}
+
+	void Update(const DisplayQueryResult &result)
+	{
+		ClearLayout(fLayout);
+		if (!result.driverLoaded) {
 			fLayout->AddView(new BStringView("error",
 				"The NVIDIA driver is not loaded."));
 		}
-		for (const GpuInfo &gpu : gpus.gpus) {
-			if (!gpu.error.empty())
-				continue;
-			DisplaySummary summary = QueryDisplays(gpu.deviceInstance);
-			std::string prefix = gpus.gpus.size() > 1
-				? (gpu.name.empty() ? std::string("NVIDIA GPU") : gpu.name) + ": "
-				: std::string();
+		for (const DisplayGroup &group : result.groups) {
+			const std::string &prefix = group.prefix;
+			const DisplaySummary &summary = group.summary;
 			if (!summary.error.empty()) {
 				fLayout->AddView(new BStringView("error",
 					(prefix + summary.error).c_str()));
@@ -589,20 +636,63 @@ public:
 				return;
 			case kMsgTabSelected:
 				if (fTabs->ViewForTab(fTabs->Selection()) == fDisplaysView)
-					fDisplaysView->Update(fGpus);
+					StartDisplayQuery();
 				return;
 			case kMsgRefreshDisplays:
-				fDisplaysView->Update(fGpus);
+				StartDisplayQuery();
 				return;
+			case kMsgDisplaysRead: {
+				DisplayQueryResult *raw = nullptr;
+				message->FindPointer("result", (void **)&raw);
+				std::unique_ptr<DisplayQueryResult> result(raw);
+				fDisplayQueryRunning = false;
+				if (result)
+					fDisplaysView->Update(*result);
+				if (fDisplayQueryAgain) {
+					fDisplayQueryAgain = false;
+					StartDisplayQuery();
+				}
+				return;
+			}
 		}
 		BWindow::MessageReceived(message);
 	}
 
 private:
+	// One query at a time; a request meanwhile runs once more afterwards.
+	void StartDisplayQuery()
+	{
+		if (fDisplayQueryRunning) {
+			fDisplayQueryAgain = true;
+			return;
+		}
+		auto job = std::make_unique<DisplayQueryJob>();
+		job->target = BMessenger(this);
+		job->driverLoaded = fGpus.driverLoaded;
+		for (const GpuInfo &gpu : fGpus.gpus) {
+			if (!gpu.error.empty())
+				continue;
+			std::string prefix = fGpus.gpus.size() > 1
+				? (gpu.name.empty() ? std::string("NVIDIA GPU") : gpu.name) + ": "
+				: std::string();
+			job->gpus.emplace_back(prefix, gpu.deviceInstance);
+		}
+		thread_id thread = spawn_thread(DisplayQueryThread, "display query",
+			B_NORMAL_PRIORITY, job.get());
+		if (thread < 0)
+			return;
+		job.release();
+		fDisplayQueryRunning = true;
+		fDisplaysView->ShowReading();
+		resume_thread(thread);
+	}
+
 	TabView *fTabs;
 	GpuView *fGpuView;
 	DisplaysView *fDisplaysView;
 	GpuSummary fGpus;
+	bool fDisplayQueryRunning = false;
+	bool fDisplayQueryAgain = false;
 	BMessageRunner *fRunner;
 };
 

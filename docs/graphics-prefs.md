@@ -46,7 +46,9 @@ display or sets a mode.
 
 Read when the tab is chosen and with Refresh, not on a timer: every query
 makes NVKMS probe the displays again (EDID over I2C or the DisplayPort AUX
-channel). The queries are host-tested against a fake NVKMS
+channel). The reading runs on a thread of its own, so the window keeps
+responding while several monitors are probed; the page says "Reading the
+displays…" meanwhile, and a Refresh during a read queues one more. The queries are host-tested against a fake NVKMS
 (`tests/graphics-prefs`, also natively in the build VM); in QEMU the page
 shows "The NVIDIA driver is not loaded." On the next hardware run it
 should list each connected monitor with its real depth and capabilities;
