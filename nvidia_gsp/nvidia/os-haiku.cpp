@@ -610,7 +610,14 @@ NV_STATUS NV_API_CALL os_flush_cpu_cache_all(void)
 void NV_API_CALL os_flush_cpu_write_combine_buffer(void)
 {
 	TRACE("os_flush_cpu_write_combine_buffer()\n");
-	// TODO
+	// Drains write-combined stores (pushbuffers, BAR mappings) before RM
+	// tells the GPU to read them, as Linux's wmb() does. Among the callers:
+	// RM's channel watchdog, which the rc timer now runs.
+#if defined(__x86_64__) || defined(__i386__)
+	__asm__ __volatile__("sfence" ::: "memory");
+#else
+	__sync_synchronize();
+#endif
 }
 
 NV_STATUS NV_API_CALL nv_get_usermap_access_params(
