@@ -12,7 +12,13 @@
 # Prerequisites (HaikuPorts): llvm20 llvm20_clang llvm20_libs (or another
 # llvmNN set), cmake, ninja, git, python3.
 #
-# Environment: LLVM_CONFIG (default llvm-config), DEPS_DIR, JOBS.
+# Environment: LLVM_CONFIG (default llvm-config), DEPS_DIR, JOBS, and
+# CLC_SOURCES: a directory that already holds the sources, for builds
+# without network access (a HaikuPorter recipe): SPIRV-LLVM-Translator/,
+# SPIRV-Headers/ (the commit named in the translator's
+# spirv-headers-tag.conf) and llvm-project/ with at least libclc/ and
+# cmake/ (from the llvmorg-<version> tag of the installed LLVM). Nothing is
+# fetched then, and git is not needed.
 set -euo pipefail
 
 baseDir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,7 +31,9 @@ llvmConfig="${LLVM_CONFIG:-llvm-config}"
 
 die() { echo "build-clc-deps: $*" >&2; exit 1; }
 
-for tool in "$llvmConfig" cmake ninja git python3; do
+needed=("$llvmConfig" cmake ninja python3)
+[ -n "${CLC_SOURCES:-}" ] || needed+=(git)
+for tool in "${needed[@]}"; do
 	command -v "$tool" >/dev/null || die "'$tool' not found (see the prerequisites at the top of this script)"
 done
 
@@ -54,11 +62,20 @@ done
 clangVersion="$("$toolDir/clang" --version | sed -n 's/.*clang version \([0-9][0-9.]*\).*/\1/p' | head -1)"
 [ "${clangVersion%%.*}" = "$llvmMajor" ] || die "clang $clangVersion does not match LLVM $llvmVersion"
 
+if [ -n "${CLC_SOURCES:-}" ]; then
+	src="$(cd "$CLC_SOURCES" && pwd)"
+	for d in SPIRV-LLVM-Translator SPIRV-Headers llvm-project/libclc llvm-project/cmake; do
+		[ -d "$src/$d" ] || die "CLC_SOURCES has no $d"
+	done
+fi
 mkdir -p "$src"
 
 # Shallow clone of one ref; reuses an existing checkout of the same ref.
 function fetchRef {
 	local url="$1" ref="$2" dir="$3"
+	if [ -n "${CLC_SOURCES:-}" ]; then
+		return 0	# given, and checked above
+	fi
 	if [ ! -d "$dir/.git" ]; then
 		git init -q "$dir"
 		git -C "$dir" remote add origin "$url"
@@ -73,7 +90,7 @@ fetchRef https://github.com/KhronosGroup/SPIRV-LLVM-Translator.git "llvm_release
 headersRef="$(tr -d '[:space:]' < "$sltDir/spirv-headers-tag.conf")"
 headersDir="$src/SPIRV-Headers"
 fetchRef https://github.com/KhronosGroup/SPIRV-Headers.git "$headersRef" "$headersDir"
-echo "SPIRV-LLVM-Translator $(git -C "$sltDir" rev-parse --short HEAD), SPIRV-Headers ${headersRef:0:12}"
+echo "SPIRV-LLVM-Translator $(git -C "$sltDir" rev-parse --short HEAD 2>/dev/null || echo "(given)"), SPIRV-Headers ${headersRef:0:12}"
 
 # Static: mesa_clc links it and runs during the build, where a shared copy
 # in this directory would not be on the library search path.
@@ -89,11 +106,13 @@ ninja -C "$work/build-SPIRV-LLVM-Translator" install
 
 # 2. libclc, from the llvm-project tag matching the installed LLVM exactly.
 llvmSrc="$src/llvm-project"
-if [ ! -d "$llvmSrc/.git" ]; then
-	git clone -q --depth 1 --filter=blob:none --sparse --branch "llvmorg-$llvmVersion" \
-		https://github.com/llvm/llvm-project.git "$llvmSrc"
+if [ -z "${CLC_SOURCES:-}" ]; then
+	if [ ! -d "$llvmSrc/.git" ]; then
+		git clone -q --depth 1 --filter=blob:none --sparse --branch "llvmorg-$llvmVersion" \
+			https://github.com/llvm/llvm-project.git "$llvmSrc"
+	fi
+	git -C "$llvmSrc" sparse-checkout set libclc cmake
 fi
-git -C "$llvmSrc" sparse-checkout set libclc cmake
 
 clcTargets=(spirv-mesa3d- spirv64-mesa3d-)
 
