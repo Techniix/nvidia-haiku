@@ -128,7 +128,7 @@ workarounds still in the tree, why each exists, and what removes it.
 | ~~`eventfd` from libgnu, with fallback declarations~~ | | Removed: `eventfd()` is in libroot (Renga `0b53eaf9`) | — |
 | ~~Quasar's own declarations of `user_fd_kernel_ioctl()`~~ | | Removed: `<fs/fd.h>` is right since Renga `0b53eaf9` | — |
 | ~~Copies of `GpuPresent.h` and `HardwareCursor.h`~~ | | Removed: Renga images from `2026.11.13-devel-vulkan` install both; `renga-setup.sh` checks for them | — |
-| CPU waits in NVK's RM sync code: `VK_SYNC_WAIT_PENDING` polled every 250 us; Mesa's `util/futex` had no Haiku case | No futex | Written 2026-12-14 (crosscheck only): `util/futex` uses Renga's `futex()` (`d214eccd`), and pending waits sleep on a per-device futex word (`97b1cade`). Still 250 us re-checks for a pending wait on a shareable sync signalled by another process (R-21) and a completion wait without a wake event. `tests/futex-basic` passes on Linux; not yet run on Renga. R-3 becomes "Landed, tested" when it passes there | Hardware run on batch 18; R-21 |
+| CPU waits in NVK's RM sync code: `VK_SYNC_WAIT_PENDING` polled every 250 us; Mesa's `util/futex` had no Haiku case | No futex | Built (in the pinned Mesa, compiled by every Build.sh in the build VM): `util/futex` uses Renga's `futex()` (`d214eccd`), and pending waits sleep on a per-device futex word (`97b1cade`). Still 250 us re-checks for a pending wait on a shareable sync signalled by another process (R-21) and a completion wait without a wake event. `tests/futex-basic` passes on Linux and, 2026-12-17, on Renga `e5060875` in QEMU (12 of 12; a QEMU result, not the hardware). R-3 becomes "Landed, tested" after the hardware run | Hardware run on batch 18; R-21 |
 | ~~`<add-ons/graphics/MultiHead.h>` optional at build time (`QUASAR_HAVE_MULTI_HEAD`)~~ | | Removed 2026-12-14: version 2 is required (an older header is a build error), and `renga-setup.sh` checks for it | — |
 | ~~`<syncobj_module.h>` optional at build time~~ | | Removed 2026-12-14: the header is required, and `renga-setup.sh` asks for image `2026.12.05-batch17` or newer | — |
 | OBS Studio: GPU work stops about 3 s after startup (fence 13 of 14, no RC error, no pending acquire; re-ringing the doorbell does nothing), and closing OBS then froze the machine | Open | `renga-test.sh` now runs OBS under `NVK_DEBUG=push_sync` to print the hung commands, and packs the report before closing OBS | Next run |
@@ -165,12 +165,12 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Boot, GSP firmware 570.133.07, modesetting | Tested on stock Haiku and on Renga 143b8c30 (2026-11-20) | |
 | Vulkan through NVK (Mesa 26.2.2, X547 `nvrm-event-sync-r4` + patches 0001-0007) | Tested on stock Haiku | OpenCE through Zink runs |
 | Vulkan through NVK on Mesa 26.3 (`renga-26.3`) | Tested on Renga 143b8c30 (2026-11-20) | Built with GCC 15.3 on Renga; the RTX 5070 is found (SM 120, 12227 MiB, 16 GiB BAR1); `vk-binary-wait-reuse` passes in both modes |
-| H.264 video decode (Vulkan Video, `NVK_EXPERIMENTAL=video`) | Syntax-checked | NVDEC channels in the RM back end; `renga-test.sh run --video`; see `docs/VIDEO.md` |
+| H.264 video decode (Vulkan Video, `NVK_EXPERIMENTAL=video` or the Graphics preferences switch) | Built | NVDEC channels in the RM back end; `renga-test.sh run --video`; see `docs/VIDEO.md` |
 | Video encode (NVENC) | Not possible | No public interface; OBS and Sunshine encode on the CPU. See `docs/VIDEO.md` |
-| NVK patch 0008 (sync slot reuse, reset baseline) | Written | Host tests pass; not built for Haiku |
-| NVK patch 0009 (per-channel stall report) | Written | Host tests pass; not built for Haiku |
+| NVK patch 0008 (sync slot reuse, reset baseline) | Built | Mesa `80a158f3`, in the pinned fork; host tests pass |
+| NVK patch 0009 (per-channel stall report) | Built | Mesa `fb01f0d1`, `49d2d892`, in the pinned fork; host tests pass |
 | Zink from the Mesa 26.3 tree (X512's Haiku Zink support carried to `renga-26.3`, with the pbuffer fix); the separate X547 `mesa-zink` checkout is gone | Tested on Renga 2026-11-20 | Built with GCC 15.3; `egl-surfaceless-threads` passes surfaceless, paced and on a pbuffer, and `eglTerminate` is clean (the old tree's Zink crashed there). OBS initialises OpenGL 4.6 on it |
-| OpenGL from Renga's mesa package (R-20): Quasar no longer builds or ships Zink, libglvnd or `libEGL_mesa`; its package requires `mesa >= 26.3.0` and provides only its own name | Written 2026-12-14 | Not built on the batch 17 image yet |
+| OpenGL from Renga's mesa package (R-20): Quasar no longer builds or ships Zink, libglvnd or `libEGL_mesa`; its package requires `mesa >= 26.3.0` and provides only its own name | Built 2026-12-17 | `make-package.sh` in the build VM creates the package without them, requiring `mesa >= 26.3.0` |
 | OBS Studio through Zink | Hangs | Lost-doorbell fix built, not tested. See `docs/event-sync.md`, Open issues |
 | Presentation (VideoStreamsWsi, three rotating bitmaps) | Tested on stock Haiku | Two copies and two waits per frame; rare tearing. `GetFormats` fix (whole `VkSurfaceFormatKHR` entries) applies; not built |
 
@@ -179,7 +179,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Area | State | Notes |
 | --- | --- | --- |
 | Mode list, mode setting, EDID | Tested on stock Haiku | High refresh rates and all reported modes not verified |
-| DPMS on/off | Written | Present in the accelerant; not verified |
+| DPMS on/off | Built | In the accelerant (classic and per output); not verified on a display |
 | Hardware cursor | Host-tested | From `rtx5070-hw-cursor`; drag images up to 256×256 and Renga's `B_GET_CURSOR_MAX_SIZE` (`aa1cd0da`); fake-NVKMS test passes; not yet run on the RTX 5070 with Renga's drag change |
 | Page flips with completion events (R-1 driver half) | Syntax-checked | `accelerant/NvPresent.cpp` against Renga's `<add-ons/graphics/GpuPresent.h>`: buffer import from an NVK memory descriptor (linear and block-linear), flips on any layer with position and scaling, completion through NVKMS notifiers and the modeset event queue, scanout export. Not run; app_server does not call it yet |
 | Vblank events | Syntax-checked | `nvkms_get_per_open_data()` implemented (KmsDevice.cpp), so `NVKMS_IOCTL_NOTIFY_VBLANK` and the surface-grant and swap-group ioctls can resolve their second descriptor. `request_vblank` opens a one-shot descriptor per request; a helper thread merges vblank and flip events into one eventfd |
@@ -200,7 +200,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | External memory/semaphore sharing between processes | Written (inherited); test Built 2026-12-17 | NVK shares through RM's export-object-to-fd on an `nvidiactl` descriptor, not dma-buf. `tests/vk-external-share` (memory and a semaphore through opaque descriptors, parent and exec'd child; `renga-test.sh` runs it) passes its memory half on lavapipe in QEMU (no semaphore descriptors there); NVK needs the RTX 5070 |
 | `VK_EXT_memory_budget` | Built (as NVK on nouveau) | NVK offers it on every kernel back end; the RM back end reports VRAM use (`get_vram_used`, RM's heap) |
 | Extension coverage for Eglantine | Not started | Needs `vulkaninfo` from the card |
-| Futex-based waits in Mesa | Written 2026-12-14 | Renga's `futex()` landed (R-3); `util/futex` and the RM back end's pending waits use it (Mesa `d214eccd`, `97b1cade`), with no polling fallback (the RM back end does not build without it). See the futex row under Workarounds |
+| Futex-based waits in Mesa | Built; Renga's futex tested in QEMU 2026-12-17 | Renga's `futex()` landed (R-3); `util/futex` and the RM back end's pending waits use it (Mesa `d214eccd`, `97b1cade`), with no polling fallback (the RM back end does not build without it). See the futex row under Workarounds |
 | OpenCL (rusticl) | Renga's choice (R-20) | Quasar builds no Gallium driver; OpenCL on NVIDIA would be rusticl on Zink from Renga's `mesa` package, running on NVK |
 | Pipeline/shader disk cache | Built (Mesa's, as on Linux) | Compiled in (`ENABLE_SHADER_CACHE`); `$HOME/.cache/mesa_shader_cache`, `MESA_SHADER_CACHE_DIR` and `MESA_SHADER_CACHE_DISABLE` as on Linux; not yet checked on the hardware |
 

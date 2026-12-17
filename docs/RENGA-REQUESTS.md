@@ -663,7 +663,7 @@ Renga will name the header path and kernel API when the module lands.
 | --- | --- | --- | --- |
 | R-1 | Vendor-neutral accelerant extension: buffer import/export, page flip with completion events, vblank events | Partly landed: fd passing and `GpuPresent.h` `744fa9b4` (batch 17). app_server side scheduled for the GPU stage (F-47), no batch fixed | F-35, F-47, F-58 |
 | R-2 | Scanout and window buffer export for privileged capture clients | Scheduled: GPU stage (F-47), with R-1; no batch fixed | F-47, F-31 |
-| R-3 | `futex()` wait/wake | Landed: Renga `08402b1570` (PR #144), image `2026.12.14-batch18`. Quasar uses it (Mesa `d214eccd`, `97b1cade`, written 2026-12-14); `tests/futex-basic` not yet run on that image | F-49 |
+| R-3 | `futex()` wait/wake | Landed: Renga `08402b1570` (PR #144), image `2026.12.14-batch18`. Quasar uses it (Mesa `d214eccd`, `97b1cade`, Built). Tested 2026-12-17 on Renga `e5060875` in QEMU (Quasar's build VM): `tests/futex-basic` passes all 12 cases (value mismatch, timeouts relative and absolute, 8-thread and private wakes, bitset, requeue, between processes). Not yet on the RTX 5070 machine | F-49 |
 | R-4 | Game mode notifications for drivers | Scheduled with game mode (F-50); no batch | F-50 |
 | R-5 | Long-term pinning of user pages for device DMA | Accepted in principle: GPU stage (F-47 checklist); no batch | F-35 (NVK coverage), F-48 |
 | R-6 | Several displays and hot-plug (display hooks, app_server screens) | Superseded by `MultiHead.h` (R-19). app_server does not read `event_fd()` yet | GPU stage |
