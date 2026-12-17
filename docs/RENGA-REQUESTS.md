@@ -64,7 +64,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-22.
+in `QUASAR.md`. The next free request number is R-24 (R-23 filed
+2026-12-17).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -682,6 +683,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-20 | One system Mesa (26.3) with Zink and llvmpipe; Quasar stops shipping Zink and libglvnd | Landed: mesa 26.3.0-102 and libglvnd 1.7.0-101 in the renga-* images (batch 17). Quasar's step written 2026-12-14 (no Zink, libglvnd or `libEGL_mesa`; requires `mesa >= 26.3.0`); not yet built on the batch 17 image | Quasar |
 | R-21 | `futex()` on a page mapped from a device driver and shared between processes | Proposed 2026-12-14 (question first; not a blocker) | F-49 |
 | R-22 | A build path on the Renga PC without the RTX 5070 (filed by Renga for the maintainer, M-28) | Landed: Quasar's build VM, `~/quasar/buildvm.sh` (Renga's note of 2026-12-17); in use | M-28 |
+| R-23 | HDMI and DisplayPort audio: the GPU's HDA function on the PCI bus, and NVIDIA HDMI/DP codecs in the `hda` driver | Proposed 2026-12-17 (P2, not a blocker) | — |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -843,6 +845,35 @@ Written 2026-12-14 at the maintainer's request, ahead of the test run:
 `d214eccd` (`util/futex`: Renga's `futex()` on Haiku, outside
 `src/nouveau`) and `97b1cade` (the RM back end's pending waits sleep on a
 per-device futex word). What remains is in R-21.
+
+## R-23 HDMI and DisplayPort audio (P2)
+
+Sound through the monitor's speakers or an AV receiver on HDMI or
+DisplayPort, as on Linux. The GPU half needs nothing more: at every mode
+set NVKMS enables audio on HDMI and DP outputs and gives the GPU's audio
+function the monitor's audio capabilities (ELD, through RM's
+`NV0073_CTRL_CMD_DFP_SET_ELD_AUDIO_CAPS`). The audio itself is a
+separate HD Audio controller, PCI function 1 of the GPU, which Quasar does
+not drive. **Renga side:**
+
+1. **Make the function visible.** On many NVIDIA GPUs function 1 is hidden
+   until the firmware or OS sets bit 25 of the GPU's (function 0's) PCI
+   config dword at 0x488; the header type then shows a multi-function
+   device. Linux does this in the PCI core, as a header fixup for NVIDIA
+   display-class devices, and again on resume (`quirk_nvidia_hda` in
+   `drivers/pci/quirks.c`). It has to happen before the bus manager
+   enumerates the slot's functions, which is why the PCI bus manager and
+   not Quasar's driver (loaded later) is the place for it. Please check
+   the exact conditions against that source.
+2. **Drive the codec.** The `hda` driver then sees an NVIDIA controller
+   (vendor 0x10de) whose codecs are HDMI/DP-only: pins with ELD, one
+   converter per display. It needs to read the ELD from the pin
+   (`GET_CONNECTION_LIST` / ELD data verbs) to offer the formats the
+   monitor takes, and to treat an unplugged display (presence detect) as
+   an absent output rather than an error.
+
+Quasar checks it on the RTX 5070 once it lands (HDMI and DP monitors with
+speakers). No interface between the two drivers is needed.
 
 ## R-21 `futex()` on driver-mapped shared memory
 
