@@ -135,6 +135,32 @@ When app_server accepts GPU buffers (R-1), the same platform:
 No CPU copy remains. VRR and present timing come from the flip and vblank
 events.
 
+### Measuring it (`QUASAR_FRAMETIMES`)
+
+Zero-copy is measured against today's copies, with any application and no
+change to it (Mesa `b4696288`). Set `QUASAR_FRAMETIMES=1` (summary every
+600 presents) or `=<n>` (60 to 10000), and optionally
+`QUASAR_FRAMETIMES_FILE=<path>`. Each summary is one line (the numbers
+below illustrate the format; they are not a measurement):
+
+```
+frametimes: 600 presents (1801 total), 59.9 fps; interval ms median 16.68
+p95 16.90 p99 17.40 max 33.30; over 2x median 1; in present ms median 0.41
+p99 1.20 max 6.80
+```
+
+- *interval*: start of one `vkQueuePresentKHR` to the start of the next, the
+  frame time the user sees;
+- *over 2x median*: frames that took more than twice as long as usual
+  (visible hitches);
+- *in present*: time inside `vkQueuePresentKHR`, which is where the copy
+  path waits (Wayland's wl_shm path waits for the frame there).
+
+It covers every present through Mesa's WSI on Haiku: Renga windows (the
+bitmap hook), Zink (OpenGL), and Wayland windows. `tools/renga-test.sh`
+turns it on for `vk-wayland-present` and OBS and collects the lines in the
+report's `frametimes.txt`; those runs are the "before" numbers.
+
 ## Order of work
 
 1. Mesa platform with the bitmap path (component 2). Written; testable

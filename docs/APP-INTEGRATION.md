@@ -117,3 +117,5 @@ application may notice:
 - only `VK_FORMAT_B8G8R8A8_UNORM` and `_SRGB` are offered on such surfaces;
 - `currentExtent` is the window's size from the hook;
 - `RENGA_WSI_DEBUG=1` prints surface and swapchain creation.
+- `QUASAR_FRAMETIMES=1` prints a frame-time summary every 600 presents
+  (`docs/RENGA-WSI.md`, "Measuring it"); diagnosis only, off by default.

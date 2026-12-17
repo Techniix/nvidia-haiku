@@ -154,6 +154,10 @@ collect_state() {
 
 pack_report() {
 	local zipFile="$report.zip"
+	# Every QUASAR_FRAMETIMES summary in one place, with the step it came
+	# from (the zero-copy before/after numbers).
+	grep -H "^frametimes:" "$report"/*.txt 2>/dev/null \
+		| sed "s|^$report/||" >"$report/frametimes.txt" || true
 	say "Packing $zipFile"
 	if have zip; then
 		( cd "$(dirname "$report")" && zip -q -r "$zipFile" "$(basename "$report")" )
@@ -213,6 +217,7 @@ do_build() {
 	step host-chan-report 300 "$base/tests/chan-report/run.sh"
 	step host-renga-wsi-layer 300 "$base/tests/renga-wsi-layer/run.sh"
 	step host-accelerant-cursor 300 "$base/tests/accelerant-cursor/run.sh"
+	step host-frametimes 300 "$base/tests/frametimes/run.sh"
 
 	say "Making the package"
 	local pkgArgs=()
@@ -342,7 +347,10 @@ do_run() {
 			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
 			# or no NVK presentation support; FAIL(2) a hang.
 			if [ -x "$t/vk-wayland-present" ]; then
+				# QUASAR_FRAMETIMES: Mesa's frame-time summary every 120
+				# presents, for the zero-copy before/after comparison.
 				XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/boot/system/var/run/user/$(id -u)}" \
+					QUASAR_FRAMETIMES=120 \
 					step vk-wayland-present 120 "$t/vk-wayland-present"
 			fi
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
@@ -404,7 +412,7 @@ do_run() {
 		echo "while OBS is being closed, the zip is already on disk."
 		echo "------------------------------------------------------------------"
 		( cd "$obsDir" && env "${obsDebug[@]}" OBS_HAIKU_GL=egl OBS_HAIKU_GL_WATCHDOG=0 \
-			NVK_NVRM_DEBUG=1 RENGA_WSI_DEBUG=1 \
+			NVK_NVRM_DEBUG=1 RENGA_WSI_DEBUG=1 QUASAR_FRAMETIMES=600 \
 			./obs --verbose >"$report/obs-run.txt" 2>&1 ) &
 		local obsShell=$!
 		sleep 20
