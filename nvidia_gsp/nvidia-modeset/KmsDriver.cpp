@@ -13,6 +13,7 @@ extern "C" {
 
 #include "KmsDevice.h"
 #include "KapiGlue.h"
+#include "Fences.h"
 
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -23,6 +24,8 @@ NvHaikuKmsDriver NvHaikuKmsDriver::sInstance;
 
 NvHaikuKmsDriver::~NvHaikuKmsDriver()
 {
+	// The KAPI devices made for fences are NVKMS clients: free them first.
+	nv_haiku_fences_fini();
 	if (fIsKmsLoaded) {
 		MutexLocker lock(&fLocker);
 		nvKmsModuleUnload();
@@ -43,6 +46,8 @@ status_t NvHaikuKmsDriver::Init()
 	CHECK_RET(get_module(NV_HAIKU_MODULE_NAME, (module_info**)&fNvidiaModule));
 
 	CHECK_RET(fTimerQueue.Init());
+
+	nv_haiku_fences_init();
 
 	NvBool done;
 	{

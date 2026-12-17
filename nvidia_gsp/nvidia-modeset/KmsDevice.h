@@ -8,6 +8,7 @@ extern "C" {
 #include <util/DoublyLinkedList.h>
 
 #include "Drivers_cpp.h"
+#include "Fences.h"
 
 
 struct select_sync_pool;
@@ -36,6 +37,9 @@ private:
 	// see TakeUnicastEvents(). fSelectPoolMutex.
 	uint32 fUnicastCount = 0;
 	bigtime_t fUnicastTime = 0;
+
+	// Semaphore-surface fences and DRM sync objects (R-18).
+	NvHaikuKmsFences fFences;
 
 	status_t TakeUnicastEvents(void *data, size_t len);
 

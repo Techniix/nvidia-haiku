@@ -1,7 +1,10 @@
 # GPU fences for Renga's sync objects (R-18, Quasar's half)
 
-State: **Designed 2026-12-17**, not yet written. Checklist item 6
-(`RENGA-STATUS.md`).
+State: **Designed 2026-12-17.** Kernel half (steps 1 and 2) **Built**
+2026-12-17 in the build VM, not run: `nvidia_gsp/nvidia-modeset/Fences.cpp`,
+ABI in `nvrm_sdk/nvkms-haiku.h`, queue logic host-tested
+(`tests/fence-queue/run.sh`). NVK's half (step 3) not started. Checklist
+item 6 (`RENGA-STATUS.md`).
 
 ## What exists
 
@@ -36,30 +39,46 @@ point, and the kernel watches it.
 ### Kernel (`nvidia_gsp_modeset`, Quasar ioctls on the NVKMS descriptor)
 
 Mirrors `nvidia-drm`'s semsurf ioctls, with Renga's module instead of
-`dma_fence`:
+`dma_fence`. The ops are `NV_HAIKU_KMS_*` in `nvrm_sdk/nvkms-haiku.h`, with
+their structures:
 
-| Ioctl | In | Out | Does |
+| Op | In | Out | Does |
 | --- | --- | --- | --- |
-| `FENCE_CTX_CREATE` | semaphore surface (NVKMS import params), index | context handle | `importSemaphoreSurface()`; one context per semaphore NVK shares |
-| `FENCE_CTX_DESTROY` | context | | unregisters callbacks, signals pending fences with `B_CANCELED`, `freeSemaphoreSurface()` |
+| `GET_FENCE_CAPS` | RM GPU ID | supported, slot stride, max-submitted offset | allocates the GPU's KAPI device on first use (`nvidia-drm`'s `supports_semsurf`) |
+| `FENCE_CTX_CREATE` | GPU ID, semaphore surface (NVKMS import params), index | context handle | `importSemaphoreSurface()`; one context per semaphore NVK shares |
+| `FENCE_CTX_DESTROY` | context | | unregisters the callback, frees the surface, then signals what the GPU finished with `B_OK` and the rest with `B_CANCELED` |
 | `FENCE_ATTACH` | context, wait value, syncobj handle, point, timeout | | creates a `syncobj_fence`, `replace_fence()` on this descriptor's `syncobj_file` (point 0: binary) |
-| `FENCE_CREATE` | context, wait value, timeout | sync_file fd | the same fence, returned by `create_sync_file()` |
-| `FENCE_WAIT` | context, sync_file fd or syncobj handle + point, pre-wait and post-wait values | | when the fence signals, the semaphore is set to the post-wait value, so the GPU can wait on it (import) |
+| `FENCE_CREATE` | context, wait value, timeout | sync_file fd | the same fence, returned by `create_sync_file()` (close on exec) |
+| `FENCE_WAIT` | context, sync_file fd or syncobj handle + point, pre-wait and post-wait values | | when the fence signals, KAPI sets the slot to the post-wait value once it reaches the pre-wait one, so the GPU can wait on it (import) |
 
-- Signalling: `registerSemaphoreSurfaceCallback(value)` calls back when the
-  semaphore reaches the value. The callback runs in NVKMS's interrupt path,
-  so it queues the fence on the driver's existing work queue
-  (`WorkQueue.cpp`); the worker calls `signal_fence(fence, B_OK)`, which is
-  Renga's thread-context rule.
-- Timeouts: as `nvidia-drm`, a fence still pending after its timeout
-  (default 5 s, 0 = none) signals with `B_TIMED_OUT`, so a hung channel
-  cannot leave a compositor waiting for ever. With NVK's hang recovery
-  (Mesa `54d147ad`) the channel is stopped as well.
-- Post-wait: an `add_fence_callback()` on the imported fence; the callback
-  (module lock held, must not block) queues a work item that writes the
-  value through KAPI.
-- Teardown: closing the descriptor destroys its contexts; pending fences
-  signal with `B_CANCELED`.
+- **Sync objects live on the modeset descriptor.** It answers
+  `DRM_IOCTL_SYNCOBJ_*` with a `syncobj_file` of its own, like the RM
+  descriptors, and `FENCE_ATTACH`/`FENCE_WAIT` name handles in that table.
+  NVK uses its modeset descriptor as the DRM descriptor for sync objects, as
+  NVIDIA's user space uses the `nvidia-drm` node on Linux.
+- **KAPI devices:** one per GPU, made on the first op naming the GPU, freed
+  at driver unload before NVKMS is. KAPI clients work since `c5011be`
+  (`KapiGlue.cpp`).
+- **Signalling:** each context has a kernel thread (as `nvidia-drm` has a
+  work thread per context), the only code that calls KAPI and signals
+  fences. It keeps one `registerSemaphoreSurfaceCallback()` registered, for
+  the lowest pending value; KAPI's callback (interrupt path) only releases
+  the thread's semaphore. Pending fences are kept sorted by value
+  (`FenceQueue.h`). Because one thread registers, `nvidia-drm`'s races
+  between concurrent registrations do not arise.
+- **Timeouts:** as `nvidia-drm`, every fence times out with `B_TIMED_OUT`
+  after its timeout, at most and by default (0) 5 s, so a hung channel
+  cannot leave a compositor waiting for ever. Unlike `nvidia-drm`, a fence
+  behind a pending one with a lower value still times out on time. With
+  NVK's hang recovery (Mesa `54d147ad`) the channel is stopped as well.
+- **Post-wait:** an `add_fence_callback()` on the imported fence; the
+  callback (module lock held, must not block) moves the wait to the
+  thread's list, and the thread registers KAPI's value update.
+- **Teardown:** closing the descriptor destroys its contexts; pending
+  fences signal with `B_CANCELED`.
+- **Bounds:** the slot and its max-submitted word are checked to lie inside
+  the mapping KAPI made (its kernel area), not against the size user space
+  claimed, which it could change between KAPI's read and ours.
 
 ### NVK (RM back end and `nvk_device`, Mesa `renga-26.3`)
 
@@ -89,9 +108,8 @@ NVK on nouveau on Linux.
 ## Order of work
 
 1. Kernel: fence contexts and `FENCE_ATTACH`/`FENCE_CREATE` with timeouts;
-   a host test of the context logic against fakes (like
-   `nvkmd_nvrm_retire.h`), built in the VM.
-2. Kernel: `FENCE_WAIT` (import).
+   a host test of the queue logic, built in the VM. **Built 2026-12-17.**
+2. Kernel: `FENCE_WAIT` (import). **Built 2026-12-17**, with step 1.
 3. NVK: the semaphore-surface backing for shareable syncs, then the two
    extensions; `tests/` gets a two-process export/import test for the
    hardware run.

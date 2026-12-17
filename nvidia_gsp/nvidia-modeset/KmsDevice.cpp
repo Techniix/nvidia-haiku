@@ -142,6 +142,15 @@ status_t NvHaikuKmsDeviceHandle::Control(uint32 op, void *data, size_t len)
 	if (op == NV_HAIKU_KMS_TAKE_UNICAST_EVENTS)
 		return TakeUnicastEvents(data, len);
 
+	// The fence ops and DRM_IOCTL_SYNCOBJ_* (whose numbers are far above
+	// the NVKMS range), without the driver lock: the fence code calls
+	// NVKMS-KAPI, which takes it itself.
+	{
+		status_t status = fFences.Control(op, data, len);
+		if (status != B_DEV_INVALID_IOCTL)
+			return status;
+	}
+
 	uint32 cmd = op - NV_HAIKU_KMS_BASE;
 
 	NvBool res;
