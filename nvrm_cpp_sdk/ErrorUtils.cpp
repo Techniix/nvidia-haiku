@@ -19,7 +19,7 @@ std::string NvStatusErrorCategory::message(int ev) const
 }
 
 
-void RaiseErrno(int err)
+[[noreturn]] void RaiseErrno(int err)
 {
 	throw std::system_error(err, std::generic_category());
 #if 0
@@ -28,7 +28,7 @@ void RaiseErrno(int err)
 #endif
 }
 
-void RaiseNvStatus(NV_STATUS res)
+[[noreturn]] void RaiseNvStatus(NV_STATUS res)
 {
 	// std::system_error keeps a reference to its category: it must outlive
 	// the exception, so use the static instance, not a temporary.

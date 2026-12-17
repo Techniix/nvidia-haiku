@@ -20,8 +20,9 @@ public:
 };
 
 
-void RaiseErrno(int err);
-void RaiseNvStatus(NV_STATUS res);
+// Both always throw std::system_error.
+[[noreturn]] void RaiseErrno(int err);
+[[noreturn]] void RaiseNvStatus(NV_STATUS res);
 
 
 inline void CheckErrno(int res)

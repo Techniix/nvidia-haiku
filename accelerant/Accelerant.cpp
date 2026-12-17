@@ -383,7 +383,7 @@ status_t NvAccelerant::ProposeMode(display_mode *target, display_mode *low, disp
 {
 	debug_printf("NvAccelerant::ProposeMode\n");
 
-	for (int32 i = 0; i < fModeList.size(); i++) {
+	for (int32 i = 0; i < (int32)fModeList.size(); i++) {
 		const auto &nvKmsMode = fModeList[i];
 		const auto mode = ToHaikuMode(nvKmsMode);
 		if (ModeTimingsEqual(target->timing, mode.timing)) {
@@ -393,7 +393,7 @@ status_t NvAccelerant::ProposeMode(display_mode *target, display_mode *low, disp
 
 	uint32 reqRefreshRate = CalcRefreshRate(target->timing);
 	int32 bestCandidateIdx = -1;
-	for (int32 i = 0; i < fModeList.size(); i++) {
+	for (int32 i = 0; i < (int32)fModeList.size(); i++) {
 		const auto &nvKmsMode = fModeList[i];
 		const auto timings = ToHaikuModeTimings(nvKmsMode.timings);
 		if (
@@ -573,7 +573,7 @@ void NvAccelerant::GetPixelClockLimits(display_mode* dm, uint32* low, uint32* hi
 	*low = UINT32_MAX;
 	*high = 0;
 
-	for (int32 i = 0; i < fModeList.size(); i++) {
+	for (int32 i = 0; i < (int32)fModeList.size(); i++) {
 		const auto &nvKmsMode = fModeList[i];
 		const auto timing = ToHaikuModeTimings(nvKmsMode.timings);
 		if (
