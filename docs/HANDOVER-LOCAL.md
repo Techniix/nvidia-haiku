@@ -161,6 +161,14 @@ QEMU could check is in each commit. On the next hardware run,
   (`c11c0eb`); Mesa's `memfd_create` from libgnu (Mesa `ee190e71`).
   Registering the I2C adapters is also new runtime behaviour: RM now
   keeps them, and the syslog of the next run should show no I2C errors.
+- Still later on 2026-12-17: the RengaPorts recipe builds with
+  HaikuPorter in the build VM (`6450bcd`, not submitted); Quasar's own
+  sources build without warnings, and the last two RM panics outside
+  `stubs.c` are gone (`9554deb`); accelerant hook traces only with
+  `verbose` (`42cbd6a`); HDR signalling per output, driver side waiting
+  for Renga's call (R-15, `d8290b1`). With an HDR monitor on the next
+  hardware run, `SupportsHdr` should be true for it (nothing turns HDR
+  on until Renga's call exists).
 
 ## Open requests to Renga
 
