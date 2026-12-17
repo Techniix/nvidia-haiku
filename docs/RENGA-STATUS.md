@@ -195,7 +195,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | --- | --- | --- |
 | Renga WSI | Layer host-tested, Mesa platform syntax-checked (`mesa.sh`) | `docs/RENGA-WSI.md`. Default on this branch; `QUASAR_WSI=videostreams` falls back to VideoStreamsWsi. No CPU wait in the application's thread, no shared queue, acquire signalled by the driver. Zero-copy waits on F-47/F-58 |
 | `VK_EXT_external_memory_host` | Blocked | Needs long-term pinning of user pages (`RENGA-REQUESTS.md`, R-5); `os_lock_user_pages()` refuses cleanly and NVK does not offer the extension |
-| External memory/semaphore sharing between processes | Written (inherited) | NVK shares through RM's export-object-to-fd on an `nvidiactl` descriptor, not dma-buf; needs a test with two processes passing the descriptor |
+| External memory/semaphore sharing between processes | Written (inherited); test Built 2026-12-17 | NVK shares through RM's export-object-to-fd on an `nvidiactl` descriptor, not dma-buf. `tests/vk-external-share` (memory and a semaphore through opaque descriptors, parent and exec'd child; `renga-test.sh` runs it) passes its memory half on lavapipe in QEMU (no semaphore descriptors there); NVK needs the RTX 5070 |
 | `VK_EXT_memory_budget` | Built (as NVK on nouveau) | NVK offers it on every kernel back end; the RM back end reports VRAM use (`get_vram_used`, RM's heap) |
 | Extension coverage for Eglantine | Not started | Needs `vulkaninfo` from the card |
 | Futex-based waits in Mesa | Written 2026-12-14 | Renga's `futex()` landed (R-3); `util/futex` and the RM back end's pending waits use it (Mesa `d214eccd`, `97b1cade`), with no polling fallback (the RM back end does not build without it). See the futex row under Workarounds |

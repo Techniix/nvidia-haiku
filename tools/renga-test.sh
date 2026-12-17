@@ -347,6 +347,9 @@ do_run() {
 			# VK_EXT_map_memory_placed on every host-visible memory type
 			# (Wine WoW64's use). FAIL(3): the extension is not offered.
 			NVK_NVRM_DEBUG=1 step vk-map-placed 120 "$t/vk-map-placed"
+			# Memory and a semaphore shared between two processes through
+			# opaque descriptors (RM objects on nvidiactl, not dma-bufs).
+			NVK_NVRM_DEBUG=1 step vk-external-share 120 "$t/vk-external-share"
 			# A Wayland window from NVK through Renga's compositor (wl_shm
 			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
 			# or no NVK presentation support; FAIL(2) a hang.
