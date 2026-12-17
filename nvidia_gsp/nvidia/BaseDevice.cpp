@@ -192,10 +192,37 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 				return EINVAL;
 			}
 
-			AreaDeleter area;
+			// User address specifications only. B_EXACT_ADDRESS maps at the
+			// caller's address (Vulkan placed maps, VK_EXT_map_memory_placed):
+			// the range must be free, page aligned and in user space; nothing
+			// already mapped there is replaced (the caller frees its own
+			// reservation first).
 			void *baseAddress {};
+			switch (params.addressSpec) {
+				case B_ANY_ADDRESS:
+				case B_RANDOMIZED_ANY_ADDRESS:
+					break;
+				case B_EXACT_ADDRESS:
+					if (!IS_USER_ADDRESS(params.address)
+						|| (addr_t)params.address % B_PAGE_SIZE != 0) {
+						return B_BAD_ADDRESS;
+					}
+					baseAddress = params.address;
+					break;
+				default:
+					return EINVAL;
+			}
+
+			AreaDeleter area;
 			if (NV_IS_CTL_DEVICE(fDevice->Nv())) {
 				auto alloc = static_cast<nv_alloc_t*>(fMmapContext.alloc);
+				// The clone covers the whole allocation and the mapping
+				// starts page_index pages into it, so an exact address is
+				// only meaningful for a mapping from its first page.
+				if (params.addressSpec == B_EXACT_ADDRESS
+					&& fMmapContext.page_index != 0) {
+					return EINVAL;
+				}
 				area_id srcArea = alloc->area.Get();
 				area.SetTo(vm_clone_area(
 					team_get_current_team_id(),

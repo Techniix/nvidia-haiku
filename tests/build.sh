@@ -56,6 +56,10 @@ echo "Building vk-sync-fd"
 # shellcheck disable=SC2086
 $CC $CFLAGS -I"$vkInclude" -o "$out/vk-sync-fd" "$testsDir/vk-sync-fd.c" $vkLib
 
+echo "Building vk-map-placed"
+# shellcheck disable=SC2086
+$CC $CFLAGS -I"$vkInclude" -o "$out/vk-map-placed" "$testsDir/vk-map-placed.c" $vkLib
+
 # vk-wayland-present needs a Wayland client library (Renga's
 # libwayland-client-renga, through its pkg-config file), wayland-scanner and
 # xdg-shell.xml from wayland-protocols. Without them it is skipped.
@@ -112,6 +116,7 @@ run "$out/futex-basic"
 run "$out/vk-binary-wait-reuse"
 run "$out/vk-binary-wait-reuse" --no-thread
 run "$out/vk-sync-fd"
+run "$out/vk-map-placed"
 [ -x "$out/vk-wayland-present" ] && run "$out/vk-wayland-present"
 run "$out/egl-surfaceless-threads" --seconds 60
 run "$out/egl-surfaceless-threads" --seconds 20 --fps 30

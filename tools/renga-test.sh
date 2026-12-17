@@ -343,6 +343,9 @@ do_run() {
 			# SYNC_FD export/import on the kernel's fences (R-18). Exit 3
 			# (shown as FAIL(3)) means the driver offered no SYNC_FD.
 			NVK_NVRM_DEBUG=1 step vk-sync-fd 120 "$t/vk-sync-fd"
+			# VK_EXT_map_memory_placed on every host-visible memory type
+			# (Wine WoW64's use). FAIL(3): the extension is not offered.
+			NVK_NVRM_DEBUG=1 step vk-map-placed 120 "$t/vk-map-placed"
 			# A Wayland window from NVK through Renga's compositor (wl_shm
 			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
 			# or no NVK presentation support; FAIL(2) a hang.

@@ -87,6 +87,21 @@ processes, as on Linux with NVIDIA's stack.
   semaphore destroyed right after its export; it runs in
   `tools/renga-test.sh`.
 
+## Wine and Proton (WoW64): placed memory maps
+
+NVK now offers `VK_EXT_map_memory_placed` with `memoryMapPlaced` and
+`memoryUnmapReserve`, as on Linux (Mesa `54278800`, kernel 2026-12-17;
+Built, not run on the RTX 5070). Wine's WoW64 uses it to map GPU memory
+at addresses below 4 GiB that 32-bit programs can use; without it those
+programs' Vulkan (and DXVK/vkd3d-proton) mappings fail or fall back.
+
+- It needs the kernel driver and NVK from the same Quasar build: with an
+  older kernel driver a placed map fails (`VK_ERROR_MEMORY_MAP_FAILED`)
+  instead of landing somewhere else.
+- Range placement (`memoryMapRangePlaced`) is not offered, as on nouveau.
+- `tests/vk-map-placed.c` checks every host-visible memory type; it runs
+  in `tools/renga-test.sh`.
+
 ## Vulkan programs with Wayland windows
 
 Programs that make a Vulkan surface from a Wayland window
