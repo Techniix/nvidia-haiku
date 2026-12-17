@@ -57,6 +57,27 @@ force a choice while testing: `RENGA_VIDEO_ACCELERATION=nvk` or `=off`.
 Programs that use FFmpeg directly (not the Media Kit) can use the same
 Vulkan Video decode with `-hwaccel vulkan`, under the same switch.
 
+Renga's batch 21 Displays page adds its own "Hardware video decoding"
+menu (Automatic, Off, or a back end by name), which libmedia reads from
+`~/config/settings/system/video_acceleration`. Automatic uses `nvk` only
+while the Graphics preferences' switch is on; until then it decodes in
+software.
+
+## Displays, SDL and other programs: brightness and gamma
+
+- **Brightness** (`BScreen::GetBrightness`/`SetBrightness`, so Renga's
+  Displays slider and any program using them): with "Monitor brightness
+  over DDC/CI (experimental)" on in the Graphics preferences, they set an
+  external monitor's own brightness over DDC/CI. This applies to the
+  first display only, and only when the monitor answers DDC/CI. Without
+  the switch, or for a monitor that does not answer, `GetBrightness`
+  fails and Displays hides the slider. No application change.
+- **Gamma ramps** (night light, calibration, SDL's
+  `SDL_SetWindowGammaRamp` on Haiku): the driver side exists
+  (`NvMultiHead::SetGamma`, any ramp size), but there is no public call
+  for it until Renga adds one to `MultiHead.h` (R-11, batch 20).
+  Applications have nothing to change before then.
+
 ## All Vulkan and Zink applications: GPU hangs
 
 A GPU hang no longer leaves an application waiting forever (Mesa
