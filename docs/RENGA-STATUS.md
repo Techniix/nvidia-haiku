@@ -12,15 +12,18 @@ Each area has one of these states:
 - **Blocked**: with what it waits on.
 - **Not started**.
 
-**Handover, 2026-12-16:** work continues in a local session on the
-maintainer's Renga PC; `docs/HANDOVER-LOCAL.md` has the state, decisions,
-build and test commands, known problems and next steps. Everything since the
-2026-11-20 hardware run (batch 17/18 requirements, R-20, futex) is "Written"
-and waits for a run on image `2026.12.14-batch18` or newer.
+**Since 2026-12-16** Quasar's session runs locally on the maintainer's Renga
+PC, beside the Renga architect's session; `docs/HANDOVER-LOCAL.md` has the
+state at the hand-over, the build and test commands, known problems and
+next steps. That PC has no GPU passthrough: the session can syntax-check and
+run host tests, and every result on the RTX 5070 comes from a run by the
+maintainer. Questions for the maintainer are at the end of this file.
 
-Nothing on this branch has been built for Renga or run on the RTX 5070 yet.
-The "Tested" entries below are inherited results on stock Haiku hrev60368,
-recorded in `docs/event-sync.md`.
+The last run on the RTX 5070 was on 2026-11-20, Renga image `143b8c30`
+(entries marked "Tested on Renga" below). Everything since (batch 17/18
+requirements, R-20, futex) is "Written" and waits for a run on image
+`2026.12.14-batch18` or newer. Entries marked "Tested on stock Haiku" are
+inherited results on hrev60368, recorded in `docs/event-sync.md`.
 
 "Syntax-checked" below means `tools/crosscheck/run.sh`: clang compiles the
 kernel driver, the SDK wrappers and the accelerant with `-fsyntax-only`
@@ -149,7 +152,8 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | Hardware cursor | Host-tested | From `rtx5070-hw-cursor`; drag images up to 256×256 and Renga's `B_GET_CURSOR_MAX_SIZE` (`aa1cd0da`); fake-NVKMS test passes; not yet run on the RTX 5070 with Renga's drag change |
 | Page flips with completion events (R-1 driver half) | Syntax-checked | `accelerant/NvPresent.cpp` against Renga's `<add-ons/graphics/GpuPresent.h>`: buffer import from an NVK memory descriptor (linear and block-linear), flips on any layer with position and scaling, completion through NVKMS notifiers and the modeset event queue, scanout export. Not run; app_server does not call it yet |
 | Vblank events | Syntax-checked | `nvkms_get_per_open_data()` implemented (KmsDevice.cpp), so `NVKMS_IOCTL_NOTIFY_VBLANK` and the surface-grant and swap-group ioctls can resolve their second descriptor. `request_vblank` opens a one-shot descriptor per request; a helper thread merges vblank and flip events into one eventfd |
-| Multihead, DisplayPort MST | Not started | app_server side is Renga F-38 |
+| Multihead | Syntax-checked | See `MultiHead.h` version 2 under "Changed on this branch"; app_server spans the desktop through it |
+| DisplayPort MST | Not started | |
 | Variable refresh rate | Not started | |
 | HDR | Not started | Stretch goal |
 | HDMI/DisplayPort audio | Not started | NVIDIA HDA function; Renga's `hda` has HDMI/DP playback, untested on hardware |
@@ -163,7 +167,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | External memory/semaphore sharing between processes | Written (inherited) | NVK shares through RM's export-object-to-fd on an `nvidiactl` descriptor, not dma-buf; needs a test with two processes passing the descriptor |
 | `VK_EXT_memory_budget` | Not started | |
 | Extension coverage for Eglantine | Not started | Needs `vulkaninfo` from the card |
-| Futex-based waits in Mesa | Blocked | Renga F-49 |
+| Futex-based waits in Mesa | Written 2026-12-14 | Renga's `futex()` landed (R-3); `util/futex` and the RM back end's pending waits use it (Mesa `d214eccd`, `97b1cade`), with no polling fallback (the RM back end does not build without it). See the futex row under Workarounds |
 | OpenCL (rusticl) | Not started | |
 | Pipeline/shader disk cache | Not started | |
 
@@ -189,9 +193,41 @@ and (with R-6) hot-plug is the interface R-1 defines.
 
 | Area | State | Notes |
 | --- | --- | --- |
-| Build and run unchanged on Renga | Not started | First hardware step |
+| Build and run unchanged on Renga | Tested on Renga `143b8c30` (2026-11-20); not yet on image `2026.12.14-batch18` | Next hardware step: `HANDOVER-LOCAL.md`, "Building and testing" |
 | Mesa on a branch of `Techniix/mesa` (replacing `tools/patches/mesa-nvk`) | Done | Now `renga-26.3`; host tests pass against it; not built for Renga |
 | `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Not started | |
 | Game mode hook | Blocked | Renga F-50 |
 | Graphics settings panel | Not started | |
 | RengaPorts recipes | Not started | |
+
+## Questions for the maintainer
+
+Each question has options, a recommendation and the working answer this
+session follows until the maintainer answers here. Answered questions move
+to Decisions.
+
+**Q-M1 (2026-12-16): the run on image `2026.12.14-batch18`.** Everything
+since 2026-11-20 is Written only. The next results need the RTX 5070:
+`./Build.sh`, `tools/make-package.sh`, `tools/install-package.sh`, reboot,
+`tools/renga-test.sh run` (the steps in `HANDOVER-LOCAL.md`).
+- Options: (a) run it as soon as convenient; (b) wait until more is written.
+- Recommendation: (a). `futex-basic` decides whether Mesa's futex commits
+  stay (if it fails, `git revert 8a434a4` restores the previous Mesa pin),
+  and the OBS `push_sync` dump decides the next kernel and NVK work.
+- Working answer: (a); meanwhile this session works on what needs no
+  hardware.
+
+**Q-M2 (2026-12-16): telling a kernel freeze from a blocked app_server when
+OBS closes.** On 2026-11-20 closing OBS (hung GPU channel) froze the
+machine, with no log. The report is now packed before OBS closes, and a
+kernel panic leaves a Renga crash report (`kdl_unattended_restart`). A
+deadlock leaves nothing, and the screen cannot show whether the kernel
+still runs or only app_server waits on RM's lock.
+- Options: (a) before closing OBS, log in over SSH from a second computer
+  and keep `tail -f /var/log/syslog` running, then press Enter; (b) a
+  serial console, if the board has a header; (c) neither: rely on the
+  packed report and crash reports.
+- Recommendation: (a) if a second computer is at hand: whether that
+  session keeps printing after the freeze answers the question, and its
+  last syslog lines show where the teardown stopped.
+- Working answer: (c), until the maintainer says (a) or (b) is possible.
