@@ -1102,6 +1102,15 @@ after app_server has quit and before the reboot itself:
 status_t (*shutdown)(void* cookie, bool reboot);
 ```
 
+**Quasar, 2026-12-17:** what the driver's hook will do, as
+`nv_pci_shutdown()` does on Linux: set `nv_state_t::is_shutdown` (RM reads
+it through `osIsGpuShutdown()`, and the GSP code then skips work that would
+wait on the GPU), clear bus mastering in the PCI command register (as
+`NvHaikuDevice::Stop()` already does when the last client closes), and
+wait 1 µs for that to take effect. Not written yet: it would have no
+caller and no way to be checked until the hook's shape is settled; it is
+a few lines in `Device.cpp` once it is.
+
 **Suspend and resume (P2).** For S3 sleep: `suspend(cookie, state)` and
 `resume(cookie)` hooks, called children before parents on suspend and the
 reverse on resume, plus a message to running applications before suspend
