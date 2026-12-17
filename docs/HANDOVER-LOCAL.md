@@ -150,6 +150,14 @@ QEMU could check is in each commit. On the next hardware run,
   pid info (`6b17bbe`); write-combine flush (`f714dab`). These change
   runtime behaviour on the GPU: read the syslog of the next run for new
   RM messages.
+- Later on 2026-12-17: MST numbering host-tested (`4f45e06`); gamma ramps
+  per output, driver side waiting for Renga's call (R-11, `8ac181f`);
+  monitor brightness over DDC/CI, opt-in, with RM's I2C adapters now
+  registered in the kernel (`551981f`) and a read-only `ddc-probe` step
+  (`df8bc79`); `make-package.sh --stage` for a future RengaPorts recipe
+  (`c11c0eb`); Mesa's `memfd_create` from libgnu (Mesa `ee190e71`).
+  Registering the I2C adapters is also new runtime behaviour: RM now
+  keeps them, and the syslog of the next run should show no I2C errors.
 
 ## Open requests to Renga
 
