@@ -1057,7 +1057,9 @@ static status_t ClassicCall(F f)
 static uint32 mh_count_outputs()
 {
 	try {
-		return Multi()->Count();
+		NvMultiHead *multi = Multi();
+		multi->Refresh();
+		return multi->Count();
 	} catch (...) {
 		return 1;
 	}

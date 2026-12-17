@@ -26,8 +26,13 @@
  * Classic) so the classic hooks stay in step. Mirrors scan out their
  * source's surface on their own head.
  *
- * Not yet handled: DisplayPort MST displays behind a connector (NVKMS's
- * dynamic dpys) get no number. B_OUTPUT_CONFIG_ALLOW_VRR allows G-SYNC
+ *  - DisplayPort MST displays (NVKMS's dynamic dpys, not in validDpys) get
+ *    numbers after the static outputs, when first seen (at load, or in
+ *    count_outputs() after a hot-plug event); an unplugged one keeps its
+ *    number, reads as not connected, and is reused for a display at the
+ *    same DP address.
+ *
+ * B_OUTPUT_CONFIG_ALLOW_VRR allows G-SYNC
  * and Adaptive-Sync on the output's head at mode-set time (R-7); flips
  * with B_GPU_FLIP_VRR then refresh variably. Output 0 driven through the
  * classic hooks alone keeps a fixed refresh rate.
@@ -54,6 +59,7 @@ static const uint32_t kNvNoHead = ~(uint32_t)0;
 
 #include <atomic>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <Accelerant.h>
@@ -93,7 +99,10 @@ public:
 	NvMultiHead(const NvMultiHead &) = delete;
 	NvMultiHead &operator=(const NvMultiHead &) = delete;
 
-	uint32 Count() const {return (uint32)fOutputs.size();}
+	uint32 Count() const {return fCount.load(std::memory_order_acquire);}
+	// app_server's thread, before it reads the outputs (count_outputs):
+	// after a hot-plug event, adds DisplayPort MST displays that appeared.
+	void Refresh();
 	uint32 HardwareHeadCount() const;
 	// The classic hooks set a mode: output 0 is on the classic head again.
 	void ClassicModeSet();
@@ -136,6 +145,11 @@ public:
 private:
 	struct Output {
 		NVDpyId dpy;
+		// A DisplayPort MST display (NVKMS dynamic dpy). Its dpy id can go
+		// away on unplug; the output keeps its number and is reused for a
+		// display at the same DP address (dpAddress).
+		bool dynamic = false;
+		std::string dpAddress;
 		NvU32 headMask = 0;			// heads that can drive it
 		std::atomic<uint32> hwHead {kNoHead};
 		std::vector<NvKmsMode> modes;
@@ -157,6 +171,16 @@ private:
 		const NvKmsBitmap *frameBuffer);
 	void ApplyCursor(Output &out);
 	void QueryDynamic(NVDpyId dpy, NvKmsQueryDpyDynamicDataReply &reply);
+	void ScanDynamicDpys();
+	bool HasDpy(NVDpyId dpy) const;
+
+	// Outputs never move: fOutputs is reserved to kMaxOutputs, and fCount
+	// is published after an output is complete, so NvPresent's event thread
+	// can read HwHeadOf()/OutputOf() while app_server's thread adds MST
+	// outputs.
+	static const uint32 kMaxOutputs = 32;
+	std::atomic<uint32> fCount {0};
+	std::atomic<bool> fRescan {false};
 
 	Context fContext;
 	std::vector<std::unique_ptr<Output>> fOutputs;

@@ -33,8 +33,11 @@ NvMultiHead::NvMultiHead(const Context &context):
 		validDpys = params.reply.validDpys;
 	}
 
+	fOutputs.reserve(kMaxOutputs);
 	// Output 0 first, then the others in NVKMS's order.
 	auto add = [&](NVDpyId dpy) {
+		if (fOutputs.size() >= kMaxOutputs)
+			return;
 		auto out = std::make_unique<Output>();
 		out->dpy = dpy;
 		NvKmsQueryDpyStaticDataParams params {};
@@ -45,6 +48,7 @@ NvMultiHead::NvMultiHead(const Context &context):
 				sizeof(params)) >= 0)
 			out->headMask = params.reply.headMask;
 		fOutputs.push_back(std::move(out));
+		fCount.store((uint32)fOutputs.size(), std::memory_order_release);
 	};
 	add(fContext.classicDpy);
 	fOutputs[0]->hwHead = fContext.classicHwHead;
@@ -54,6 +58,10 @@ NvMultiHead::NvMultiHead(const Context &context):
 		if (!nvDpyIdsAreEqual(dpy, fContext.classicDpy))
 			add(dpy);
 	}
+
+	// MST displays already connected (NVKMS lists them per connector, not
+	// in validDpys).
+	ScanDynamicDpys();
 
 	fEventFd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 	if (fEventFd < 0) {
@@ -101,9 +109,111 @@ NvMultiHead::QueryDynamic(NVDpyId dpy, NvKmsQueryDpyDynamicDataReply &reply)
 	params->request.deviceHandle = fContext.kmsDev->Get();
 	params->request.dispHandle = fContext.disp;
 	params->request.dpyId = dpy;
-	CheckErrno(fContext.kms->Control(NVKMS_IOCTL_QUERY_DPY_DYNAMIC_DATA,
-		params.get(), sizeof(*params)));
+	if (fContext.kms->Control(NVKMS_IOCTL_QUERY_DPY_DYNAMIC_DATA,
+			params.get(), sizeof(*params)) < 0) {
+		// A dpy NVKMS no longer knows (an unplugged MST display): not
+		// connected, no EDID.
+		reply = {};
+		return;
+	}
 	reply = params->reply;
+}
+
+
+bool
+NvMultiHead::HasDpy(NVDpyId dpy) const
+{
+	for (uint32 i = 0; i < Count(); i++) {
+		if (nvDpyIdsAreEqual(fOutputs[i]->dpy, dpy))
+			return true;
+	}
+	return false;
+}
+
+
+// DisplayPort MST displays: NVKMS's dynamic dpys, listed per connector.
+// A new one takes the output of an earlier one at the same DP address when
+// that output is off and its own dpy is gone (the display was unplugged
+// and plugged in again), else a new output number. Called in app_server's
+// thread only.
+void
+NvMultiHead::ScanDynamicDpys()
+{
+	NvKmsQueryDispParams disp {};
+	disp.request.deviceHandle = fContext.kmsDev->Get();
+	disp.request.dispHandle = fContext.disp;
+	if (fContext.kms->Control(NVKMS_IOCTL_QUERY_DISP, &disp, sizeof(disp)) < 0)
+		return;
+
+	NVDpyIdList present = nvEmptyDpyIdList();
+	for (NvU32 c = 0; c < disp.reply.numConnectors
+			&& c < NVKMS_MAX_CONNECTORS_PER_DISP; c++) {
+		NvKmsQueryConnectorDynamicDataParams connector {};
+		connector.request.deviceHandle = fContext.kmsDev->Get();
+		connector.request.dispHandle = fContext.disp;
+		connector.request.connectorHandle = disp.reply.connectorHandles[c];
+		if (fContext.kms->Control(NVKMS_IOCTL_QUERY_CONNECTOR_DYNAMIC_DATA,
+				&connector, sizeof(connector)) < 0)
+			continue;
+		present = nvAddDpyIdListToDpyIdList(present,
+			connector.reply.dynamicDpyIdList);
+	}
+
+	for (NVDpyId dpy = nvNextDpyIdInDpyIdListUnsorted(nvInvalidDpyId(), present);
+			!nvDpyIdIsInvalid(dpy);
+			dpy = nvNextDpyIdInDpyIdListUnsorted(dpy, present)) {
+		if (HasDpy(dpy))
+			continue;
+		NvKmsQueryDpyStaticDataParams params {};
+		params.request.deviceHandle = fContext.kmsDev->Get();
+		params.request.dispHandle = fContext.disp;
+		params.request.dpyId = dpy;
+		if (fContext.kms->Control(NVKMS_IOCTL_QUERY_DPY_STATIC_DATA, &params,
+				sizeof(params)) < 0)
+			continue;
+		std::string address(params.reply.dpAddress,
+			strnlen(params.reply.dpAddress, sizeof(params.reply.dpAddress)));
+
+		Output *reuse = nullptr;
+		for (uint32 i = 1; i < Count(); i++) {
+			Output &out = *fOutputs[i];
+			if (out.dynamic && out.dpAddress == address
+				&& out.hwHead.load() == kNoHead
+				&& !nvDpyIdIsInDpyIdList(out.dpy, present)) {
+				reuse = &out;
+				break;
+			}
+		}
+		if (reuse != nullptr) {
+			reuse->dpy = dpy;
+			reuse->headMask = params.reply.headMask;
+			reuse->modesValid = false;
+			reuse->dpmsOff = false;
+			continue;
+		}
+		if (fOutputs.size() >= kMaxOutputs) {
+			debug_printf("[!] NvMultiHead: no output number left for MST "
+				"display %s\n", address.c_str());
+			continue;
+		}
+		auto out = std::make_unique<Output>();
+		out->dpy = dpy;
+		out->dynamic = true;
+		out->dpAddress = address;
+		out->headMask = params.reply.headMask;
+		fOutputs.push_back(std::move(out));
+		fCount.store((uint32)fOutputs.size(), std::memory_order_release);
+		debug_printf("nvidia_gsp: MST display %s is output %" B_PRIu32 "\n",
+			address.c_str(), Count() - 1);
+	}
+}
+
+
+void
+NvMultiHead::Refresh()
+{
+	if (fRescan.exchange(false))
+		ScanDynamicDpys();
 }
 
 
@@ -144,8 +254,14 @@ NvMultiHead::GetInfo(uint32 output, multi_head_info *info)
 	dpyStatic.request.deviceHandle = fContext.kmsDev->Get();
 	dpyStatic.request.dispHandle = fContext.disp;
 	dpyStatic.request.dpyId = out.dpy;
-	CheckErrno(fContext.kms->Control(NVKMS_IOCTL_QUERY_DPY_STATIC_DATA, &dpyStatic,
-		sizeof(dpyStatic)));
+	int staticResult = fContext.kms->Control(NVKMS_IOCTL_QUERY_DPY_STATIC_DATA,
+		&dpyStatic, sizeof(dpyStatic));
+	if (staticResult < 0 && out.dynamic) {
+		// An unplugged MST display: an empty DisplayPort output.
+		info->connector = B_CONNECTOR_DISPLAYPORT;
+		return B_OK;
+	}
+	CheckErrno(staticResult);
 	if (dpyStatic.reply.mobileInternal)
 		info->flags |= B_HEAD_INTERNAL;
 
@@ -347,7 +463,7 @@ NvMultiHead::HardwareHeadCount() const
 const NvKmsBitmap *
 NvMultiHead::FrameBufferOf(uint32 output) const
 {
-	if (output >= fOutputs.size())
+	if (output >= Count())
 		return nullptr;
 	const Output &out = *fOutputs[output];
 	if (out.mirrorOf != B_NO_SOURCE_OUTPUT)
@@ -842,7 +958,7 @@ NvMultiHead::ScanoutMemory(uint32 output, gpu_buffer_desc *desc)
 uint32
 NvMultiHead::HwHeadOf(uint32 output) const
 {
-	if (output >= fOutputs.size())
+	if (output >= Count())
 		return kNoHead;
 	return fOutputs[output]->hwHead.load();
 }
@@ -851,7 +967,7 @@ NvMultiHead::HwHeadOf(uint32 output) const
 uint32
 NvMultiHead::OutputOf(uint32 hwHead) const
 {
-	for (uint32 i = 0; i < fOutputs.size(); i++) {
+	for (uint32 i = 0; i < Count(); i++) {
 		if (fOutputs[i]->hwHead.load() == hwHead)
 			return i;
 	}
@@ -866,8 +982,11 @@ NvMultiHead::OutputOf(uint32 hwHead) const
 void
 NvMultiHead::Hotplug()
 {
-	for (auto &out : fOutputs)
-		out->modesValid = false;
+	for (uint32 i = 0; i < Count(); i++)
+		fOutputs[i]->modesValid = false;
+	// MST displays are added in app_server's thread (Refresh()), which
+	// reads the outputs again after the event.
+	fRescan = true;
 	if (fEventFd >= 0)
 		eventfd_write(fEventFd, 1);
 }
