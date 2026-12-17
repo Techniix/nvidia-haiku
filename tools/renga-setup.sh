@@ -143,17 +143,24 @@ done
 # The list is the set of required dependencies from a complete NVK
 # configure on Renga; a fresh install stopped at the first of them
 # (SPIRV-Tools, checked separately below).
-#   wayland-*            -Dplatforms=wayland (Mesa's WSI common code);
-#                        wayland-scanner.pc is in wayland_devel too
+#   wayland-client/-server  -Dplatforms=wayland (Mesa's WSI common code),
+#                        from Renga's renga_wayland, whose usual-name .pc
+#                        files are in $rengaWaylandPc (first in the path,
+#                        as Build.sh does): NVK must link
+#                        libwayland-client-renga, not HaikuPorts' library
+#   wayland-scanner      HaikuPorts' wayland_devel (generated code does not
+#                        depend on the transport)
 #   libelf               meson.build stops with "NVK requires libelf" without it
 # Build.sh also adds the deps.<arch> directories to Mesa's pkg-config path,
 # so look there too.
-pcPath="$deps/lib/pkgconfig:$deps/share/pkgconfig:$deps/develop/lib/pkgconfig"
+rengaWaylandPc=/boot/system/data/renga_wayland/pkgconfig
+pcPath="$rengaWaylandPc:$deps/lib/pkgconfig:$deps/share/pkgconfig:$deps/develop/lib/pkgconfig"
+[ -f "$rengaWaylandPc/wayland-client.pc" ] || missing+=(renga_wayland)
 pcMods=(
 	"libelf|devel:libelf"
 	"wayland-protocols >= 1.49|wayland_protocols"
-	"wayland-client >= 1.18|devel:libwayland_client"
-	"wayland-server >= 1.18|devel:libwayland_server"
+	"wayland-client >= 1.18|renga_wayland"
+	"wayland-server >= 1.18|renga_wayland"
 	"wayland-scanner|devel:libwayland_client"
 )
 if have pkg-config; then

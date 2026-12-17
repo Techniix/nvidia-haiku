@@ -194,8 +194,19 @@ if [ -n "$nvkDir" ] && grep -q "'nvk-nvrm-source-path'" "$nvkDir/meson.options" 
 	nvVersion="$(sed -n 's/^NVIDIA_VERSION *= *//p' "$nvTree/version.mk" | tr -d '[:space:]')"
 	nvkArgs+=(-Dnvk-nvrm-source-path="$nvTree" -Dnvk-nvrm-version="$nvVersion")
 fi
+# Wayland: NVK must link Renga's socket libwayland (libwayland-client-renga,
+# package renga_wayland), the one that speaks to Renga's compositor.
+# HaikuPorts' wayland_devel, installed for wayland-scanner, also has a
+# wayland-client.pc, and -Dpkg_config_path replaces PKG_CONFIG_PATH, so
+# Renga's .pc directory goes first here (PORTING.md, "Wayland compositor").
+rengaWaylandPc=/boot/system/data/renga_wayland/pkgconfig
+if [ ! -f "$rengaWaylandPc/wayland-client.pc" ]; then
+	echo "Build.sh: $rengaWaylandPc/wayland-client.pc is missing; install renga_wayland" >&2
+	echo "(tools/renga-setup.sh checks this)." >&2
+	exit 1
+fi
 buildProject mesa-nvk "${nvkArgs[@]}" \
-	-Dpkg_config_path="$clcDeps/share/pkgconfig:$clcDeps/lib/pkgconfig:/boot/data/packages/llvm-project/build-libclc.x86_64/install/share/pkgconfig:/boot/data/packages/SPIRV-LLVM-Translator/build.x86_64/install/lib/pkgconfig:/boot/data/packages/Vulkan/SPIRV-Tools/build.x86_64/install/lib/pkgconfig" \
+	-Dpkg_config_path="$rengaWaylandPc:$clcDeps/share/pkgconfig:$clcDeps/lib/pkgconfig:/boot/data/packages/llvm-project/build-libclc.x86_64/install/share/pkgconfig:/boot/data/packages/SPIRV-LLVM-Translator/build.x86_64/install/lib/pkgconfig:/boot/data/packages/Vulkan/SPIRV-Tools/build.x86_64/install/lib/pkgconfig" \
 	-Dgallium-drivers= \
 	-Dvulkan-drivers=nouveau \
 	-Dvideo-codecs=all_free,h264dec \
@@ -205,6 +216,22 @@ buildProject mesa-nvk "${nvkArgs[@]}" \
 	-Dglvnd=disabled \
 	-Dglx=disabled \
 	-Ddisplay-info=disabled
+# Two libwayland-client builds in one process break it (same symbols), and
+# only Renga's reaches its compositor: refuse a build that linked the other.
+nvkLib="$(find "$installDir" -name 'libvulkan_nouveau.so' -print -quit 2>/dev/null)"
+if [ -n "$nvkLib" ]; then
+	if command -v readelf >/dev/null; then
+		dyn="$(readelf -d "$nvkLib")"
+	else
+		dyn="$(objdump -p "$nvkLib")"
+	fi
+	needed="$(printf '%s\n' "$dyn" | grep -o 'libwayland-client[^] ]*' | sort -u | tr '\n' ' ')"
+	if [ -n "$needed" ] && [ "$needed" != "libwayland-client-renga.so.0 " ]; then
+		echo "Build.sh: $nvkLib needs ${needed% }, not Renga's libwayland-client-renga.so.0" >&2
+		exit 1
+	fi
+	needed="${needed% }"; echo "NVK links ${needed:-no libwayland-client}"
+fi
 # OpenGL is Renga's: its mesa package (26.3.0 or newer, R-20) has Zink, which
 # runs on NVK through the Vulkan loader. Quasar builds no Zink, libglvnd or
 # libEGL_mesa of its own; Renga's package guard (M-4) would refuse a package

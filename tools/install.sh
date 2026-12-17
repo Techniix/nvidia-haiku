@@ -107,7 +107,7 @@ remnantPatterns=(
 neededLibs=(
 	"libz.so.1 lib:libz"
 	"libzstd.so.1 lib:libzstd"
-	"libwayland-client.so.0 lib:libwayland_client"
+	"libwayland-client-renga.so.0 lib:libwayland_client_renga"
 	"libSPIRV-Tools.so lib:libSPIRV_Tools"
 	"libexpat.so.1 lib:libexpat"
 )
