@@ -125,6 +125,21 @@ public:
 	status_t MoveCursor(uint32 output, int32 x, int32 y);
 	status_t ShowCursor(uint32 output, bool visible);
 
+	// Gamma (R-11), every output, 0 included: size entries per channel
+	// (2 to kMaxGammaSize), 16-bit, for evenly spaced inputs from black to
+	// white. Resampled to NVKMS's 1024-entry output LUT, as nvidia-drm's
+	// legacy gamma is, and applied at the next vblank if the output is on;
+	// kept for its next mode set otherwise. red nullptr: no ramp (identity).
+	// Not in any hook table yet: Renga's MultiHead.h has no call for it
+	// (R-11, batch 20), so gamma_size stays 0 until it does.
+	static const uint32 kMaxGammaSize = 4096;
+	status_t SetGamma(uint32 output, const uint16 *red, const uint16 *green,
+		const uint16 *blue, uint32 size);
+	// The output's ramp for a SET_MODE or SET_LUT request on its head. A
+	// head NVKMS hands to another output keeps the old output's LUT, so
+	// every mode set says which one it wants.
+	void FillLut(uint32 output, NvKmsSetLutCommonParams &lut) const;
+
 	// The classic hooks changed the cursor image or hot spot: show the new
 	// one on every output 1.. that shows a cursor. surface 0: no image.
 	void SetCursorImage(NvKmsSurfaceHandle surface, int32 hotX, int32 hotY);
@@ -160,9 +175,11 @@ private:
 		bool dpmsOff = false;
 		bool cursorVisible = false;
 		int32 cursorX = 0, cursorY = 0;
+		std::unique_ptr<NvKmsLutRamps> gamma;	// nullptr: identity
 	};
 
 	Output *Extra(uint32 output);	// outputs 1.., else throws EINVAL
+	uint32 OutputIndex(const Output &out) const;
 	void LoadModes(Output &out);
 	bool ValidateMode(const Output &out, const NvKmsMode &mode);
 	uint32 PickHwHead(const Output &out) const;
@@ -189,4 +206,8 @@ private:
 	NvKmsSurfaceHandle fCursorSurface = 0;
 	int32 fCursorHotX = 0, fCursorHotY = 0;
 };
+
+// The accelerant's table (nullptr for clones), for calls no hook table
+// carries yet (SetGamma) and for tests.
+NvMultiHead *NvAccelerantMultiHead();
 

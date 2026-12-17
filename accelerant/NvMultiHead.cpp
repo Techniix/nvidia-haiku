@@ -288,8 +288,8 @@ NvMultiHead::GetInfo(uint32 output, multi_head_info *info)
 		info->flags |= B_HEAD_VRR;
 	if (dynamic.supportsHDR)
 		info->flags |= B_HEAD_HDR;
-	// RGB 4:4:4 is what the desktop scans out. gamma_size stays 0: Quasar
-	// offers no gamma interface yet (R-11).
+	// RGB 4:4:4 is what the desktop scans out. gamma_size stays 0 until
+	// Renga's table has a call for SetGamma() (R-11).
 	info->max_bpc = dynamic.supportedOutputColorFormats.rgb444.maxBpc;
 	info->width_mm = dynamic.physicalDimensions.widthInCM * 10;
 	info->height_mm = dynamic.physicalDimensions.heightInCM * 10;
@@ -505,6 +505,7 @@ NvMultiHead::SubmitMode(Output &out, uint32 hwHead, const NvKmsMode *mode,
 		layer.sizeIn.specified = true;
 		layer.sizeOut.val = layer.sizeIn.val;
 		layer.sizeOut.specified = true;
+		FillLut(OutputIndex(out), head.flip.lut);
 		// A modeset clears the cursor; carry this output's over.
 		if (out.cursorVisible && fCursorSurface != 0) {
 			head.flip.cursor.image.surfaceHandle[NVKMS_LEFT] = fCursorSurface;
@@ -731,6 +732,7 @@ NvMultiHead::SetConfiguration(const multi_head_config *configs, uint32 count,
 		// B_OUTPUT_CONFIG_ALLOW_VRR the head keeps a fixed refresh rate
 		// whatever the flips ask. Part of the test, since VRR can change
 		// what NVKMS accepts.
+		FillLut(i, head.flip.lut);
 		head.allowGsync = p.allowVrr;
 		head.allowAdaptiveSync = p.allowVrr
 			? NVKMS_ALLOW_ADAPTIVE_SYNC_ALL : NVKMS_ALLOW_ADAPTIVE_SYNC_DISABLED;
@@ -848,6 +850,79 @@ NvMultiHead::SetDpms(uint32 output, uint32 dpmsFlags)
 	CheckErrno(fContext.kms->Control(NVKMS_IOCTL_SET_DPY_ATTRIBUTE, &params,
 		sizeof(params)));
 	out.dpmsOff = dpmsFlags == B_DPMS_OFF;
+	return B_OK;
+}
+
+
+uint32
+NvMultiHead::OutputIndex(const Output &out) const
+{
+	for (uint32 i = 0; i < Count(); i++) {
+		if (fOutputs[i].get() == &out)
+			return i;
+	}
+	return kNoHead;
+}
+
+
+void
+NvMultiHead::FillLut(uint32 output, NvKmsSetLutCommonParams &lut) const
+{
+	const NvKmsLutRamps *ramps = output < Count() ? fOutputs[output]->gamma.get() : nullptr;
+	lut.output.specified = true;
+	lut.output.enabled = ramps != nullptr;
+	lut.output.pRamps = ramps != nullptr ? nvKmsPointerToNvU64(ramps) : 0;
+}
+
+
+status_t
+NvMultiHead::SetGamma(uint32 output, const uint16 *red, const uint16 *green,
+	const uint16 *blue, uint32 size)
+{
+	if (output >= Count())
+		return B_BAD_INDEX;
+	Output &out = *fOutputs[output];
+
+	std::unique_ptr<NvKmsLutRamps> ramps;
+	if (red != nullptr) {
+		if (green == nullptr || blue == nullptr || size < 2 || size > kMaxGammaSize)
+			return B_BAD_VALUE;
+		ramps = std::make_unique<NvKmsLutRamps>();
+		// Linear interpolation: entry i of NVKMS's LUT is input i / 1023.
+		const uint32 last = NVKMS_LUT_ARRAY_SIZE - 1;
+		auto resample = [&](const uint16 *in, NvU16 *outRamp) {
+			for (uint32 i = 0; i <= last; i++) {
+				uint64 pos = (uint64)i * (size - 1);	// in units of 1/last
+				uint32 k = (uint32)(pos / last);
+				uint32 frac = (uint32)(pos % last);
+				uint32 a = in[k];
+				uint32 b = k + 1 < size ? in[k + 1] : a;
+				outRamp[i] = (NvU16)((a * (last - frac) + b * frac + last / 2) / last);
+			}
+		};
+		resample(red, ramps->red);
+		resample(green, ramps->green);
+		resample(blue, ramps->blue);
+	}
+
+	uint32 hwHead = out.hwHead.load();
+	if (hwHead != kNoHead) {
+		NvKmsSetLutParams params {};
+		params.request.deviceHandle = fContext.kmsDev->Get();
+		params.request.dispHandle = fContext.disp;
+		params.request.head = hwHead;
+		params.request.common.output.specified = true;
+		params.request.common.output.enabled = ramps != nullptr;
+		params.request.common.output.pRamps =
+			ramps != nullptr ? nvKmsPointerToNvU64(ramps.get()) : 0;
+		if (fContext.kms->Control(NVKMS_IOCTL_SET_LUT, &params, sizeof(params)) < 0) {
+			int error = errno;
+			debug_printf("[!] NvMultiHead: SET_LUT on head %" B_PRIu32 " failed: %s\n",
+				hwHead, strerror(error));
+			return B_ERROR;
+		}
+	}
+	out.gamma = std::move(ramps);
 	return B_OK;
 }
 

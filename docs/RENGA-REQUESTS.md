@@ -1124,6 +1124,24 @@ ramp (SDL). **Driver side:** `display_hooks.set_gamma`, 16-bit entries,
 the Screen preferences and SDL's Haiku back end; app_server restores the
 saved ramp after a mode change or hot-plug.
 
+**Quasar, 2026-12-17:** the driver side is ready (`NvMultiHead::SetGamma`,
+Built and host-tested): any ramp size from 2 to 4096 per channel,
+resampled to NVKMS's 1024 entries, applied at the next vblank, kept per
+output across mode sets and head changes. What it needs from Renga is the
+call in `MultiHead.h`; with outputs numbered as in version 2, for example
+
+```c
+	/* size entries per channel, evenly spaced from black to white;
+	   red == NULL restores the identity ramp. */
+	status_t	(*set_output_gamma)(uint32 output, const uint16* red,
+					const uint16* green, const uint16* blue, uint32 size);
+```
+
+and `multi_head_info.gamma_size` is then reported as 1024 (the size that
+needs no resampling). The ramp is kept by the driver across mode sets in
+the same app_server; after an app_server restart NVKMS turns it off, so
+app_server restores it as proposed above.
+
 ### R-12 Overlay planes in app_server (P2)
 
 The interface is R-1 (planes, `B_GPU_PRESENT_SCALING` and

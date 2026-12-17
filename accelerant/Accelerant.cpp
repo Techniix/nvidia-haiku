@@ -436,6 +436,9 @@ void NvAccelerant::SetMode(const display_mode &mode, const NvKmsBitmap &framebuf
 		params.request.disp[0].head[0].flip.cursor.position = CursorOrigin();
 		params.request.disp[0].head[0].flip.cursor.positionSpecified = true;
 	}
+	// Output 0's gamma ramp (R-11), in case head 0 drove another output.
+	if (fMultiHead)
+		fMultiHead->FillLut(0, params.request.disp[0].head[0].flip.lut);
 
 	try {
 		CheckErrno(fKms.Control(NVKMS_IOCTL_SET_MODE, &params, sizeof(params)));
@@ -1045,6 +1048,12 @@ static bool HardwareCursorEnabled()
 static NvMultiHead *Multi()
 {
 	return NvAccelerant::Instance()->MultiHead();
+}
+
+
+NvMultiHead *NvAccelerantMultiHead()
+{
+	return Multi();
 }
 
 template<typename F>

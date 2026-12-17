@@ -35,6 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -55,6 +56,7 @@ extern "C" {
 #include "nv-haiku.h"
 #include "nvkms-haiku.h"
 #include "NvPresent.h"
+#include "NvMultiHead.h"
 
 
 static int sFailures = 0;
@@ -141,6 +143,24 @@ struct FakeKernel {
 	bool mst = false;
 	std::set<NvU32> mstDpys;
 	std::map<NvU32, std::string> mstAddress;
+
+	// Head 0's output LUT (gamma, R-11): what NVKMS last got for it, from
+	// SET_MODE or SET_LUT. lutSpecifiedInModeset counts SET_MODEs that said.
+	bool lutEnabled = false;
+	NvKmsLutRamps lut {};
+	int setLutCalls = 0;
+	int lutSpecifiedInModeset = 0;
+	bool RecordLut(const NvKmsSetOutputLutParams &o)
+	{
+		if (!o.specified)
+			return true;
+		if (o.enabled && o.pRamps == 0)
+			return false;	// nvValidateSetLutCommonParams
+		lutEnabled = o.enabled;
+		if (o.enabled)
+			lut = *(const NvKmsLutRamps*)(uintptr_t)o.pRamps;
+		return true;
+	}
 
 	int Handle() { return ++nextHandle; }
 
@@ -453,6 +473,12 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 					return -1;
 				}
 			}
+			if (!RecordLut(head.flip.lut.output)) {
+				errno = EINVAL;
+				return -1;
+			}
+			if (head.flip.lut.output.specified)
+				lutSpecifiedInModeset++;
 			modesets++;
 			if (head.flip.cursor.imageSpecified)
 				modesetsWithCursor++;
@@ -461,6 +487,15 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			cursor = newCursor;
 			cursorX = head.flip.cursor.positionSpecified ? head.flip.cursor.position.x : 0;
 			cursorY = head.flip.cursor.positionSpecified ? head.flip.cursor.position.y : 0;
+			return 0;
+		}
+		case NVKMS_IOCTL_SET_LUT: {
+			auto p = (NvKmsSetLutParams*)arg;
+			setLutCalls++;
+			if (p->request.head != 0 || !RecordLut(p->request.common.output)) {
+				errno = EINVAL;
+				return -1;
+			}
 			return 0;
 		}
 		case NVKMS_IOCTL_SET_CURSOR_IMAGE: {
@@ -1146,6 +1181,94 @@ static void TestMultiHeadMst()
 		"MST test failed (status %#x)", status);
 }
 
+static void TestGamma()
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		FakeKernel &k = sKernel;
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		NvMultiHead *mh = NvAccelerantMultiHead();
+		CHECK(mh != nullptr, "no multi-head table");
+		if (mh == nullptr)
+			_exit(1);
+		SetDisplayMode(h);
+		CHECK(k.lutSpecifiedInModeset == 1 && !k.lutEnabled,
+			"mode set without a ramp: specified %d, enabled %d",
+			k.lutSpecifiedInModeset, k.lutEnabled);
+
+		// 256 entries: red inverted, green identity, blue a constant.
+		uint16 r[256], g[256], b[256];
+		for (int i = 0; i < 256; i++) {
+			r[i] = (uint16)(65535 - i * 257);
+			g[i] = (uint16)(i * 257);
+			b[i] = 0x8000;
+		}
+		CHECK(mh->SetGamma(0, r, g, b, 256) == B_OK, "SetGamma 256");
+		CHECK(k.setLutCalls == 1 && k.lutEnabled, "SET_LUT not sent or not enabled");
+		CHECK(k.lut.red[0] == 65535 && k.lut.red[1023] == 0, "red ends %u %u",
+			k.lut.red[0], k.lut.red[1023]);
+		int worst = 0;
+		for (int i = 0; i < 1024; i++) {
+			int want = (int)((i * 65535 + 511) / 1023);
+			worst = std::max(worst, std::abs((int)k.lut.green[i] - want));
+		}
+		CHECK(worst <= 1, "identity ramp resampled off by up to %d", worst);
+		CHECK(k.lut.blue[0] == 0x8000 && k.lut.blue[700] == 0x8000, "constant ramp");
+		bool monotonic = true;
+		for (int i = 1; i < 1024; i++)
+			monotonic = monotonic && k.lut.red[i] <= k.lut.red[i - 1];
+		CHECK(monotonic, "decreasing ramp not monotonic after resampling");
+
+		// The next mode set carries it.
+		k.lutEnabled = false;
+		SetDisplayMode(h);
+		CHECK(k.lutEnabled && k.lut.red[0] == 65535, "mode set dropped the ramp");
+
+		// Two entries: a straight line.
+		uint16 two[2] = {0, 65535};
+		CHECK(mh->SetGamma(0, two, two, two, 2) == B_OK, "SetGamma 2");
+		CHECK(k.lut.red[0] == 0 && k.lut.red[1023] == 65535
+			&& std::abs((int)k.lut.red[512] - 32800) <= 1, "2-entry ramp: %u",
+			k.lut.red[512]);
+
+		// A refused SET_LUT keeps the previous ramp for later mode sets.
+		k.failKmsOnce.insert(NVKMS_IOCTL_SET_LUT);
+		CHECK(mh->SetGamma(0, r, g, b, 256) != B_OK, "failed SET_LUT reported OK");
+		SetDisplayMode(h);
+		CHECK(k.lutEnabled && k.lut.red[0] == 0, "refused ramp used at the next mode set");
+
+		// Bad arguments change nothing.
+		int calls = k.setLutCalls;
+		CHECK(mh->SetGamma(0, r, g, b, 1) == B_BAD_VALUE, "size 1 accepted");
+		CHECK(mh->SetGamma(0, r, g, b, NvMultiHead::kMaxGammaSize + 1) == B_BAD_VALUE,
+			"oversized ramp accepted");
+		CHECK(mh->SetGamma(0, r, nullptr, b, 256) == B_BAD_VALUE, "missing channel accepted");
+		CHECK(mh->SetGamma(99, r, g, b, 256) == B_BAD_INDEX, "output 99 accepted");
+		CHECK(k.setLutCalls == calls, "a refused call reached NVKMS");
+
+		// Reset.
+		CHECK(mh->SetGamma(0, nullptr, nullptr, nullptr, 0) == B_OK, "reset");
+		CHECK(!k.lutEnabled, "reset left the LUT on");
+		SetDisplayMode(h);
+		CHECK(!k.lutEnabled, "mode set after reset turned the LUT on");
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"gamma test failed (status %#x)", status);
+}
+
 static void TestDisabledBySettings()
 {
 	// The hooks read the setting once per process; run this in a child.
@@ -1173,6 +1296,7 @@ int main()
 	TestCleanupFailures();
 	TestHardwareCursor();
 	TestMultiHeadMst();
+	TestGamma();
 
 	FakeKernel &k = sKernel;
 	CHECK(k.objects.empty(), "%zu RM objects left after uninit", k.objects.size());
