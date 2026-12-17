@@ -17,6 +17,9 @@
  *      Hardware video decoding (experimental) -> video_decode in
  *        ~/config/settings/quasar/nvk (NVK's Vulkan Video; programs started
  *        afterwards; NVK_EXPERIMENTAL, when set, overrides it).
+ *      Image compression (experimental) -> image_compression in the same
+ *        file (NVK's compressible PTE kinds with RM's compression tags;
+ *        programs started afterwards; NVK_NVRM_COMPRESSION overrides it).
  *
  * Copyright 2026, Quasar contributors. MIT licence.
  */
@@ -101,6 +104,7 @@ struct Settings {
 	bool hardwareCursor = true;
 	bool verbose = false;
 	bool videoDecode = false;
+	bool imageCompression = false;
 
 	static std::string NvkPath() { return UserSettingsPath("quasar/nvk"); }
 	static std::string DriverPath()
@@ -118,6 +122,7 @@ struct Settings {
 		hardwareCursor = driver.GetBool("hardware_cursor", true);
 		verbose = driver.GetBool("verbose", false);
 		videoDecode = nvk.GetBool("video_decode", false);
+		imageCompression = nvk.GetBool("image_compression", false);
 	}
 
 	bool Save() const
@@ -128,6 +133,7 @@ struct Settings {
 		nvk.Set("hang_timeout",
 			std::to_string(hangRecovery ? hangTimeout : 0));
 		nvk.Set("video_decode", videoDecode ? "true" : "false");
+		nvk.Set("image_compression", imageCompression ? "true" : "false");
 		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
 		driver.Set("verbose", verbose ? "true" : "false");
 		return nvk.Save(NvkPath()) && driver.Save(DriverPath());
@@ -136,14 +142,15 @@ struct Settings {
 	bool IsDefault() const
 	{
 		return hangRecovery && hangTimeout == kDefaultHangTimeout
-			&& hardwareCursor && !verbose && !videoDecode;
+			&& hardwareCursor && !verbose && !videoDecode && !imageCompression;
 	}
 
 	bool operator==(const Settings &o) const
 	{
 		return hangRecovery == o.hangRecovery && hangTimeout == o.hangTimeout
 			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose
-			&& videoDecode == o.videoDecode;
+			&& videoDecode == o.videoDecode
+			&& imageCompression == o.imageCompression;
 	}
 };
 
@@ -246,6 +253,12 @@ public:
 			"H.264 through Vulkan Video, for the Media Kit and other "
 			"programs. Applies to programs started afterwards.");
 
+		fImageCompression = new BCheckBox("compression",
+			"Image compression (experimental)", new BMessage(kMsgChanged));
+		BStringView *compressionNote = new BStringView("compressionNote",
+			"Compresses render targets in video memory for speed. Applies "
+			"to programs started afterwards.");
+
 		fHardwareCursor = new BCheckBox("cursor", "Hardware mouse cursor",
 			new BMessage(kMsgChanged));
 		BStringView *cursorNote = new BStringView("cursorNote",
@@ -258,8 +271,8 @@ public:
 
 		BFont small(be_plain_font);
 		small.SetSize(small.Size() * 0.9f);
-		for (BStringView *note : {hangNote, hangNote2, videoNote, cursorNote,
-				verboseNote})
+		for (BStringView *note : {hangNote, hangNote2, videoNote,
+				compressionNote, cursorNote, verboseNote})
 			note->SetFont(&small);
 
 		fDefaults = new BButton("Defaults", new BMessage(kMsgDefaults));
@@ -278,6 +291,11 @@ public:
 			.AddGroup(B_VERTICAL, 0)
 				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
 				.Add(videoNote)
+			.End()
+			.Add(fImageCompression)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(compressionNote)
 			.End()
 			.Add(fHardwareCursor)
 			.AddGroup(B_VERTICAL, 0)
@@ -304,8 +322,8 @@ public:
 	{
 		BView::AttachedToWindow();
 		for (BControl *control : std::initializer_list<BControl *>{
-				fHangRecovery, fHangTimeout, fVideoDecode, fHardwareCursor,
-				fVerbose,
+				fHangRecovery, fHangTimeout, fVideoDecode, fImageCompression,
+				fHardwareCursor, fVerbose,
 				fDefaults, fRevert})
 			control->SetTarget(this);
 		Show(fCurrent);
@@ -324,6 +342,8 @@ public:
 				fCurrent.hardwareCursor = fHardwareCursor->Value() == B_CONTROL_ON;
 				fCurrent.verbose = fVerbose->Value() == B_CONTROL_ON;
 				fCurrent.videoDecode = fVideoDecode->Value() == B_CONTROL_ON;
+				fCurrent.imageCompression
+					= fImageCompression->Value() == B_CONTROL_ON;
 				Apply();
 				break;
 			case kMsgDefaults:
@@ -362,6 +382,8 @@ private:
 		fHardwareCursor->SetValue(s.hardwareCursor ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVerbose->SetValue(s.verbose ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVideoDecode->SetValue(s.videoDecode ? B_CONTROL_ON : B_CONTROL_OFF);
+		fImageCompression->SetValue(
+			s.imageCompression ? B_CONTROL_ON : B_CONTROL_OFF);
 		fDefaults->SetEnabled(!s.IsDefault());
 		fRevert->SetEnabled(!(s == fOriginal));
 	}
@@ -371,6 +393,7 @@ private:
 	BCheckBox *fHardwareCursor;
 	BCheckBox *fVerbose;
 	BCheckBox *fVideoDecode;
+	BCheckBox *fImageCompression;
 	BButton *fDefaults;
 	BButton *fRevert;
 	Settings fOriginal;
