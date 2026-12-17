@@ -1594,8 +1594,7 @@ int NV_API_CALL nv_start_rc_timer(
 )
 {
     TRACE("nv_start_rc_timer()\n");
-    // TODO
-    return 0;
+    return NvHaikuBaseDevice::FromNv(nv)->StartRcTimer();
 }
 
 int NV_API_CALL nv_stop_rc_timer(
@@ -1603,8 +1602,7 @@ int NV_API_CALL nv_stop_rc_timer(
 )
 {
     TRACE("nv_stop_rc_timer()\n");
-    // TODO
-    return 0;
+    return NvHaikuBaseDevice::FromNv(nv)->StopRcTimer();
 }
 
 

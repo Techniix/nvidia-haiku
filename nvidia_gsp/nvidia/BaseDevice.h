@@ -4,6 +4,7 @@
 #include <OS.h>
 #include <AutoDeleterOS.h>
 #include <lock.h>
+#include <condition_variable.h>
 
 #include "Drivers_cpp.h"
 
@@ -36,6 +37,20 @@ public:
 
 	static inline NvHaikuBaseDevice *FromNv(nv_state_t *nv) {return static_cast<NvHaikuBaseDevice*>(nv->os_state);}
 	inline nv_state_t *Nv() {return &fNvState;}
+
+	// RM's once-a-second callbacks (nv_start_rc_timer/nv_stop_rc_timer):
+	// its channel watchdog, GSP log polling and the GPU presence check.
+	int StartRcTimer();
+	int StopRcTimer();
+
+private:
+	static status_t RcTimerEntry(void *arg);
+	void RcTimerLoop();
+
+	spinlock fRcTimerLock = B_SPINLOCK_INITIALIZER;
+	ConditionVariable fRcTimerCondition;
+	thread_id fRcTimerThread = -1;
+	bool fRcTimerQuit = false;
 };
 
 

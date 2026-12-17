@@ -30,11 +30,86 @@ NvHaikuBaseDevice::NvHaikuBaseDevice()
 	dprintf("+NvHaikuBaseDevice()\n");
 
 	fNvState.os_state = this;
+	fRcTimerCondition.Init(this, "nvidia rc timer");
+}
+
+
+// Linux runs rm_run_rc_callback() from a kernel timer every second and
+// stops re-arming it when the callback fails (the GPU is gone, or RM has
+// disabled the timer). Here a thread does the same: the callback only
+// try-locks RM's GPU lock and semaphore (osRun1HzCallbacksNow), so it
+// never waits on a lock that StopRcTimer()'s caller holds, and joining the
+// thread cannot deadlock.
+int NvHaikuBaseDevice::StartRcTimer()
+{
+	if (fNvState.rc_timer_enabled)
+		return -1;
+
+	fRcTimerQuit = false;
+	fRcTimerThread = spawn_kernel_thread(&RcTimerEntry, "nvidia rc timer",
+		B_NORMAL_PRIORITY, this);
+	if (fRcTimerThread < B_OK) {
+		dprintf("nvidia_gsp: can't spawn the rc timer thread: %s\n",
+			strerror(fRcTimerThread));
+		fRcTimerThread = -1;
+		return -1;
+	}
+	fNvState.rc_timer_enabled = 1;
+	resume_thread(fRcTimerThread);
+	return 0;
+}
+
+
+int NvHaikuBaseDevice::StopRcTimer()
+{
+	if (!fNvState.rc_timer_enabled)
+		return -1;
+
+	fNvState.rc_timer_enabled = 0;
+	{
+		InterruptsSpinLocker locker(&fRcTimerLock);
+		fRcTimerQuit = true;
+		fRcTimerCondition.NotifyAll();
+	}
+	status_t result;
+	wait_for_thread(fRcTimerThread, &result);
+	fRcTimerThread = -1;
+	return 0;
+}
+
+
+status_t NvHaikuBaseDevice::RcTimerEntry(void *arg)
+{
+	static_cast<NvHaikuBaseDevice*>(arg)->RcTimerLoop();
+	return B_OK;
+}
+
+
+void NvHaikuBaseDevice::RcTimerLoop()
+{
+	for (;;) {
+		{
+			InterruptsSpinLocker locker(&fRcTimerLock);
+			if (fRcTimerQuit)
+				return;
+			ConditionVariableEntry entry;
+			fRcTimerCondition.Add(&entry);
+			locker.Unlock();
+			entry.Wait(B_RELATIVE_TIMEOUT, 1000000);
+		}
+		if (fRcTimerQuit)
+			return;
+		if (rm_run_rc_callback(nullptr, &fNvState) != NV_OK)
+			return;
+	}
 }
 
 NvHaikuBaseDevice::~NvHaikuBaseDevice()
 {
 	dprintf("-NvHaikuBaseDevice()\n");
+	// RM stops it when it disables the adapter; never leave the thread
+	// running on freed state.
+	StopRcTimer();
 }
 
 
