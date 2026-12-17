@@ -21,7 +21,7 @@ static inline uint32 CalcRefreshRate(const display_timing &haikuModeTimings)
 
 static inline display_timing ToHaikuModeTimings(const NvModeTimings &nvKmsModeTimings) {
 	display_timing haikuModeTimings {
-		.pixel_clock  = nvKmsModeTimings.pixelClockHz / 1000,
+		.pixel_clock  = (uint32)(nvKmsModeTimings.pixelClockHz / 1000),
 		.h_display    = nvKmsModeTimings.hVisible,
 		.h_sync_start = nvKmsModeTimings.hSyncStart,
 		.h_sync_end   = nvKmsModeTimings.hSyncEnd,
@@ -30,10 +30,10 @@ static inline display_timing ToHaikuModeTimings(const NvModeTimings &nvKmsModeTi
 		.v_sync_start = nvKmsModeTimings.vSyncStart,
 		.v_sync_end   = nvKmsModeTimings.vSyncEnd,
 		.v_total      = nvKmsModeTimings.vTotal,
-		.flags        =
+		.flags        = (uint32)(
 			(nvKmsModeTimings.interlaced ? B_TIMING_INTERLACED : 0) |
 			(nvKmsModeTimings.hSyncPos ? B_POSITIVE_HSYNC : 0) |
-			(nvKmsModeTimings.vSyncPos ? B_POSITIVE_VSYNC : 0),
+			(nvKmsModeTimings.vSyncPos ? B_POSITIVE_VSYNC : 0)),
 	};
 	return haikuModeTimings;
 }

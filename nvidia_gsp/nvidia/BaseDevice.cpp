@@ -194,7 +194,7 @@ NvHaikuBaseDeviceHandle *NvHaikuBaseDeviceHandle::FromFd(int fd)
 	// TODO: check that FD is Nvidia device
 
 	NvHaikuBaseDeviceHandle *handle {};
-	if (user_fd_kernel_ioctl(fd, NV_HAIKU_BASE + NV_HAIKU_GET_COOKIE, &handle, sizeof(handle)) < 0) {
+	if (user_fd_kernel_ioctl(fd, (uint32)NV_HAIKU_BASE + NV_HAIKU_GET_COOKIE, &handle, sizeof(handle)) < 0) {
 		return nullptr;
 	}
 	return handle;
@@ -347,7 +347,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 		case NV_HAIKU_MAP: {
 			nv_haiku_map_params params;
 			if (len != sizeof(params)) {
-				dprintf("[!] len != sizeof(params): %" B_PRIu32 ", %" B_PRIuSIZE "\n", len, sizeof(params));
+				dprintf("[!] len != sizeof(params): %" B_PRIuSIZE ", %" B_PRIuSIZE "\n", len, sizeof(params));
 				return EINVAL;
 			}
 			if (!IS_USER_ADDRESS(data)) {
@@ -414,7 +414,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 				vm_set_area_memory_type(area.Get(), alloc->physBase, haikuCacheType);
 			} else {
 				if (fMmapContext.memArea.numRanges == 0 || fMmapContext.memArea.numRanges > (uint64)UINT32_MAX) {
-					dprintf("[!] fMmapContext.memArea is invalid, numRanges: %" B_PRIu64 "\n", fMmapContext.memArea.numRanges);
+					dprintf("[!] fMmapContext.memArea is invalid, numRanges: %" B_PRIu64 "\n", (uint64)fMmapContext.memArea.numRanges);
 					return EINVAL;
 				}
 				if (fMmapContext.memArea.numRanges == 1) {

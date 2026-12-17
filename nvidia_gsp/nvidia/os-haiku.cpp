@@ -955,22 +955,27 @@ NV_STATUS NV_API_CALL os_acquire_rwlock_write(void *pRwLock)
     return NV_OK;
 }
 
+// Conditional acquires (portSyncRwLockAcquire*Conditional). RM uses them
+// only for the API lock with API_LOCK_FLAGS_COND_ACQUIRE, which nothing
+// passes in this release (osApiLockAcquireConfigureFlags adds nothing), so
+// they are not reached; they used to panic. A conditional acquire may fail,
+// and its caller then treats the lock as busy (NV_ERR_TIMEOUT_RETRY).
 NV_STATUS NV_API_CALL os_cond_acquire_rwlock_read(void *pRwLock)
 {
     os_rwlock_t *os_rwlock = (os_rwlock_t *)pRwLock;
 
-    panic("[!] os_cond_acquire_rwlock_read: not implemented\n");
+    // A zero relative timeout: take it only if no writer holds or waits.
+    if (rw_lock_read_lock_with_timeout(os_rwlock, B_RELATIVE_TIMEOUT, 0) != B_OK)
+        return NV_ERR_TIMEOUT_RETRY;
 
     return NV_OK;
 }
 
-NV_STATUS NV_API_CALL os_cond_acquire_rwlock_write(void *pRwLock)
+NV_STATUS NV_API_CALL os_cond_acquire_rwlock_write(void *)
 {
-    os_rwlock_t *os_rwlock = (os_rwlock_t *)pRwLock;
-
-    panic("[!] os_cond_acquire_rwlock_write: not implemented\n");
-
-    return NV_OK;
+    // Haiku's kernel rw_lock has no non-blocking write acquire: report it
+    // busy, which a conditional acquire allows.
+    return NV_ERR_TIMEOUT_RETRY;
 }
 
 void NV_API_CALL os_release_rwlock_read(void *pRwLock)
@@ -992,7 +997,6 @@ void NV_API_CALL os_release_rwlock_write(void *pRwLock)
 
 void* NV_API_CALL os_alloc_semaphore(NvU32 initialValue)
 {
-	NV_STATUS rmStatus;
 	ObjectDeleter<os_semaphore_t> os_sema(new(std::nothrow) os_semaphore_t);
 	if (os_sema.IsSet()) {
 		os_sema->sem.SetTo(create_sem(initialValue, "os_semaphore_t"));
@@ -1974,7 +1978,8 @@ void NV_API_CALL nv_i2c_del_adapter(nv_state_t *nv, void *data)
 // release this driver is built from (nvUnixVersion.h).
 #define NV_FIRMWARE_PATH_FOR_FILENAME(name) "/firmware/nvidia/" NV_VERSION_STRING "/" name
 
-static void HexDump(uint8 *data, uint32 size)
+// For debugging firmware loading.
+[[maybe_unused]] static void HexDump(uint8 *data, uint32 size)
 {
 	char line[256];
 	char *lineEnd = line;
