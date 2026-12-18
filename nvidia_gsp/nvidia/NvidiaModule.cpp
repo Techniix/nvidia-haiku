@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdio.h>
+#include <atomic>
 #include <new>
 
 #include <drivers/KernelExport.h>
@@ -40,11 +41,35 @@ void nvidia_module_uninit()
 	NvHaikuDriver::Instance().~NvHaikuDriver();
 }
 
+/*!	The GPUs this driver drives, for NVKMS (its KAPI lists them through
+	this), as Linux's nvidia_modeset_enumerate_gpus(): gpu_info has
+	NV_MAX_GPUS entries, and more GPUs than that report none. The device
+	list is fixed once the driver is up, and the modeset module holds this
+	one while it runs, so no lock is needed.
+*/
 static NvU32 nvidia_module_enumerate_gpus(nv_gpu_info_t *gpu_info)
 {
 	NV_HAIKU_TRACE("enumerate_gpus()\n");
-	// TODO: implement
-	return 0;
+
+	NvHaikuDriver &driver = NvHaikuDriver::Instance();
+	uint32 count = driver.DeviceCount();
+	if (count > NV_MAX_GPUS) {
+		dprintf("nvidia_gsp: more than %d GPUs found\n", NV_MAX_GPUS);
+		return 0;
+	}
+
+	for (uint32 i = 0; i < count; i++) {
+		nv_state_t *nv = driver.DeviceAt(i)->Nv();
+		gpu_info[i] = {};
+		gpu_info[i].gpu_id = nv->gpu_id;
+		gpu_info[i].pci_info.domain = nv->pci_info.domain;
+		gpu_info[i].pci_info.bus = nv->pci_info.bus;
+		gpu_info[i].pci_info.slot = nv->pci_info.slot;
+		gpu_info[i].pci_info.function = nv->pci_info.function;
+		// Linux's struct device; nothing on Haiku reads it.
+		gpu_info[i].os_device_ptr = nullptr;
+	}
+	return count;
 }
 
 int nvidia_module_open_gpu(NvU32 gpu_id)
@@ -87,11 +112,22 @@ void nvidia_module_op(void *ops_cmd)
 	rm_kernel_rmapi_op(nullptr, ops_cmd);
 }
 
+// NVKMS's suspend and resume callbacks, for the suspend path (Renga F-37).
+static std::atomic<const nvidia_modeset_callbacks_t *> sModesetCallbacks;
+
+/*!	As Linux's nvidia_modeset_set_callbacks(): NVKMS sets them once and
+	clears them once; setting twice or clearing unset ones is refused.
+*/
 int nvidia_module_set_callbacks(const nvidia_modeset_callbacks_t *cb)
 {
 	NV_HAIKU_TRACE("set_callbacks()\n");
-	// TODO: implement
-	return 1;
+
+	const nvidia_modeset_callbacks_t *expected = cb != nullptr ? nullptr : sModesetCallbacks.load();
+	if (cb == nullptr && expected == nullptr)
+		return -EINVAL;
+	if (!sModesetCallbacks.compare_exchange_strong(expected, cb))
+		return -EINVAL;
+	return 0;
 }
 
 
