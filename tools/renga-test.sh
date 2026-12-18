@@ -87,8 +87,10 @@ with_timeout() {
 # step <name> <seconds> <command...>: run, record the result in summary.txt.
 # With SKIP_STATUS=<n> set for the call, exit status n is the program's
 # "nothing to check here" (a probe without a display): SKIPPED, not FAIL.
+# With STATUS3_NOTE=<text>, a FAIL(3) line says what the program's exit 3
+# means (a feature the driver did not offer), so the summary reads alone.
 step() {
-	local name=$1 limit=$2 skip=${SKIP_STATUS:-}
+	local name=$1 limit=$2 skip=${SKIP_STATUS:-} note3=${STATUS3_NOTE:-}
 	shift 2
 	say "$name"
 	with_timeout "$limit" "$report/$name.txt" "$@"
@@ -100,6 +102,7 @@ step() {
 	case $status in
 		0)   echo "PASS     $name" >>"$report/summary.txt" ;;
 		124) echo "TIMEOUT  $name (${limit}s)" >>"$report/summary.txt" ;;
+		3)   echo "FAIL(3) $name${note3:+ ($note3)}" >>"$report/summary.txt" ;;
 		*)   echo "FAIL($status) $name" >>"$report/summary.txt" ;;
 	esac
 	return $status
@@ -348,14 +351,18 @@ do_run() {
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
 			probe_matrix vk-binary-wait-reuse.immediate 120 "$t/vk-binary-wait-reuse" --no-thread
 			# SYNC_FD export/import on the kernel's fences (R-18). Exit 3
-			# (shown as FAIL(3)) means the driver offered no SYNC_FD.
-			NVK_NVRM_DEBUG=1 step vk-sync-fd 120 "$t/vk-sync-fd"
+			# means the driver offered no SYNC_FD: a failure here, since
+			# this driver offers it.
+			NVK_NVRM_DEBUG=1 STATUS3_NOTE="the driver offered no SYNC_FD" \
+				step vk-sync-fd 120 "$t/vk-sync-fd"
 			# VK_EXT_map_memory_placed on every host-visible memory type
 			# (Wine WoW64's use). FAIL(3): the extension is not offered.
-			NVK_NVRM_DEBUG=1 step vk-map-placed 120 "$t/vk-map-placed"
+			NVK_NVRM_DEBUG=1 STATUS3_NOTE="VK_EXT_map_memory_placed or its features not offered" \
+				step vk-map-placed 120 "$t/vk-map-placed"
 			# Memory and a semaphore shared between two processes through
 			# opaque descriptors (RM objects on nvidiactl, not dma-bufs).
-			NVK_NVRM_DEBUG=1 step vk-external-share 120 "$t/vk-external-share"
+			NVK_NVRM_DEBUG=1 STATUS3_NOTE="external memory descriptors not offered" \
+				step vk-external-share 120 "$t/vk-external-share"
 			# A Wayland window from NVK through Renga's compositor (wl_shm
 			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
 			# or no NVK presentation support; FAIL(2) a hang.
@@ -364,6 +371,7 @@ do_run() {
 				# presents, for the zero-copy before/after comparison.
 				XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/boot/system/var/run/user/$(id -u)}" \
 					QUASAR_FRAMETIMES=120 \
+					STATUS3_NOTE="no Wayland display, no NVK device or no presentation support; see the output" \
 					step vk-wayland-present 120 "$t/vk-wayland-present"
 			fi
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
