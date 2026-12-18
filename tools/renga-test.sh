@@ -348,16 +348,23 @@ do_run() {
 	# package's manifest; the loader reads VK_DRIVER_FILES, older ones
 	# VK_ICD_FILENAMES. Set before --skip-tests is looked at, so the probes,
 	# OBS and --video get it too.
-	local nvkIcd="" d
-	for d in /boot/system/add-ons/vulkan/icd.d /boot/home/config/add-ons/vulkan/icd.d \
-			/boot/system/non-packaged/add-ons/vulkan/icd.d \
-			/boot/home/config/non-packaged/add-ons/vulkan/icd.d; do
-		nvkIcd="$(ls "$d"/nouveau_icd.*.json 2>/dev/null | head -1)"
-		[ -n "$nvkIcd" ] && break
+	# Home first: the quasar package installs there (pkgman install --home)
+	# and tools/install.sh into home's non-packaged folder. Another NVK in
+	# the system folders (a nebula left behind) must not be the one tested.
+	local nvkIcd="" d f all=()
+	for d in /boot/home/config/add-ons/vulkan/icd.d \
+			/boot/home/config/non-packaged/add-ons/vulkan/icd.d \
+			/boot/system/add-ons/vulkan/icd.d \
+			/boot/system/non-packaged/add-ons/vulkan/icd.d; do
+		for f in "$d"/nouveau_icd.*.json; do
+			[ -e "$f" ] && all+=("$f")
+		done
 	done
+	nvkIcd="${all[0]:-}"
 	if [ -n "$nvkIcd" ]; then
 		export VK_DRIVER_FILES="$nvkIcd" VK_ICD_FILENAMES="$nvkIcd"
 		echo "NOTE     GPU tests use NVK only ($nvkIcd)" >>"$report/summary.txt"
+		[ ${#all[@]} -gt 1 ] && echo "NOTE     more than one NVK is installed; the others are not tested: ${all[*]:1}" >>"$report/summary.txt"
 	else
 		echo "FAIL     nvk-manifest (no nouveau_icd.*.json installed: the Vulkan tests would run on whatever driver is there)" >>"$report/summary.txt"
 	fi
