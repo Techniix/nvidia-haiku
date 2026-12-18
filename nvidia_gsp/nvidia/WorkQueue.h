@@ -28,12 +28,16 @@ public:
 	// fail with B_NOT_INITIALIZED.
 	void Shutdown();
 
+	// Queues an RM work item (rm_execute_work_item).
 	status_t Enqueue(void *data);
+	// Queues any call; for the driver's queues that are not RM's.
+	status_t Call(void (*function)(void *), void *data);
 	status_t Flush(bool isUnload);
 	bool IsUnloadFlushOngoing() const {return fUnloadFlushOngoing;}
 
 private:
 	struct Item: DoublyLinkedListLinkImpl<Item> {
+		void (*function)(void *);
 		void *data;
 	};
 	typedef DoublyLinkedList<Item> ItemList;

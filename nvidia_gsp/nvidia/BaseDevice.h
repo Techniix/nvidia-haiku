@@ -5,14 +5,28 @@
 #include <AutoDeleterOS.h>
 #include <lock.h>
 #include <condition_variable.h>
+#include <util/DoublyLinkedList.h>
 
 #include "Drivers_cpp.h"
 
 #include "nv-include.h"
 #include "nv-haiku.h"
 
+struct file_descriptor;
 struct select_sync_pool;
 struct syncobj_file;
+class NvHaikuBaseDeviceHandle;
+
+
+/*!	RM's per-descriptor state and the handle that owns it. RM owns
+	nvfp.ctl_nvfp_priv (NV_ESC_REGISTER_FD keeps a descriptor reference
+	there), so the way back from an nvfp to its handle is this struct, as
+	Linux's nv_linux_file_private_t contains its nvfp.
+*/
+struct NvHaikuNvfp {
+	nv_file_private_t nvfp;
+	NvHaikuBaseDeviceHandle *handle;
+};
 
 
 struct nv_alloc_t {
@@ -67,12 +81,13 @@ private:
 };
 
 
-class NvHaikuBaseDeviceHandle {
+class NvHaikuBaseDeviceHandle
+	: public DoublyLinkedListLinkImpl<NvHaikuBaseDeviceHandle> {
 private:
 	NvHaikuBaseDevice *fDevice {};
 
 protected:
-	nv_file_private_t fNvfp {};
+	NvHaikuNvfp fNvfp {};
 	std::atomic<bool> fClosed = false;
 
 	mutex fSelectPoolMutex = MUTEX_INITIALIZER("NvHaikuSelectPool");
@@ -93,9 +108,11 @@ public:
 	NvHaikuBaseDeviceHandle(NvHaikuBaseDevice *device);
 	~NvHaikuBaseDeviceHandle();
 
-	static NvHaikuBaseDeviceHandle *FromFd(int fd);
-	static inline NvHaikuBaseDeviceHandle *FromNvfp(nv_file_private_t *nvfp) {return static_cast<NvHaikuBaseDeviceHandle*>(nvfp->ctl_nvfp_priv);}
-	inline nv_file_private_t &Nvfp() {return fNvfp;}
+	// The handle of one of our descriptors, or nullptr: a descriptor of
+	// any other driver or file system is refused.
+	static NvHaikuBaseDeviceHandle *FromDescriptor(file_descriptor *descriptor);
+	static inline NvHaikuBaseDeviceHandle *FromNvfp(nv_file_private_t *nvfp) {return reinterpret_cast<NvHaikuNvfp*>(nvfp)->handle;}
+	inline nv_file_private_t &Nvfp() {return fNvfp.nvfp;}
 	inline nv_alloc_mapping_context_t &MmapContext() {return fMmapContext;}
 	NvHaikuBaseDevice *GetBaseDevice() const {return fDevice;}
 	// The handle table for the submit path's find_fence()/replace_fence(),

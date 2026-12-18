@@ -15,7 +15,7 @@
 #include <util/AutoLock.h>
 #include <team.h>
 #include <vm/vm.h>
-#include <fs/fd.h>	// user_fd_kernel_ioctl(), C linkage since Renga 0b53eaf9
+#include <fs/fd.h>	// struct file_descriptor, C linkage since Renga 0b53eaf9
 #include <fs/select_sync_pool.h>
 
 #include <kernel.h>
@@ -190,15 +190,43 @@ NvHaikuBaseDevice::I2cTransfer(nv_haiku_i2c_transfer &transfer)
 }
 
 
-NvHaikuBaseDeviceHandle *NvHaikuBaseDeviceHandle::FromFd(int fd)
-{
-	// TODO: check that FD is Nvidia device
+static_assert(offsetof(NvHaikuNvfp, nvfp) == 0,
+	"FromNvfp() casts an nvfp to its NvHaikuNvfp");
 
-	NvHaikuBaseDeviceHandle *handle {};
-	if (user_fd_kernel_ioctl(fd, (uint32)NV_HAIKU_BASE + NV_HAIKU_GET_COOKIE, &handle, sizeof(handle)) < 0) {
+
+// Every open RM handle (nvidiactl and the GPUs). FromDescriptor() accepts a
+// handle only if it is in this list: the descriptor it is given may belong
+// to any driver, and one that answers an unknown op with B_OK could
+// otherwise make us trust an arbitrary pointer (as the modeset driver's
+// PerOpenDataFromFd() does).
+static mutex sHandleListLock = MUTEX_INITIALIZER("nvidia handles");
+static DoublyLinkedList<NvHaikuBaseDeviceHandle> sHandleList;
+
+
+NvHaikuBaseDeviceHandle *
+NvHaikuBaseDeviceHandle::FromDescriptor(file_descriptor *descriptor)
+{
+	if (descriptor == nullptr || descriptor->ops == nullptr
+		|| descriptor->ops->fd_ioctl == nullptr) {
 		return nullptr;
 	}
-	return handle;
+
+	// Asked of the descriptor itself, not of its number, which another
+	// thread may close and reuse meanwhile.
+	NvHaikuBaseDeviceHandle *handle {};
+	if (descriptor->ops->fd_ioctl(descriptor,
+			(uint32)NV_HAIKU_BASE + NV_HAIKU_GET_COOKIE, &handle,
+			sizeof(handle)) < B_OK || handle == nullptr) {
+		return nullptr;
+	}
+
+	MutexLocker locker(&sHandleListLock);
+	for (NvHaikuBaseDeviceHandle *it = sHandleList.First(); it != nullptr;
+			it = sHandleList.GetNext(it)) {
+		if (it == handle)
+			return handle;
+	}
+	return nullptr;
 }
 
 NvHaikuBaseDeviceHandle::NvHaikuBaseDeviceHandle(NvHaikuBaseDevice *device):
@@ -206,14 +234,22 @@ NvHaikuBaseDeviceHandle::NvHaikuBaseDeviceHandle(NvHaikuBaseDevice *device):
 {
 	//dprintf("+NvHaikuBaseDeviceHandle\n");
 
-	fNvfp.ctl_nvfp_priv = this;
+	fNvfp.handle = this;
+
+	MutexLocker locker(&sHandleListLock);
+	sHandleList.Add(this);
 }
 
 NvHaikuBaseDeviceHandle::~NvHaikuBaseDeviceHandle()
 {
 	//dprintf("-NvHaikuBaseDeviceHandle\n");
 
-	rm_cleanup_file_private(nullptr, &fDevice->fNvState, &fNvfp);
+	{
+		MutexLocker locker(&sHandleListLock);
+		sHandleList.Remove(this);
+	}
+
+	rm_cleanup_file_private(nullptr, &fDevice->fNvState, &fNvfp.nvfp);
 
 	// The free hook: no request can still be running on this descriptor.
 	// Objects shared through descriptors or other files live on.
@@ -522,7 +558,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 	}
 	CHECK_RET(user_memcpy(&kernelData[0], data, len));
 
-	if (rm_ioctl(nullptr, &fDevice->fNvState, &fNvfp, cmd, &kernelData[0], len) != NV_OK)
+	if (rm_ioctl(nullptr, &fDevice->fNvState, &fNvfp.nvfp, cmd, &kernelData[0], len) != NV_OK)
 		return EINVAL;
 
 	CHECK_RET(user_memcpy(data, &kernelData[0], len));

@@ -25,6 +25,7 @@ extern "C" {
 #include <vm/vm.h>
 #include <condition_variable.h>
 #include <DPC.h>
+#include <fs/fd.h>	// get_fd(), put_fd(): nv_get_file_private()
 
 #include <PCI.h>
 
@@ -1389,24 +1390,62 @@ nv_state_t* NV_API_CALL nv_get_ctl_state(void)
 	return gNvHaikuControlDeviceInst->Nv();
 }
 
+/*!	As Linux's: the RM state of one of the calling team's descriptors, of
+	nvidiactl if ctl is set and of a GPU otherwise, with a reference to the
+	descriptor in *os_private that keeps the state alive until RM gives it
+	back with nv_put_file_private(), even if the program closes the
+	descriptor meanwhile. RM keeps some for longer: NV_ESC_REGISTER_FD
+	holds the control descriptor's until the registering one is closed.
+*/
 nv_file_private_t* NV_API_CALL nv_get_file_private(
     NvS32 fd,
     NvBool ctl,
     void **os_private
 )
 {
-	// TODO: correctly handle case when FD is closed from other thread
-	NvHaikuBaseDeviceHandle *handle = NvHaikuBaseDeviceHandle::FromFd(fd);
-	if (handle == nullptr) {
+	*os_private = nullptr;
+
+	file_descriptor *descriptor = get_fd(get_current_io_context(false), fd);
+	if (descriptor == nullptr)
+		return nullptr;
+
+	NvHaikuBaseDeviceHandle *handle
+		= NvHaikuBaseDeviceHandle::FromDescriptor(descriptor);
+	if (handle == nullptr
+		|| (NV_IS_CTL_DEVICE(handle->GetBaseDevice()->Nv()) != 0) != (ctl != NV_FALSE)) {
+		put_fd(descriptor);
 		return nullptr;
 	}
-	*os_private = handle;
-    return &handle->Nvfp();
+
+	*os_private = descriptor;
+	return &handle->Nvfp();
 }
 
+static void
+release_file_descriptor(void *descriptor)
+{
+	put_fd(static_cast<file_descriptor*>(descriptor));
+}
+
+/*!	Gives back a reference from nv_get_file_private(). If it is the last
+	one, Haiku frees the descriptor at once, and our free hook cleans up
+	the RM state, which takes RM's API lock: RM may call this with that
+	lock held (freeing an exported object, failed NV_ESC_REGISTER_FD), so
+	the reference is dropped on a queue of its own, as Linux defers the
+	last fput().
+*/
 void NV_API_CALL nv_put_file_private(void *os_private)
 {
 	TRACE("nv_put_file_private()\n");
+	if (os_private == nullptr)
+		return;
+
+	if (NvHaikuDriver::Instance().ReleaseQueue().Call(&release_file_descriptor,
+			os_private) < B_OK) {
+		// Out of memory, or the driver is stopping and no lock is held.
+		dprintf("nvidia_gsp: releasing a descriptor reference directly\n");
+		release_file_descriptor(os_private);
+	}
 }
 
 NvBool NV_API_CALL nv_is_gpu_accessible(nv_state_t *nv)

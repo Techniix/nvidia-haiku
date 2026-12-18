@@ -719,10 +719,15 @@ void NV_API_CALL nv_schedule_uvm_resume_p2p(NvU8 *)
 	UNSUPPORTED();
 }
 
-NvBool NV_API_CALL nv_match_gpu_os_info(nv_state_t *, void *)
+/*!	Whether os_info, a reference from nv_get_file_private(), is a
+	descriptor of this GPU (Linux's nv_match_dev_state()). RM checks it
+	before it exports memory or a multicast object for that GPU.
+*/
+NvBool NV_API_CALL nv_match_gpu_os_info(nv_state_t *nv, void *os_info)
 {
-	UNSUPPORTED();
-	return NV_FALSE;
+	NvHaikuBaseDeviceHandle *handle = NvHaikuBaseDeviceHandle::FromDescriptor(
+		static_cast<file_descriptor*>(os_info));
+	return handle != nullptr && handle->GetBaseDevice()->Nv() == nv;
 }
 
 

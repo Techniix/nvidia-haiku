@@ -23,6 +23,9 @@ private:
 	syncobj_module_info *fSyncobj {};
 	class IntrSafePool fIntrSafePool;
 	NvHaikuWorkQueue fWorkQueue;
+	// Drops the descriptor references RM took with nv_get_file_private():
+	// see nv_put_file_private().
+	NvHaikuWorkQueue fReleaseQueue;
 
 	bool fInitRmDone = false;
 
@@ -43,6 +46,7 @@ public:
 	syncobj_module_info *Syncobj() {return fSyncobj;}
 	class IntrSafePool &IntrSafePool() {return fIntrSafePool;}
 	NvHaikuWorkQueue &WorkQueue() {return fWorkQueue;}
+	NvHaikuWorkQueue &ReleaseQueue() {return fReleaseQueue;}
 
 	uint32 DeviceCount() {return fDevices.Count();}
 	NvHaikuDevice *DeviceAt(uint32 index) {return fDevices[index];}

@@ -59,7 +59,20 @@ void NvHaikuWorkQueue::Shutdown()
 }
 
 
+static void
+execute_rm_work_item(void *data)
+{
+	rm_execute_work_item(nullptr, data);
+}
+
+
 status_t NvHaikuWorkQueue::Enqueue(void *data)
+{
+	return Call(&execute_rm_work_item, data);
+}
+
+
+status_t NvHaikuWorkQueue::Call(void (*function)(void *), void *data)
 {
 	// os_alloc_mem picks an interrupt-safe pool when interrupts are disabled.
 	Item *item = nullptr;
@@ -67,6 +80,7 @@ status_t NvHaikuWorkQueue::Enqueue(void *data)
 		return B_NO_MEMORY;
 
 	new(item) Item();
+	item->function = function;
 	item->data = data;
 
 	InterruptsSpinLocker locker(&fLock);
@@ -154,11 +168,12 @@ void NvHaikuWorkQueue::Run()
 		Item *item = fItems.RemoveHead();
 		locker.Unlock();
 
+		void (*function)(void *) = item->function;
 		void *data = item->data;
 		item->~Item();
 		os_free_mem(item);
 
-		rm_execute_work_item(nullptr, data);
+		function(data);
 
 		// We may block here; top up the pool used by interrupt-context
 		// allocations so it doesn't drain under sustained interrupt load.

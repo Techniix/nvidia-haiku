@@ -24,8 +24,8 @@
 // Every open modeset handle. PerOpenDataFromFd() accepts a handle only if
 // it is in this list: the descriptor it was given may belong to any driver,
 // and a driver that answers an unknown op with B_OK could otherwise make us
-// trust an arbitrary pointer. The RM device's equivalent
-// (NvHaikuBaseDeviceHandle::FromFd) has a TODO for this check.
+// trust an arbitrary pointer. The RM device does the same
+// (NvHaikuBaseDeviceHandle::FromDescriptor).
 static mutex sHandleListLock = MUTEX_INITIALIZER("nvidia-modeset handles");
 static DoublyLinkedList<NvHaikuKmsDeviceHandle> sHandleList;
 

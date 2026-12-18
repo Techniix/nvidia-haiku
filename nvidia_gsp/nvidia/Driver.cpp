@@ -65,6 +65,10 @@ NvHaikuDriver::~NvHaikuDriver()
 {
 	NV_HAIKU_TRACE("-NvHaikuDriver\n");
 
+	// Descriptors RM released last: closing them is RM work on devices
+	// that still exist.
+	fReleaseQueue.Shutdown();
+
 	// Let queued RM work finish while its GPUs still exist.
 	fWorkQueue.Flush(true);
 
@@ -116,6 +120,7 @@ status_t NvHaikuDriver::Init()
 	// RM may queue work items (deferred timer callbacks, error recovery)
 	// from the moment it initializes.
 	CHECK_RET(fWorkQueue.Init("nvidia work queue", B_URGENT_DISPLAY_PRIORITY));
+	CHECK_RET(fReleaseQueue.Init("nvidia file release", B_NORMAL_PRIORITY));
 
 	if (!rm_init_rm(nullptr)) {
 		return B_ERROR;
