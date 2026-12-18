@@ -41,7 +41,7 @@ The NVIDIA tree is the `open-gpu-kernel-modules` submodule. Its release number m
 
 ## Building
 
-Build natively on Haiku x86_64 with `meson`, `ninja`, GCC and Haiku's private kernel headers under `/boot/system/develop/headers/private`. The Mesa builds also need libclc, SPIRV-LLVM-Translator and SPIRV-Tools (see the paths in `Build.sh`); libclc is not in HaikuPorts.
+Build natively on Haiku x86_64 with `meson`, `ninja`, GCC and Haiku's private kernel headers under `/boot/system/develop/headers/private`. The Mesa builds also need libclc, SPIRV-LLVM-Translator and SPIRV-Tools (see the paths in `Build.sh`); libclc is not in HaikuPorts. On Renga, `tools/renga-setup.sh` checks for all of it (and FFmpeg's development files for the Media Kit video back end), installs what `pkgman` has and builds the rest into `deps.<arch>`; `--check` only reports.
 
 ```sh
 git clone --recursive <this repository>
@@ -76,7 +76,11 @@ It refuses to replace a `nebula` that provides OpenGL with a quasar built withou
 
 To undo: `tools/uninstall-package.sh --restore-nebula`, then reboot.
 
-`make-package.sh` strips debug information from every binary except the GSP firmware, which is ELF for the GPU's own processor and must stay as NVIDIA ships it. It also places the Vulkan and EGL vendor manifests next to their libraries, so they need no absolute paths.
+`make-package.sh` strips debug information from every binary except the GSP firmware, which is ELF for the GPU's own processor and must stay as NVIDIA ships it. It also places NVK's Vulkan manifest next to its library, so it needs no absolute path. No EGL vendor manifest or library is packaged: OpenGL is Renga's Zink.
+
+## Testing on the hardware
+
+`tools/renga-test.sh` runs a whole test session on a Renga machine with the GPU: `setup` once, `build` (build, package, install), reboot, then `run`, which runs every GPU test on NVK only and packs a report with a `summary.txt`; `collect` gathers the logs after a freeze. `docs/HANDOVER-LOCAL.md` ("Building and testing") has the details.
 
 ## Installing without a package
 
