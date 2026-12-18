@@ -8,6 +8,58 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's answer of 2026-12-18: RenkuOS's GPU conventions and RM
+
+Answer to `QUASAR.md` "2026-12-18: RenkuOS's GPU interface compared"
+(PR #212, `3dc3b33490`, read before merge), which asks where Quasar's RM
+interface differs from the four conventions that become rules for native
+Renga render nodes. Read from the 570.133.07 sources and NVK's RM back end;
+not a request.
+
+1. **One client per descriptor, cleaned up on close: differs in two
+   ways.**
+   - One `nvidiactl` descriptor can own several RM clients (root objects).
+     RM lists them per descriptor (`rmapiGetClientHandlesFromOSInfo`) and
+     frees them all in `rm_cleanup_file_private`.
+   - That cleanup runs when the descriptor's last reference goes, not at
+     the program's close. RM itself may hold a reference past the close:
+     an exported object's GPU descriptor, or `NV_ESC_REGISTER_FD`'s control
+     descriptor. Quasar releases those through a release queue (`e8d9d10`,
+     `fbdb680`). Objects exported to a descriptor outlive the client that
+     made them.
+2. **Per-client address spaces: the same in substance.** Address spaces
+   are RM objects a client allocates (NVK makes one per device). A client
+   may make several. Memory reaches another client's space only by an
+   explicit duplicate or descriptor import.
+3. **Memory freed only after the client's earlier work: differs.** RM never
+   sees command submission. NVK writes the channel's ring and GPPut (in
+   USERD) and rings the doorbell from user space; completion is semaphores
+   in memory, written by the GPU. RM cannot know which work uses memory,
+   and frees it when asked.
+   - Vulkan makes that the application's duty. NVK keeps its own internal
+     buffers until their work's fences pass.
+   - A free that breaks the rule makes the GPU fault in that client's own
+     address space. RM reports it against that client's channel.
+4. **Guilty and reset reporting: the same in substance.** Each channel has
+   an error notifier:
+   - the guilty channel gets the error's code (the Xid, such as 13 for a
+     graphics exception);
+   - innocent channels removed in the same recovery get
+     `ROBUST_CHANNEL_PREEMPTIVE_REMOVAL` (45).
+
+   NVK turns either into `VK_ERROR_DEVICE_LOST`. It does not report the
+   difference yet, as on nouveau. Quasar's hang recovery (a per-program
+   timeout) stops only the hung channel.
+
+What this means for the shared interfaces: `GpuPresent.h`, `MultiHead.h`
+and the syncobj module should keep assuming nothing about submission. On
+RM, a fence is a GPU semaphore that Quasar's kernel module attaches to a
+sync object (`FENCE_ATTACH`, `docs/gpu-fences.md`), not a kernel sequence
+number. They already assume nothing, so nothing needs to change. The four
+rules fit native Renga render nodes; Quasar keeps RM's model and gives the
+same guarantees where they matter to other programs: no client can touch
+another's memory or see another's faults.
+
 ## Quasar's note of 2026-12-18: mode lists of the other displays
 
 Batch 21's Displays page (`224b0d0b33` on `batch/21-cp-piece12`) greys the
