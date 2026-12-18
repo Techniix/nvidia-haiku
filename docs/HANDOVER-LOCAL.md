@@ -201,6 +201,12 @@ QEMU could check is in each commit. On the next hardware run,
     freed with interrupts disabled, a reference released without the
     queue, RM events with data, a release mismatch, Xid errors, `[!]`
     errors): read them first.
+  - Graphics preferences with the driver loaded, by hand: the GPU and
+    Displays pages show their data (the build VM only reaches "The NVIDIA
+    driver is not loaded"). Then the same at a large font: Appearance, all
+    fonts at 20 points; the window must fit the screen and nothing may be
+    cut off (the Settings page fits since `2ece25f`); put the fonts back.
+    The notes follow a dark palette since `493de5b`.
 
 ## Open requests to Renga
 
