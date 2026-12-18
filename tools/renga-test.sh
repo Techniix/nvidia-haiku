@@ -569,8 +569,8 @@ note_driver_lines() {
 		"a descriptor reference released without the release queue (e8d9d10)"
 	n=$(grep -a -c "dropped an RM event with data" "$f"); note "$n" \
 		"RM posted an event with data, which is not queued yet"
-	n=$(grep -a -c "kernel module is release" "$f"); note "$n" \
-		"kernel module and user space of different releases (reboot after the update?)"
+	n=$(grep -a -c "NVRM: API mismatch" "$f"); note "$n" \
+		"RM refused a client of another driver release (reboot after the update?)"
 	n=$(grep -a -c "Xid" "$f"); note "$n" "Xid errors (GPU faults reported by RM)"
 	n=$(grep -a -c "nvidia_gsp: \[!\]\|\[!\] nvidia_gsp" "$f"); note "$n" "driver error lines ([!])"
 }
