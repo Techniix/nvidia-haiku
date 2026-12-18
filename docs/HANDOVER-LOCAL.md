@@ -193,6 +193,9 @@ QEMU could check is in each commit. On the next hardware run,
   - The Graphics preferences show the PCI Express link (`98901a7`): an
     RTX 5070 in a PCIe 5 x16 slot reads "at most 5.0 x16" (lower "now"
     when idle). Graphics panel icon (`3ab1688`). R-24 filed.
+  - `renga-test.sh` has a `gpu-report` step (`tests/gpu-report`): the GPU
+    page's data in the report (video memory, load, performance state,
+    PCI Express link), built against the SDK the build installed.
 
 ## Open requests to Renga
 

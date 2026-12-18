@@ -439,6 +439,26 @@ do_run() {
 		echo "SKIPPED  display-report (no compiler)" >>"$report/summary.txt"
 	fi
 
+	# The GPUs as RM reports them (what the Graphics preferences' GPU page
+	# shows: video memory, load, performance state, PCI Express link now
+	# and at most): read only, with the SDK the build installed.
+	local inst="$base/install.$(getarch 2>/dev/null || uname -m)"
+	if have c++ && [ -d "$inst/develop/lib/pkgconfig" ]; then
+		local gpuBin="$report/gpu-report"
+		if PKG_CONFIG_PATH="$inst/lib/pkgconfig:$inst/develop/lib/pkgconfig" \
+				sh -c 'c++ -std=c++17 -I"$1/GraphicsPrefs" -o "$2" \
+					"$1/tests/gpu-report/gpu-report.cpp" "$1/GraphicsPrefs/GpuInfo.cpp" \
+					$(pkg-config --cflags --libs nvrm-client-cpp)' sh "$base" "$gpuBin" \
+				>"$report/gpu-report-build.txt" 2>&1; then
+			step gpu-report 30 "$gpuBin"
+			rm -f "$gpuBin"
+		else
+			echo "FAIL     gpu-report (build; see gpu-report-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  gpu-report (no compiler or no installed SDK)" >>"$report/summary.txt"
+	fi
+
 	# OBS: its own driver probe first, then the real program.
 	if [ -z "$obsDir" ]; then
 		for d in "$HOME/OBS-Studio_HaikuOS/build/rundir/RelWithDebInfo/bin" \
