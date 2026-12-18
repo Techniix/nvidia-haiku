@@ -186,6 +186,9 @@ struct FakeKernel {
 	bool mst = false;
 	std::set<NvU32> mstDpys;
 	std::map<NvU32, std::string> mstAddress;
+	// Modes an MST display offers (VALIDATE_MODE_INDEX), when not 1 + the
+	// moreModes ones; 1080p60 first, then 1080p144: a display's own list.
+	std::map<NvU32, uint32> mstModeCount;
 
 	// Head 0's output LUT (gamma, R-11): what NVKMS last got for it, from
 	// SET_MODE or SET_LUT. lutSpecifiedInModeset counts SET_MODEs that said.
@@ -566,7 +569,11 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 		}
 		case NVKMS_IOCTL_VALIDATE_MODE_INDEX: {
 			auto p = (NvKmsValidateModeIndexParams*)arg;
-			if (p->request.modeIndex > (moreModes ? 3u : 0u)) {
+			auto own = mstModeCount.find(
+				nvDpyIdListToNvU32(nvAddDpyIdToEmptyDpyIdList(p->request.dpyId)));
+			uint32 count = own != mstModeCount.end() ? own->second
+				: (moreModes ? 4u : 1u);
+			if (p->request.modeIndex >= count) {
 				p->reply.end = true;
 				return 0;
 			}
@@ -1705,6 +1712,69 @@ static void TestMultiHeadMst()
 		"MST test failed (status %#x)", status);
 }
 
+static void TestOutputModes()
+{
+	// A display other than the primary has its own mode list (MultiHead's
+	// mode_count/get_mode_list for an output above 0), which Renga's
+	// Displays page uses to change that display's mode: output 1 offers two
+	// modes, output 0 four.
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		FakeKernel &k = sKernel;
+		k.moreModes = true;
+		k.mst = true;
+		k.mstDpys = {0x10};
+		k.mstAddress[0x10] = "1.1";
+		k.mstModeCount[0x10] = 2;
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		// Output 0 offers four modes here; SetDisplayMode() expects one.
+		CHECK(h.modeCount() == 4, "output 0: %u modes (want 4)", h.modeCount());
+		display_mode outputZero[4] {};
+		h.modeList(outputZero);
+		CHECK(h.setMode(&outputZero[0]) == B_OK, "set_display_mode failed");
+		NvMultiHead *mh = NvAccelerantMultiHead();
+		CHECK(mh != nullptr && mh->Count() == 2, "outputs: %u",
+			mh != nullptr ? mh->Count() : 0);
+		if (mh == nullptr || mh->Count() != 2)
+			_exit(1);
+
+		uint32 count = mh->ModeCount(1);
+		CHECK(count == 2, "output 1: %u modes (want 2)", count);
+		if (count == 2) {
+			display_mode modes[2] {};
+			CHECK(mh->GetModeList(1, modes) == B_OK, "output 1: no list");
+			bool p60 = false, p144 = false;
+			for (const display_mode &m : modes) {
+				if (m.timing.h_display != 1920 || m.timing.v_display != 1080)
+					continue;
+				uint32 hz = (uint32)((uint64)m.timing.pixel_clock * 1000
+					/ ((uint64)m.timing.h_total * m.timing.v_total));
+				p60 |= hz == 60;
+				p144 |= hz == 144;
+			}
+			CHECK(p60 && p144, "output 1: 1080p60 %d, 1080p144 %d", p60, p144);
+		}
+		// The list is per output: asking for output 1 left output 0's alone.
+		CHECK(h.modeCount() == 4, "output 0 after output 1: %u modes",
+			h.modeCount());
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"per-output mode list test failed (status %#x)", status);
+}
+
 static void TestGamma()
 {
 	pid_t pid = fork();
@@ -2107,6 +2177,7 @@ int main()
 	TestSecondGpu();
 	TestHardwareCursor();
 	TestMultiHeadMst();
+	TestOutputModes();
 	TestGamma();
 	TestHdr();
 	TestDdcBrightness();
