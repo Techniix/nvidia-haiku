@@ -314,6 +314,17 @@ status_t NvHaikuBaseDeviceHandle::Close()
 
 status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 {
+	// Which handle this is, for the driver itself (FromDescriptor()), even
+	// after the program closed the descriptor: RM may still hold it (an
+	// exported object's GPU descriptor, NV_ESC_REGISTER_FD's control one)
+	// and ask about it (nv_match_gpu_os_info()), as a held file on Linux.
+	if (op == (uint32)NV_HAIKU_BASE + NV_HAIKU_GET_COOKIE) {
+		if (!IS_KERNEL_ADDRESS(data) || len != sizeof(void*))
+			return B_DEV_INVALID_IOCTL;
+		*(void**)data = this;
+		return B_OK;
+	}
+
 	if (fClosed.load())
 		return EINVAL;
 
@@ -346,18 +357,6 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 	//dprintf("NvHaikuBaseDeviceHandle::Control(cmd: %" B_PRIu32 ", len: %" B_PRIu32 ")\n", cmd, len);
 
 	switch (cmd) {
-		case NV_HAIKU_GET_COOKIE: {
-			if (!IS_KERNEL_ADDRESS(data)) {
-				dprintf("[!] nvidia_gsp: !IS_KERNEL_ADDRESS(data)\n");
-				return B_DEV_INVALID_IOCTL;
-			}
-			if (len != sizeof(void*)) {
-				dprintf("[!] nvidia_gsp: len != sizeof(void*)\n");
-				return EINVAL;
-			}
-			*(void**)data = this;
-			return B_OK;
-		}
 		case NV_HAIKU_GET_GPU_ID: {
 			// Which GPU a /dev/graphics/nvidia<N> descriptor is: the
 			// accelerant gets one from app_server and finds RM's and
