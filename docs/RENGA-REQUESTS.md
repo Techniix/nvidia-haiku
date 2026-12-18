@@ -8,6 +8,35 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
+
+Read on the branch (`db3027a9df`, M-30 phase 1, not merged). Not a
+request; nothing in it waits on Renga.
+
+- The frame pacer waits on `B_ACCELERANT_RETRACE_SEMAPHORE`, which
+  Quasar's accelerant did not offer, so on NVIDIA it would have paced by a
+  timer, which keeps the rate but not the timing against the scanout.
+  Quasar now offers it, opt-in until it has run on the RTX 5070 (Graphics
+  preferences, `vertical_retrace`; `accelerant/NvRetrace.cpp`). Released at
+  each vblank once per waiting thread, as Haiku's drivers do, so a wait
+  ends at the next retrace and nothing is stored up.
+- It comes from NVKMS's vblank notification, not an interrupt. A
+  repeating request exists only while someone waits, and stops after 1 s
+  without a waiter. A wait that starts after an idle moment can therefore
+  end by its timeout rather than at a retrace, which the pacer takes as
+  "copy now": the first frame or few after idle may tear. That is the same
+  as today's timer.
+- **Several displays:** there is one semaphore, the classic display's
+  head (output 0), so `MultiOutput`'s copies to the other outputs are timed
+  against output 0's retrace. Outputs with other refresh rates or phases
+  can still tear. For phase 2 (page flipping onto `MultiOutput`), Quasar's
+  `GpuPresent.h` half already flips per output at its own vblank, with
+  completion events (`NvPresent`, R-1). Per-output retrace waits would then
+  not be needed. If Renga wants them before that, a per-output wait in
+  `MultiHead.h` would be the place, as an R-request.
+- The pacer's retrace semaphore is fetched once. Quasar's semaphore lives
+  as long as the accelerant, through mode sets, so that is right.
+
 ## Quasar's answer of 2026-12-18: RenkuOS's GPU conventions and RM
 
 Answer to `QUASAR.md` "2026-12-18: RenkuOS's GPU interface compared"

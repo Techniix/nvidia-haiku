@@ -217,6 +217,20 @@ QEMU could check is in each commit. On the next hardware run,
     fonts at 20 points; the window must fit the screen and nothing may be
     cut off (the Settings page fits since `2ece25f`); put the fonts back.
     The notes follow a dark palette since `493de5b`.
+  - The accelerant has a vertical retrace semaphore
+    (`B_ACCELERANT_RETRACE_SEMAPHORE`, `accelerant/NvRetrace.cpp`), opt-in:
+    Graphics preferences, Settings, "Sync drawing to the screen's refresh
+    (experimental)", then restart the desktop. Renga's tear-free drawing
+    (`batch/21-kasen-tearfree`, M-30, not merged on 2026-12-18) copies
+    each frame right after it; without the semaphore it paces by a timer
+    and can still tear. On a Renga image with that batch, with the switch
+    on: a window dragged quickly shows no tear line, and app_server's
+    private `front_copy_stats` report the pacing as `B_TEAR_FREE_RETRACE`
+    (`_TIMER` with it off; Renga's `front_copy_test` reads them). The
+    syslog has
+    "vertical retrace semaphore enabled", and no "NVKMS refused vblank
+    events" line. The vblank requests come and go with the desktop's
+    activity (none while it is idle).
 
 ## Open requests to Renga
 
