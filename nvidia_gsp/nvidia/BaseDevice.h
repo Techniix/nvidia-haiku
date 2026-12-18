@@ -111,6 +111,8 @@ public:
 	// The handle of one of our descriptors, or nullptr: a descriptor of
 	// any other driver or file system is refused.
 	static NvHaikuBaseDeviceHandle *FromDescriptor(file_descriptor *descriptor);
+	// The devfs free hook: true if destroy(handle) was queued to run later.
+	static bool DeferFree(void (*destroy)(void *), void *handle);
 	static inline NvHaikuBaseDeviceHandle *FromNvfp(nv_file_private_t *nvfp) {return reinterpret_cast<NvHaikuNvfp*>(nvfp)->handle;}
 	inline nv_file_private_t &Nvfp() {return fNvfp.nvfp;}
 	inline nv_alloc_mapping_context_t &MmapContext() {return fMmapContext;}

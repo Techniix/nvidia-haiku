@@ -256,7 +256,16 @@ tools/renga-test.sh        # runs the tests and packs a report ZIP
    that hangs.
 2. **Freeze when a process with a hung channel exits** (closing OBS froze
    the machine). Kernel/RM teardown; hang recovery must not take
-   app_server down.
+   app_server down. Read from the code (2026-12-18): Haiku removes a dead
+   team's address space first and frees its descriptors when the last
+   team reference goes (`Team::~Team`), in whichever thread drops it; RM's
+   cleanup of a hung channel then runs there and can wait seconds. If that
+   thread had interrupts disabled, that would look like a freeze. Since
+   `<this commit>` such a free goes to the release queue, and the syslog
+   says "a descriptor was freed with interrupts disabled" the first time:
+   if the freeze recurs without that line, the cause is elsewhere (RM's
+   own channel teardown with the GPU hung; the rc timer from `c7df4f9` is
+   also new since the freeze).
 3. **Unverified:** whether NVIDIA's version-matched Linux user space would
    run under Renguin on `/dev/nvidiactl` and `/dev/nvidia<N>`. A design
    idea in the gpu-stack answers only.

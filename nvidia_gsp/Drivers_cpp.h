@@ -90,6 +90,17 @@ constexpr device_hooks GetDevfsNodeClass()
 		return static_cast<DevfsNodeHandleImpl*>(cookie)->Close();
 	};
 	cls.free = [](void *cookie) {
+		// A handle class may take its destruction elsewhere (see
+		// NvHaikuBaseDeviceHandle::DeferFree()); it gets the deleter.
+		if constexpr (requires(void (*destroy)(void *), void *h) {
+			DevfsNodeHandleImpl::DeferFree(destroy, h);
+		}) {
+			if (DevfsNodeHandleImpl::DeferFree([](void *h) {
+					delete static_cast<DevfsNodeHandleImpl*>(h);
+				}, cookie)) {
+				return B_OK;
+			}
+		}
 		delete static_cast<DevfsNodeHandleImpl*>(cookie);
 		return B_OK;
 	};

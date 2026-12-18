@@ -229,6 +229,31 @@ NvHaikuBaseDeviceHandle::FromDescriptor(file_descriptor *descriptor)
 	return nullptr;
 }
 
+/*!	Freeing a handle cleans up its RM state (rm_cleanup_file_private): it
+	takes RM's locks and frees the program's channels, which for a hung
+	channel can wait seconds for the GPU. Haiku frees a dead team's
+	descriptors when the last reference to the team goes (Team::~Team),
+	in whichever thread drops it. If that thread has interrupts disabled
+	(a spinlock held), doing all that there could stall the CPU, and RM
+	would block with interrupts off: the cleanup goes to the release queue
+	instead, and the first time it is logged, for the hardware run (the
+	freeze when a process with a hung channel exits, HANDOVER-LOCAL's known
+	problem 2). Otherwise it runs at once, as before.
+*/
+bool
+NvHaikuBaseDeviceHandle::DeferFree(void (*destroy)(void *), void *handle)
+{
+	if (are_interrupts_enabled())
+		return false;
+
+	static std::atomic<bool> sLogged {};
+	if (!sLogged.exchange(true)) {
+		dprintf("nvidia_gsp: a descriptor was freed with interrupts disabled;"
+			" its RM cleanup runs on the release queue\n");
+	}
+	return NvHaikuDriver::Instance().ReleaseQueue().Call(destroy, handle) == B_OK;
+}
+
 NvHaikuBaseDeviceHandle::NvHaikuBaseDeviceHandle(NvHaikuBaseDevice *device):
 	fDevice(device)
 {
