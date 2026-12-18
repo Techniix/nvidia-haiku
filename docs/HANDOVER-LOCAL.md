@@ -130,7 +130,7 @@ All on `renga` unless noted; each commit message has the details.
 - Mesa: nothing goes to Mesa's GitLab, and all Mesa fork commits carry
   `Generated-by: LLM` and the marker line.
 
-## Done in the local session (2026-12-16 and 17), all Built, none run on the GPU
+## Done in the local session (2026-12-16 to 18), all Built, none run on the GPU
 
 Built in the build VM (`~/quasar/buildvm.sh`, QEMU, no NVIDIA GPU); what
 QEMU could check is in each commit. On the next hardware run,
@@ -176,6 +176,23 @@ QEMU could check is in each commit. On the next hardware run,
   now makes the accelerant fail at load with "the kernel module is
   release X, not 570.133.07 (reboot after an update?)" in the syslog
   (`7d78e00` and the RM check after it), instead of running on.
+- 2026-12-18, runtime changes for the next hardware run to watch:
+  - RM's descriptor references hold the descriptor and are released on
+    a queue of their own ("nvidia file release" thread), RM refuses
+    another driver's or the wrong kind of descriptor (`e8d9d10`). Every
+    NVK memory mapping goes through this: `vkcube` and the OBS run must
+    map memory as before; a failure shows as NVK mapping errors.
+  - The modeset interface lists the GPUs and keeps NVKMS's suspend
+    callbacks (`ca85185`).
+  - The boot console RM reserves is height x pitch and only on the GPU
+    showing it (`ea18be7`): the boot screen must stay intact up to the
+    first mode set; with `verbose true` no "boot frame buffer ... is not
+    this GPU's" line on a one-GPU machine.
+  - The accelerant drives the GPU app_server opened and reports video
+    memory (`839ecb4`); one GPU behaves as before.
+  - The Graphics preferences show the PCI Express link (`98901a7`): an
+    RTX 5070 in a PCIe 5 x16 slot reads "at most 5.0 x16" (lower "now"
+    when idle). Graphics panel icon (`3ab1688`). R-24 filed.
 
 ## Open requests to Renga
 
@@ -186,10 +203,11 @@ Full table in `RENGA-REQUESTS.md`. The ones that matter next:
 | R-3 `futex()` | Landed (Renga `08402b1570`, image `2026.12.14-batch18`). Quasar uses it (Mesa `d214eccd`, `97b1cade`). Not yet "tested": mark "Landed, tested" once `futex-basic` passes on the RTX 5070 |
 | R-18 GPU fences in the syncobj module (kernel side) | Open; Quasar's NVK use of syncobjs follows it |
 | R-7 to R-13, R-15 | Decided for batch 20 with the GPU stack (Renga's A-13) |
-| R-20 Mesa and libglvnd from Renga | Renga's side done (batch 17); Quasar's side written (`6466f85`), not built on the image |
+| R-20 Mesa and libglvnd from Renga | Renga's side done (batch 17); Quasar's side Built 2026-12-17 (no Zink, libglvnd or `libEGL_mesa` in the package; requires `mesa >= 26.3.0`), packaged in the build VM |
 | R-21 `futex()` on a driver-mapped page shared between processes | Asked 2026-12-14, a question, not a blocker. Answer decides whether the last 250 us re-checks in NVK's pending waits can go |
 | gpu-stack.md | Answered 2026-12-14 (`a2ec5f4`); Renga's reply expected in `QUASAR.md` |
 | R-23 HDMI and DisplayPort audio | Filed 2026-12-17 (P2): Renga's PCI quirk for the GPU's HD Audio function and NVIDIA codecs in `hda`; Quasar's side needs nothing |
+| R-24 Control Panel pages from add-on packages | Filed 2026-12-18 (P2): Renga's batch 21 Control Panel lists Quasar's Graphics preferences as "a preference app from Haiku" and its search finds none of its settings; asks for a page file an add-on package installs |
 
 ## Building and testing
 
