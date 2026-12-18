@@ -84,6 +84,18 @@ by `tests/graphics-prefs`).
   which drives `MultiHead.h` (R-7, R-11).
 - Translations: the strings are ready (below), no language yet.
 
+## Large fonts
+
+Each page scrolls when it is taller than the screen allows
+(`PageScroller`), and the notes under the settings wrap when their line
+would take more than 60% of the screen's width. Checked 2026-12-18 in the
+build VM with Renga's layout audit (`liblayout_audit.so` from
+`3rdparty/ce/tests/largefont`, built there for the check, not kept):
+nothing clipped and the window within the screen at the 12-point default
+(592x681 on 1280x800 and 1024x768) and at a 20-point system font on
+1024x768 (687x654, the Settings page scrolling). Before, the window was
+1039x1052 at 20 points, taller than the screen.
+
 ## Icon
 
 A graphics card from the front (bracket, shroud with a fan, contacts), with

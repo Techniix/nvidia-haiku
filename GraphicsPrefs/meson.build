@@ -16,6 +16,7 @@ dep_tracker = cpp.find_library('tracker')
 
 graphics = executable('Graphics',
 	'GraphicsPrefs.cpp',
+	'PageScroller.cpp',
 	'GpuInfo.cpp',
 	'DisplayInfo.cpp',
 	'SettingsFile.cpp',

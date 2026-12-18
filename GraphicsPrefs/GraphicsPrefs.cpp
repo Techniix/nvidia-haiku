@@ -38,6 +38,7 @@
 #include <Entry.h>
 #include <FilePanel.h>
 #include <ListView.h>
+#include <Screen.h>
 #include <ScrollView.h>
 #include <Box.h>
 #include <Button.h>
@@ -55,7 +56,12 @@
 #include <OptionPopUp.h>
 #include <StringView.h>
 #include <TabView.h>
+#include <TextView.h>
 #include <Window.h>
+
+#include "PageScroller.h"
+
+#include <math.h>
 
 #include <algorithm>
 #include <strings.h>
@@ -547,6 +553,36 @@ public:
 };
 
 
+// A note under a setting: smaller text that wraps to the width the page
+// has. A BStringView keeps its text on one line, and at a large system
+// font the long notes made the window wider than the screen.
+static BView *
+MakeNote(const char *name, const char *text)
+{
+	BTextView *note = new BTextView(name);
+	note->MakeEditable(false);
+	note->MakeSelectable(false);
+	note->SetStylable(true);
+	note->SetWordWrap(true);
+	note->SetInsets(0, 0, 0, 0);
+	note->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+	note->SetLowUIColor(B_PANEL_BACKGROUND_COLOR);
+	BFont small(be_plain_font);
+	small.SetSize(small.Size() * 0.9f);
+	rgb_color color = ui_color(B_PANEL_TEXT_COLOR);
+	note->SetFontAndColor(&small, B_FONT_ALL, &color);
+	note->SetText(text);
+	// The window opens at its minimum width. A note asks for its whole
+	// line, as before, unless that is more than 60% of the screen's width
+	// (a large font): then it wraps there.
+	float width = std::min(ceilf(small.StringWidth(text)) + 1,
+		floorf(BScreen().Frame().Width() * 0.6f));
+	note->SetExplicitMinSize(BSize(width, B_SIZE_UNSET));
+	note->SetExplicitPreferredSize(BSize(width, B_SIZE_UNSET));
+	return note;
+}
+
+
 class SettingsView : public BView {
 public:
 	SettingsView()
@@ -561,10 +597,10 @@ public:
 			B_TRANSLATE("Stop a program's GPU work after:"), new BMessage(kMsgChanged));
 		for (long seconds : kTimeoutChoices)
 			fHangTimeout->AddOption(TimeoutLabel(seconds).c_str(), seconds);
-		BStringView *hangNote = new BStringView("hangNote",
+		BView *hangNote = MakeNote("hangNote",
 			B_TRANSLATE("A program whose GPU work makes no progress for that long "
 				"gets a device-lost error instead of freezing the display."));
-		BStringView *hangNote2 = new BStringView("hangNote2",
+		BView *hangNote2 = MakeNote("hangNote2",
 			B_TRANSLATE("Applies to programs started afterwards."));
 
 		BStringView *programsLabel = new BStringView("programsLabel",
@@ -587,38 +623,32 @@ public:
 
 		fVideoDecode = new BCheckBox("video",
 			B_TRANSLATE("Hardware video decoding (experimental)"), new BMessage(kMsgChanged));
-		BStringView *videoNote = new BStringView("videoNote",
+		BView *videoNote = MakeNote("videoNote",
 			B_TRANSLATE("H.264 through Vulkan Video, for the Media Kit and other "
 				"programs. Applies to programs started afterwards."));
 
 		fImageCompression = new BCheckBox("compression",
 			B_TRANSLATE("Image compression (experimental)"), new BMessage(kMsgChanged));
-		BStringView *compressionNote = new BStringView("compressionNote",
+		BView *compressionNote = MakeNote("compressionNote",
 			B_TRANSLATE("Compresses render targets in video memory for speed. "
 				"Applies to programs started afterwards."));
 
 		fHardwareCursor = new BCheckBox("cursor", B_TRANSLATE("Hardware mouse cursor"),
 			new BMessage(kMsgChanged));
-		BStringView *cursorNote = new BStringView("cursorNote",
+		BView *cursorNote = MakeNote("cursorNote",
 			B_TRANSLATE("Takes effect the next time the desktop starts."));
 
 		fDdcBrightness = new BCheckBox("ddc",
 			B_TRANSLATE("Monitor brightness over DDC/CI (experimental)"),
 			new BMessage(kMsgChanged));
-		BStringView *ddcNote = new BStringView("ddcNote",
+		BView *ddcNote = MakeNote("ddcNote",
 			B_TRANSLATE("Lets the Screen preferences set an external monitor's "
 				"brightness. Takes effect the next time the desktop starts."));
 
 		fVerbose = new BCheckBox("verbose",
 			B_TRANSLATE("Detailed driver log (for bug reports)"), new BMessage(kMsgChanged));
-		BStringView *verboseNote = new BStringView("verboseNote",
+		BView *verboseNote = MakeNote("verboseNote",
 			B_TRANSLATE("Takes effect at the next boot."));
-
-		BFont small(be_plain_font);
-		small.SetSize(small.Size() * 0.9f);
-		for (BStringView *note : {hangNote, hangNote2, videoNote,
-				compressionNote, cursorNote, ddcNote, verboseNote})
-			note->SetFont(&small);
 
 		fDefaults = new BButton(B_TRANSLATE("Defaults"), new BMessage(kMsgDefaults));
 		fRevert = new BButton(B_TRANSLATE("Revert"), new BMessage(kMsgRevert));
@@ -894,11 +924,14 @@ public:
 	{
 		fTabs = new TabView();
 		fTabs->SetBorder(B_NO_BORDER);
+		// Each page scrolls when it is taller than the screen allows (a
+		// large system font): see PageScroller.
 		fGpuView = new GpuView();
-		fTabs->AddTab(fGpuView);
+		fTabs->AddTab(new PageScroller(fGpuView));
 		fDisplaysView = new DisplaysView();
-		fTabs->AddTab(fDisplaysView);
-		fTabs->AddTab(new SettingsView());
+		fDisplaysPage = new PageScroller(fDisplaysView);
+		fTabs->AddTab(fDisplaysPage);
+		fTabs->AddTab(new PageScroller(new SettingsView()));
 
 		BLayoutBuilder::Group<>(this, B_VERTICAL, 0)
 			.SetInsets(0, B_USE_SMALL_SPACING, 0, 0)
@@ -924,7 +957,7 @@ public:
 				fGpuView->Update(fGpus);
 				return;
 			case kMsgTabSelected:
-				if (fTabs->ViewForTab(fTabs->Selection()) == fDisplaysView)
+				if (fTabs->ViewForTab(fTabs->Selection()) == fDisplaysPage)
 					StartDisplayQuery();
 				return;
 			case kMsgRefreshDisplays:
@@ -978,6 +1011,7 @@ private:
 
 	TabView *fTabs;
 	GpuView *fGpuView;
+	PageScroller *fDisplaysPage;
 	DisplaysView *fDisplaysView;
 	GpuSummary fGpus;
 	bool fDisplayQueryRunning = false;
