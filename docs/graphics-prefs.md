@@ -96,6 +96,11 @@ nothing clipped and the window within the screen at the 12-point default
 1024x768 (687x654, the Settings page scrolling). Before, the window was
 1039x1052 at 20 points, taller than the screen.
 
+The notes take the panel text colour again when the palette changes
+(`B_COLORS_UPDATED`): checked the same day in the build VM by switching to
+a dark palette with the window open (light text on the dark panel), then
+back.
+
 ## Icon
 
 A graphics card from the front (bracket, shroud with a fan, contacts), with

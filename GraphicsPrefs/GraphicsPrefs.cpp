@@ -556,30 +556,58 @@ public:
 // A note under a setting: smaller text that wraps to the width the page
 // has. A BStringView keeps its text on one line, and at a large system
 // font the long notes made the window wider than the screen.
+class NoteView : public BTextView {
+public:
+	NoteView(const char *name, const char *text)
+		:
+		BTextView(name)
+	{
+		MakeEditable(false);
+		MakeSelectable(false);
+		SetStylable(true);
+		SetWordWrap(true);
+		SetInsets(0, 0, 0, 0);
+		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
+		SetLowUIColor(B_PANEL_BACKGROUND_COLOR);
+		fFont = *be_plain_font;
+		fFont.SetSize(fFont.Size() * 0.9f);
+		SetText(text);
+		ApplyTextColor();
+		// The window opens at its minimum width. A note asks for its whole
+		// line, as before, unless that is more than 60% of the screen's
+		// width (a large font): then it wraps there.
+		float width = std::min(ceilf(fFont.StringWidth(text)) + 1,
+			floorf(BScreen().Frame().Width() * 0.6f));
+		SetExplicitMinSize(BSize(width, B_SIZE_UNSET));
+		SetExplicitPreferredSize(BSize(width, B_SIZE_UNSET));
+	}
+
+	void MessageReceived(BMessage *message) override
+	{
+		// The text's colour is kept with the text, not taken from the
+		// view: a new palette (a dark theme) has to be applied to it.
+		if (message->what == B_COLORS_UPDATED) {
+			ApplyTextColor();
+			Invalidate();
+		}
+		BTextView::MessageReceived(message);
+	}
+
+private:
+	void ApplyTextColor()
+	{
+		rgb_color color = ui_color(B_PANEL_TEXT_COLOR);
+		SetFontAndColor(0, TextLength(), &fFont, B_FONT_ALL, &color);
+	}
+
+	BFont fFont;
+};
+
+
 static BView *
 MakeNote(const char *name, const char *text)
 {
-	BTextView *note = new BTextView(name);
-	note->MakeEditable(false);
-	note->MakeSelectable(false);
-	note->SetStylable(true);
-	note->SetWordWrap(true);
-	note->SetInsets(0, 0, 0, 0);
-	note->SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
-	note->SetLowUIColor(B_PANEL_BACKGROUND_COLOR);
-	BFont small(be_plain_font);
-	small.SetSize(small.Size() * 0.9f);
-	rgb_color color = ui_color(B_PANEL_TEXT_COLOR);
-	note->SetFontAndColor(&small, B_FONT_ALL, &color);
-	note->SetText(text);
-	// The window opens at its minimum width. A note asks for its whole
-	// line, as before, unless that is more than 60% of the screen's width
-	// (a large font): then it wraps there.
-	float width = std::min(ceilf(small.StringWidth(text)) + 1,
-		floorf(BScreen().Frame().Width() * 0.6f));
-	note->SetExplicitMinSize(BSize(width, B_SIZE_UNSET));
-	note->SetExplicitPreferredSize(BSize(width, B_SIZE_UNSET));
-	return note;
+	return new NoteView(name, text);
 }
 
 
