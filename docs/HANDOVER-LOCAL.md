@@ -261,7 +261,7 @@ tools/renga-test.sh        # runs the tests and packs a report ZIP
    team reference goes (`Team::~Team`), in whichever thread drops it; RM's
    cleanup of a hung channel then runs there and can wait seconds. If that
    thread had interrupts disabled, that would look like a freeze. Since
-   `<this commit>` such a free goes to the release queue, and the syslog
+   `fbdb680` such a free goes to the release queue, and the syslog
    says "a descriptor was freed with interrupts disabled" the first time:
    if the freeze recurs without that line, the cause is elsewhere (RM's
    own channel teardown with the GPU hung; the rc timer from `c7df4f9` is
