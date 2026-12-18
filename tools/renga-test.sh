@@ -543,11 +543,36 @@ do_run() {
 
 	# State again after the tests: new syslog lines and crash reports.
 	report="$report/after" collect_state
+	note_driver_lines "$report/after/syslog.driver.txt"
 	pack_report
 
 	# Last, and only on request: GPU video decode can hang the machine, and
 	# the report above is already packed if it does.
 	[ $video = 1 ] && run_video_decode
+}
+
+# Driver lines worth a look, as NOTE lines in summary.txt: the diagnostics
+# added for the questions this run answers (HANDOVER-LOCAL.md). The lines
+# themselves are in after/syslog.driver.txt.
+note_driver_lines() {
+	local f=$1 n
+	[ -f "$f" ] || { echo "NOTE     no driver lines collected" >>"$report/summary.txt"; return; }
+	note() {	# <count> <text>
+		[ "$1" -gt 0 ] && echo "NOTE     $2 ($1 line(s))" >>"$report/summary.txt"
+		return 0
+	}
+	n=$(grep -a -c "is not this GPU's" "$f"); note "$n" \
+		"boot frame buffer judged not this GPU's: RM reserved no console memory (ea18be7)"
+	n=$(grep -a -c "freed with interrupts disabled" "$f"); note "$n" \
+		"a descriptor was freed with interrupts disabled (known problem 2, fbdb680)"
+	n=$(grep -a -c "releasing a descriptor reference directly" "$f"); note "$n" \
+		"a descriptor reference released without the release queue (e8d9d10)"
+	n=$(grep -a -c "dropped an RM event with data" "$f"); note "$n" \
+		"RM posted an event with data, which is not queued yet"
+	n=$(grep -a -c "kernel module is release" "$f"); note "$n" \
+		"kernel module and user space of different releases (reboot after the update?)"
+	n=$(grep -a -c "Xid" "$f"); note "$n" "Xid errors (GPU faults reported by RM)"
+	n=$(grep -a -c "nvidia_gsp: \[!\]\|\[!\] nvidia_gsp" "$f"); note "$n" "driver error lines ([!])"
 }
 
 # H.264 decode through NVK's Vulkan Video with FFmpeg's Vulkan hwaccel,

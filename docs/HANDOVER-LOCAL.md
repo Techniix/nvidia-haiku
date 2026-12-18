@@ -196,6 +196,11 @@ QEMU could check is in each commit. On the next hardware run,
   - `renga-test.sh` has a `gpu-report` step (`tests/gpu-report`): the GPU
     page's data in the report (video memory, load, performance state,
     PCI Express link), built against the SDK the build installed.
+  - `summary.txt` ends with NOTE lines for the driver's diagnostic lines
+    found after the tests (console judged not this GPU's, a descriptor
+    freed with interrupts disabled, a reference released without the
+    queue, RM events with data, a release mismatch, Xid errors, `[!]`
+    errors): read them first.
 
 ## Open requests to Renga
 
