@@ -232,6 +232,7 @@ Full table in `RENGA-REQUESTS.md`. The ones that matter next:
 | gpu-stack.md | Answered 2026-12-14 (`a2ec5f4`); Renga's reply expected in `QUASAR.md` |
 | R-23 HDMI and DisplayPort audio | Filed 2026-12-17 (P2): Renga's PCI quirk for the GPU's HD Audio function and NVIDIA codecs in `hda`; Quasar's side needs nothing |
 | R-24 Control Panel pages from add-on packages | Filed 2026-12-18 (P2): Renga's batch 21 Control Panel lists Quasar's Graphics preferences as "a preference app from Haiku" and its search finds none of its settings; asks for a page file an add-on package installs |
+| R-25 Uninstall without autoremove, for one call | Filed 2026-12-18 (P3): Renga's unmerged `batch/21-renku-pkgkit` autoremoves dependencies on uninstall; Quasar's install and restore scripts uninstall then install, so a restore without network would fail; asks for `--keep-dependencies` or a one-transaction replace, and confirmation that a package installed from a file counts as explicit |
 
 ## Building and testing
 

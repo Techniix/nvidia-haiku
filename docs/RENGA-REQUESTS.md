@@ -140,8 +140,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-25 (R-23 filed
-2026-12-17, R-24 2026-12-18).
+in `QUASAR.md`. The next free request number is R-26 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -764,6 +764,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-22 | A build path on the Renga PC without the RTX 5070 (filed by Renga for the maintainer, M-28) | Landed: Quasar's build VM, `~/quasar/buildvm.sh` (Renga's note of 2026-12-17); in use | M-28 |
 | R-23 | HDMI and DisplayPort audio: the GPU's HDA function on the PCI bus, and NVIDIA HDMI/DP codecs in the `hda` driver | Proposed 2026-12-17 (P2, not a blocker) | — |
 | R-24 | A Control Panel page (and search entries) that an add-on package registers, for Quasar's Graphics preferences | Proposed 2026-12-18 (P2, not a blocker) | F-28 |
+| R-25 | `pkgman uninstall` that keeps dependencies for one call, so replacing a package stays offline-safe under batch 21's autoremove | Proposed 2026-12-18 (P3, not a blocker; `batch/21-renku-pkgkit`, not merged) | — |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -1664,3 +1665,39 @@ Quasar dropped its own C++ declarations in `497c213`; `BaseDevice.cpp` and
 `KmsDevice.cpp` include `<fs/fd.h>`, and Quasar requires image
 `2026.12.14-batch18`, which has the fix. The mismatch is likely still open
 in stock Haiku.
+
+## R-25 Uninstall without autoremove, for one call (P3)
+
+`batch/21-renku-pkgkit` (`f924d2b9e4`, not merged when read on 2026-12-18)
+adds autoremove. `pkgman uninstall` then also removes the packages that
+were installed only as dependencies and that nothing else needs. That is
+on unless the system setting `package-autoremove` says
+`on_uninstall false`.
+
+Quasar's scripts replace one package with another in two steps, an
+uninstall followed by an install:
+- `tools/install-package.sh`: uninstall nebula (or an older quasar),
+  install the new quasar; if that fails, reinstall the saved nebula;
+- `tools/uninstall-package.sh --restore-previous` / `--restore-nebula`:
+  uninstall quasar, reinstall the saved package. This is the recovery path
+  after a boot that did not reach the desktop ("Disable user add-ons").
+
+With autoremove, the uninstall also removes the libraries only that package
+needed. The install then has to fetch them from the repositories again, so
+a restore without network fails, where before it worked from the saved
+package alone. Changing the user's system-wide setting from a script would
+not be right.
+
+- Asked: a way to keep dependencies for one call, such as
+  `pkgman uninstall --keep-dependencies`. Alternatively, a documented way to
+  replace one package by another (different names, with a `conflicts`) in a
+  single transaction, so that nothing is autoremoved in between. Quasar
+  would then use whichever exists, when it exists, falling back to today's
+  two steps.
+- Please also confirm the reading that a package installed from a file
+  (`pkgman install --home quasar-….hpkg`) is recorded as explicitly
+  installed (`_GetPackageNames` resolves the file's specifier to its name),
+  so `pkgman autoremove` never removes the driver itself.
+- Until then nothing changes for Quasar: with network the scripts work as
+  before, and the batch is not merged.
+
