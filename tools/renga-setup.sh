@@ -151,6 +151,11 @@ done
 #   wayland-scanner      HaikuPorts' wayland_devel (generated code does not
 #                        depend on the transport)
 #   libelf               meson.build stops with "NVK requires libelf" without it
+#   libavcodec/libavutil the Media Kit video back end (VideoAccel), from
+#                        Renga's ffmpeg6_devel. Build.sh skips it without them,
+#                        and the test run then skips video-accel-probe and
+#                        --video: optional for a build, wanted on the test
+#                        machine this sets up
 # Build.sh also adds the deps.<arch> directories to Mesa's pkg-config path,
 # so look there too.
 rengaWaylandPc=/boot/system/data/renga_wayland/pkgconfig
@@ -162,6 +167,8 @@ pcMods=(
 	"wayland-client >= 1.18|renga_wayland"
 	"wayland-server >= 1.18|renga_wayland"
 	"wayland-scanner|devel:libwayland_client"
+	"libavcodec >= 60|ffmpeg6_devel"
+	"libavutil >= 58|ffmpeg6_devel"
 )
 if have pkg-config; then
 	for m in "${pcMods[@]}"; do
@@ -195,6 +202,10 @@ submodulesOk=1
 
 clcOk=0; [ -e "$deps/share/pkgconfig/libclc.pc" ] && clcOk=1
 
+# Several checks can name one package (renga_wayland, ffmpeg6_devel): once.
+if [ ${#missing[@]} -gt 0 ]; then
+	mapfile -t missing < <(printf '%s\n' "${missing[@]}" | awk '!seen[$0]++')
+fi
 echo "Build tools and development libraries: ${missing[*]:-all present}"
 echo "Python modules:   ${pyMissing[*]:-all present}"
 echo "LLVM and clang:   $([ $llvmOk = 1 ] && llvm-config --version || echo missing)"
