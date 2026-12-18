@@ -144,6 +144,9 @@ struct FakeKernel {
 	// The kernel module's release, for NV_ESC_CHECK_VERSION_STR.
 	const char *rmVersion = NV_VERSION_STRING;
 	int versionChecks = 0;
+	// The mode list: 1080p60 only, or with moreModes also 1080p144 and
+	// 1080i60 (TestModes).
+	bool moreModes = false;
 
 	// DisplayPort MST (NvMultiHead): with mst set, connector 1 is a DP
 	// connector whose dynamic dpys are mstDpys (dpy id bits) at the DP
@@ -479,7 +482,7 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 		}
 		case NVKMS_IOCTL_VALIDATE_MODE_INDEX: {
 			auto p = (NvKmsValidateModeIndexParams*)arg;
-			if (p->request.modeIndex > 0) {
+			if (p->request.modeIndex > (moreModes ? 2u : 0u)) {
 				p->reply.end = true;
 				return 0;
 			}
@@ -489,6 +492,13 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			t.hVisible = 1920; t.hSyncStart = 2008; t.hSyncEnd = 2052; t.hTotal = 2200;
 			t.vVisible = 1080; t.vSyncStart = 1084; t.vSyncEnd = 1089; t.vTotal = 1125;
 			t.hSyncPos = true; t.vSyncPos = true;
+			if (p->request.modeIndex == 1) {			// 1080p144
+				t.RRx1k = 144000;
+				t.pixelClockHz = 356400000;
+			} else if (p->request.modeIndex == 2) {		// 1080i60 (60 fields)
+				t.pixelClockHz = 74250000;
+				t.interlaced = true;
+			}
 			p->reply.valid = true;
 			return 0;
 		}
@@ -1016,8 +1026,11 @@ static void TestHardwareCursor()
 		return;
 
 	int devFd = open("/dev/null", O_RDWR);
-	CHECK(h.init(devFd) == B_OK, "init_accelerant");
-	if (sFailures != 0) {
+	// Its own result, not sFailures: an earlier test's failure must not
+	// make this one skip uninit and report leaks of its own.
+	status_t initRes = h.init(devFd);
+	CHECK(initRes == B_OK, "init_accelerant");
+	if (initRes != B_OK) {
 		// Nothing below can work without an accelerant.
 		close(devFd);
 		return;
@@ -1349,6 +1362,77 @@ static void TestInitFailures()
 		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
 			"refused device (%s): status %#x", c.name, status);
 	}
+}
+
+static void TestModes()
+{
+	// A high refresh mode is offered and chosen, and pixel clock limits keep
+	// interlaced and progressive modes of one size apart.
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		sKernel.moreModes = true;
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		auto limits = (get_pixel_clock_limits)get_accelerant_hook(B_GET_PIXEL_CLOCK_LIMITS, nullptr);
+		auto propose = (propose_display_mode)get_accelerant_hook(B_PROPOSE_DISPLAY_MODE, nullptr);
+		CHECK(limits != nullptr && propose != nullptr, "mode hooks missing");
+		uint32 count = h.modeCount();
+		CHECK(count == 3, "%u modes (want 3)", count);
+		if (limits == nullptr || propose == nullptr || count != 3)
+			_exit(1);
+		display_mode modes[3];
+		h.modeList(modes);
+		const display_mode *p60 = nullptr, *p144 = nullptr, *i60 = nullptr;
+		for (const display_mode &m : modes) {
+			if (m.timing.flags & B_TIMING_INTERLACED)
+				i60 = &m;
+			else if (m.timing.pixel_clock == 356400)
+				p144 = &m;
+			else
+				p60 = &m;
+		}
+		CHECK(p60 != nullptr && p144 != nullptr && i60 != nullptr, "mode list");
+		if (p60 == nullptr || p144 == nullptr || i60 == nullptr)
+			_exit(1);
+
+		uint32 low = 0, high = 0;
+		display_mode m = *p60;
+		CHECK(limits(&m, &low, &high) == B_OK && low == 148500 && high == 356400,
+			"progressive limits %u..%u", low, high);
+		m = *i60;
+		CHECK(limits(&m, &low, &high) == B_OK && low == 74250 && high == 74250,
+			"interlaced limits %u..%u (want the interlaced mode's only)", low, high);
+
+		// Asking for 1920x1080 at 144 Hz with other timings gets the 144 Hz
+		// mode; at 60 Hz, the 60 Hz one.
+		display_mode lo {}, hi {};
+		memset(&hi.timing, 0xff, sizeof(hi.timing));
+		hi.virtual_width = hi.virtual_height = 0xffff;
+		display_mode target = *p60;
+		target.timing.pixel_clock = 356000;
+		target.timing.h_sync_start += 8;
+		CHECK(propose(&target, &lo, &hi) == B_OK && target.timing.pixel_clock == 356400,
+			"proposed for 144 Hz: %u kHz", target.timing.pixel_clock);
+		target = *p60;
+		target.timing.pixel_clock = 148000;
+		target.timing.h_sync_start += 8;
+		CHECK(propose(&target, &lo, &hi) == B_OK && target.timing.pixel_clock == 148500,
+			"proposed for 60 Hz: %u kHz", target.timing.pixel_clock);
+
+		h.uninit();
+		close(devFd);
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"mode test failed (status %#x)", status);
 }
 
 static void TestMultiHeadMst()
@@ -1835,6 +1919,7 @@ int main()
 	TestTimingEnabled();
 	TestCleanupFailures();
 	TestInitFailures();
+	TestModes();
 	TestHardwareCursor();
 	TestMultiHeadMst();
 	TestGamma();

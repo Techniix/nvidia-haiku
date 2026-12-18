@@ -605,7 +605,7 @@ void NvAccelerant::GetPixelClockLimits(display_mode* dm, uint32* low, uint32* hi
 		if (
 			timing.h_display == dm->timing.h_display &&
 			timing.v_display == dm->timing.v_display &&
-			(timing.flags & B_TIMING_INTERLACED) == (dm->timing.v_display & B_TIMING_INTERLACED)
+			(timing.flags & B_TIMING_INTERLACED) == (dm->timing.flags & B_TIMING_INTERLACED)
 		) {
 			*low = std::min(*low, timing.pixel_clock);
 			*high = std::max(*high, timing.pixel_clock);
