@@ -17,6 +17,11 @@ NVK uses (`GpuInfo.cpp`):
   (`PERF_GET_GPUMON_PERFMON_UTIL_SAMPLES_V2`; averaging host-tested by
   `tests/graphics-prefs`);
 - performance state (`PERF_GET_CURRENT_PSTATE`);
+- the PCI Express link, now and at most ("1.0 x16 now, at most 5.0 x16";
+  `BUS_GET_INFO_V2`: the GPU's link status, and the lower of the GPU's and
+  the port above's capabilities; decoding host-tested). GPUs slow the link
+  down when idle, so a lower generation "now" is normal then; fewer lanes
+  than at most usually means a narrower slot;
 - the driver's version (`SYSTEM_GET_BUILD_VERSION_V2`).
 
 A value RM does not answer reads "unknown". Without the driver the page

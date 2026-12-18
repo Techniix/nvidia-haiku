@@ -18,6 +18,7 @@ extern "C" {
 #include "class/cl2080.h"	// NV20_SUBDEVICE_0
 #include "ctrl/ctrl0000/ctrl0000gpu.h"
 #include "ctrl/ctrl0000/ctrl0000system.h"
+#include "ctrl/ctrl2080/ctrl2080bus.h"
 #include "ctrl/ctrl2080/ctrl2080fb.h"
 #include "ctrl/ctrl2080/ctrl2080gpu.h"
 #include "ctrl/ctrl2080/ctrl2080perf.h"
@@ -98,6 +99,20 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 			info.vramFree = (uint64_t)fb.fbInfoList[1].data * 1024;
 			if (info.vramFree > info.vramTotal)
 				info.vramFree = info.vramTotal;
+		} catch (const std::exception &) {
+		}
+
+		NV2080_CTRL_BUS_GET_INFO_V2_PARAMS bus {};
+		bus.busInfoListSize = 3;
+		bus.busInfoList[0].index = NV2080_CTRL_BUS_INFO_INDEX_PCIE_GPU_LINK_CAPS;
+		bus.busInfoList[1].index = NV2080_CTRL_BUS_INFO_INDEX_PCIE_ROOT_LINK_CAPS;
+		bus.busInfoList[2].index
+			= NV2080_CTRL_BUS_INFO_INDEX_PCIE_GPU_LINK_CTRL_STATUS;
+		try {
+			subdevice.Control(NV2080_CTRL_CMD_BUS_GET_INFO_V2, &bus,
+				sizeof(bus));
+			info.pcie = DecodePcieLink(bus.busInfoList[0].data,
+				bus.busInfoList[1].data, bus.busInfoList[2].data);
 		} catch (const std::exception &) {
 		}
 

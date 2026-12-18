@@ -1,4 +1,4 @@
-1	English	x-vnd.Quasar-GraphicsPrefs	1595287608
+1	English	x-vnd.Quasar-GraphicsPrefs	3777196059
 Detailed driver log (for bug reports)	Graphics		Detailed driver log (for bug reports)
 Colour depth:	Graphics		Colour depth:
 %value% %	Graphics		%value% %
@@ -7,10 +7,12 @@ Memory bandwidth load:	Graphics		Memory bandwidth load:
 The NVIDIA driver is not loaded.	Graphics		The NVIDIA driver is not loaded.
 The driver did not answer:	Graphics		The driver did not answer:
 Takes effect at the next boot.	Graphics		Takes effect at the next boot.
+PCI Express link:	Graphics		PCI Express link:
 no time limit	Graphics		no time limit
 Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.	Graphics		Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.
 Performance state:	Graphics		Performance state:
 Driver version: %version%	Graphics		Driver version: %version%
+%now% now, at most %most%	Graphics		%now% now, at most %most%
 The display driver did not answer.	Graphics		The display driver did not answer.
 Add program…	Graphics		Add program…
 %location% (device %device%)	Graphics		%location% (device %device%)
@@ -30,6 +32,7 @@ Hardware mouse cursor	Graphics		Hardware mouse cursor
 Variable refresh rate:	Graphics		Variable refresh rate:
 Time limit:	Graphics		Time limit:
 Stop a program's GPU work after:	Graphics		Stop a program's GPU work after:
+%generation%.0 x%lanes%	Graphics	A PCI Express link: its version, then its number of lanes	%generation%.0 x%lanes%
 %program%: %limit%	Graphics		%program%: %limit%
 Programs with their own time limit:	Graphics		Programs with their own time limit:
 supported by the display	Graphics		supported by the display

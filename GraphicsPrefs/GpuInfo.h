@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "PcieLink.h"
+
 
 struct GpuInfo {
 	std::string name;				// "NVIDIA GeForce RTX 5070"
@@ -24,6 +26,7 @@ struct GpuInfo {
 	int32_t graphicsLoad = -1;
 	int32_t memoryLoad = -1;		// frame buffer bandwidth
 	int32_t videoDecodeLoad = -1;
+	PcieLink pcie;					// each part -1 if unknown
 	std::string error;				// why this GPU could not be read
 	std::string errorDetail;		// untranslated detail for error, or ""
 };

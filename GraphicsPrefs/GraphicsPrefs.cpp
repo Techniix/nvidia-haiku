@@ -268,6 +268,31 @@ ClearLayout(BGroupLayout *layout)
 }
 
 
+/*!	"5.0 x16 now, at most 5.0 x16". The generation is shown as PCIe
+	versions are named (1.0 .. 6.0); GPUs slow the link down when idle.
+*/
+static std::string
+PcieText(const PcieLink &link, const std::string &unknown)
+{
+	auto part = [](int32_t generation, int32_t width) {
+		return Fill(B_TRANSLATE_COMMENT("%generation%.0 x%lanes%",
+				"A PCI Express link: its version, then its number of lanes"),
+			{{"%generation%", std::to_string(generation)},
+			 {"%lanes%", std::to_string(width)}});
+	};
+	const bool now = link.generation > 0 && link.width > 0;
+	const bool most = link.maxGeneration > 0 && link.maxWidth > 0;
+	if (now && most) {
+		return Fill(B_TRANSLATE("%now% now, at most %most%"),
+			{{"%now%", part(link.generation, link.width)},
+			 {"%most%", part(link.maxGeneration, link.maxWidth)}});
+	}
+	if (now)
+		return part(link.generation, link.width);
+	return unknown;
+}
+
+
 class GpuView : public BView {
 public:
 	GpuView()
@@ -332,6 +357,7 @@ public:
 					{{"%number%", std::to_string(gpu.pstate)}});
 			}
 			addRow(B_TRANSLATE("Performance state:"), pstate);
+			addRow(B_TRANSLATE("PCI Express link:"), PcieText(gpu.pcie, unknown));
 			if (!gpu.error.empty())
 				addRow(B_TRANSLATE("Error:"), QueryMessage(gpu.error, gpu.errorDetail));
 			box->AddChild(inner);

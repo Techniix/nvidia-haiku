@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build and run the host test of the Graphics preferences' settings file
 # code (GraphicsPrefs/SettingsFile.cpp, used as is), of the GPU load
-# averaging (GraphicsPrefs/GpuLoad.h), and of the Displays page's NVKMS
+# averaging (GraphicsPrefs/GpuLoad.h), of the PCI Express link decoding
+# (GraphicsPrefs/PcieLink.h), and of the Displays page's NVKMS
 # queries (GraphicsPrefs/DisplayInfo.cpp, against a fake NVKMS; NV_SRC is
 # the NVIDIA source tree, by default the open-gpu-kernel-modules submodule).
 set -e
@@ -25,3 +26,7 @@ ${CXX:-c++} -std=c++17 -g -Wall -Wextra ${SANITIZE:-} \
 	-o "$work/display-info-test" "$here/display-info-test.cpp" \
 	"$base/GraphicsPrefs/DisplayInfo.cpp"
 "$work/display-info-test"
+${CXX:-c++} -std=c++17 -g -Wall -Wextra ${SANITIZE:-} \
+	-I"$base/GraphicsPrefs" -I"$nv/src/common/sdk/nvidia/inc" \
+	-o "$work/pcie-link-test" "$here/pcie-link-test.cpp"
+"$work/pcie-link-test"
