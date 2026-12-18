@@ -9,6 +9,9 @@
  *      Recover from GPU hangs, after N seconds -> hang_timeout in
  *        ~/config/settings/quasar/nvk (NVK; 0 = off; programs started
  *        afterwards). NVK_NVRM_HANG_TIMEOUT still overrides it.
+ *      Programs with their own time limit -> application "<name>"
+ *        { hang_timeout N } blocks in the same file (NVK matches the
+ *        executable's name; the block wins over the setting above).
  *      Hardware mouse cursor -> hardware_cursor in
  *        ~/config/settings/kernel/drivers/nvidia_gsp (the accelerant; at
  *        the next start of the desktop).
@@ -32,6 +35,10 @@
  */
 
 #include <Application.h>
+#include <Entry.h>
+#include <FilePanel.h>
+#include <ListView.h>
+#include <ScrollView.h>
 #include <Box.h>
 #include <Button.h>
 #include <Messenger.h>
@@ -50,7 +57,11 @@
 #include <TabView.h>
 #include <Window.h>
 
+#include <algorithm>
+#include <strings.h>
 #include <cstdio>
+#include <cstdlib>
+#include <map>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -122,6 +133,10 @@ enum {
 	kMsgRefreshDisplays = 'rfdp',
 	kMsgTabSelected = 'tabs',
 	kMsgDisplaysRead = 'dprd',
+	kMsgProgramSelected = 'psel',
+	kMsgProgramTimeout = 'ptim',
+	kMsgAddProgram = 'padd',
+	kMsgRemoveProgram = 'prem',
 };
 
 
@@ -159,6 +174,9 @@ struct Settings {
 	bool videoDecode = false;
 	bool imageCompression = false;
 	bool ddcBrightness = false;
+	// Programs with their own hang timeout (seconds, 0 = none), by the
+	// executable's name.
+	std::map<std::string, long> programTimeouts;
 
 	static std::string NvkPath() { return UserSettingsPath("quasar/nvk"); }
 	static std::string DriverPath()
@@ -178,6 +196,18 @@ struct Settings {
 		videoDecode = nvk.GetBool("video_decode", false);
 		imageCompression = nvk.GetBool("image_compression", false);
 		ddcBrightness = driver.GetBool("ddc_brightness", false);
+		programTimeouts.clear();
+		for (const std::string &name : nvk.BlockNames("application")) {
+			std::optional<std::string> value
+				= nvk.GetIn("application", name, "hang_timeout");
+			if (!value)
+				continue;
+			char *end;
+			long seconds = strtol(value->c_str(), &end, 10);
+			if (end != value->c_str() && *end == '\0' && seconds >= 0
+				&& seconds <= kMaxHangTimeout)
+				programTimeouts[name] = seconds;
+		}
 	}
 
 	bool Save() const
@@ -192,6 +222,14 @@ struct Settings {
 		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
 		driver.Set("verbose", verbose ? "true" : "false");
 		driver.Set("ddc_brightness", ddcBrightness ? "true" : "false");
+		// Only the hang_timeout entries are the panel's: other entries a
+		// program's block may have stay.
+		for (const std::string &name : nvk.BlockNames("application")) {
+			if (programTimeouts.count(name) == 0)
+				nvk.RemoveIn("application", name, "hang_timeout");
+		}
+		for (const auto &[name, seconds] : programTimeouts)
+			nvk.SetIn("application", name, "hang_timeout", std::to_string(seconds));
 		return nvk.Save(NvkPath()) && driver.Save(DriverPath());
 	}
 
@@ -199,7 +237,7 @@ struct Settings {
 	{
 		return hangRecovery && hangTimeout == kDefaultHangTimeout
 			&& hardwareCursor && !verbose && !videoDecode && !imageCompression
-			&& !ddcBrightness;
+			&& !ddcBrightness && programTimeouts.empty();
 	}
 
 	bool operator==(const Settings &o) const
@@ -208,7 +246,8 @@ struct Settings {
 			&& hardwareCursor == o.hardwareCursor && verbose == o.verbose
 			&& videoDecode == o.videoDecode
 			&& imageCompression == o.imageCompression
-			&& ddcBrightness == o.ddcBrightness;
+			&& ddcBrightness == o.ddcBrightness
+			&& programTimeouts == o.programTimeouts;
 	}
 };
 
@@ -502,6 +541,24 @@ public:
 		BStringView *hangNote2 = new BStringView("hangNote2",
 			B_TRANSLATE("Applies to programs started afterwards."));
 
+		BStringView *programsLabel = new BStringView("programsLabel",
+			B_TRANSLATE("Programs with their own time limit:"));
+		fPrograms = new BListView("programs");
+		fPrograms->SetSelectionMessage(new BMessage(kMsgProgramSelected));
+		BScrollView *programsScroll = new BScrollView("programsScroll",
+			fPrograms, 0, false, true);
+		programsScroll->SetExplicitMinSize(BSize(B_SIZE_UNSET,
+			be_plain_font->Size() * 6));
+		fProgramTimeout = new BOptionPopUp("programTimeout",
+			B_TRANSLATE("Time limit:"), new BMessage(kMsgProgramTimeout));
+		for (long seconds : kTimeoutChoices)
+			fProgramTimeout->AddOption(TimeoutLabel(seconds).c_str(), seconds);
+		fProgramTimeout->AddOption(B_TRANSLATE("No time limit"), 0);
+		fAddProgram = new BButton("addProgram",
+			B_TRANSLATE("Add program\xe2\x80\xa6"), new BMessage(kMsgAddProgram));
+		fRemoveProgram = new BButton("removeProgram", B_TRANSLATE("Remove"),
+			new BMessage(kMsgRemoveProgram));
+
 		fVideoDecode = new BCheckBox("video",
 			B_TRANSLATE("Hardware video decoding (experimental)"), new BMessage(kMsgChanged));
 		BStringView *videoNote = new BStringView("videoNote",
@@ -548,6 +605,14 @@ public:
 				.Add(fHangTimeout)
 				.Add(hangNote)
 				.Add(hangNote2)
+				.Add(programsLabel)
+				.Add(programsScroll)
+				.AddGroup(B_HORIZONTAL)
+					.Add(fAddProgram)
+					.Add(fRemoveProgram)
+					.AddGlue()
+					.Add(fProgramTimeout)
+				.End()
 			.End()
 			.Add(fVideoDecode)
 			.AddGroup(B_VERTICAL, 0)
@@ -591,9 +656,18 @@ public:
 		for (BControl *control : std::initializer_list<BControl *>{
 				fHangRecovery, fHangTimeout, fVideoDecode, fImageCompression,
 				fHardwareCursor, fDdcBrightness, fVerbose,
-				fDefaults, fRevert})
+				fDefaults, fRevert, fProgramTimeout, fAddProgram,
+				fRemoveProgram})
 			control->SetTarget(this);
+		fPrograms->SetTarget(this);
 		Show(fCurrent);
+	}
+
+	~SettingsView() override
+	{
+		delete fFilePanel;
+		for (int32 i = fPrograms->CountItems() - 1; i >= 0; i--)
+			delete fPrograms->RemoveItem(i);
 	}
 
 	void MessageReceived(BMessage *message) override
@@ -622,6 +696,55 @@ public:
 				fCurrent = fOriginal;
 				Apply();
 				break;
+			case kMsgProgramSelected:
+				ShowSelectedProgram();
+				break;
+			case kMsgProgramTimeout: {
+				std::string name = SelectedProgram();
+				int32 seconds;
+				if (!name.empty()
+					&& fProgramTimeout->SelectedOption(nullptr, &seconds) >= 0) {
+					fCurrent.programTimeouts[name] = seconds;
+					Apply();
+				}
+				break;
+			}
+			case kMsgAddProgram:
+				if (fFilePanel == nullptr) {
+					BEntry apps("/boot/system/apps");
+					entry_ref appsRef;
+					apps.GetRef(&appsRef);
+					fFilePanel = new BFilePanel(B_OPEN_PANEL, new BMessenger(this),
+						&appsRef, B_FILE_NODE, false);
+				}
+				fFilePanel->Show();
+				break;
+			case B_REFS_RECEIVED: {
+				entry_ref ref;
+				if (message->FindRef("refs", &ref) != B_OK)
+					break;
+				// A link (a Deskbar entry) stands for the program it
+				// points at: NVK sees the executable's own name.
+				BEntry entry(&ref, true);
+				char name[B_FILE_NAME_LENGTH];
+				if (entry.GetName(name) != B_OK)
+					break;
+				if (fCurrent.programTimeouts.count(name) == 0) {
+					fCurrent.programTimeouts[name]
+						= fCurrent.hangRecovery ? fCurrent.hangTimeout : 0;
+				}
+				fSelectName = name;
+				Apply();
+				break;
+			}
+			case kMsgRemoveProgram: {
+				std::string name = SelectedProgram();
+				if (!name.empty()) {
+					fCurrent.programTimeouts.erase(name);
+					Apply();
+				}
+				break;
+			}
 			default:
 				BView::MessageReceived(message);
 		}
@@ -655,6 +778,62 @@ private:
 			s.imageCompression ? B_CONTROL_ON : B_CONTROL_OFF);
 		fDefaults->SetEnabled(!s.IsDefault());
 		fRevert->SetEnabled(!(s == fOriginal));
+
+		// The program list, keeping (or moving to) the selected name.
+		std::string selected = fSelectName.empty() ? SelectedProgram()
+			: fSelectName;
+		fSelectName.clear();
+		for (int32 i = fPrograms->CountItems() - 1; i >= 0; i--)
+			delete fPrograms->RemoveItem(i);
+		fProgramNames.clear();
+		// In the order a person reads names in, not byte order.
+		std::vector<std::pair<std::string, long>> programs(
+			s.programTimeouts.begin(), s.programTimeouts.end());
+		std::stable_sort(programs.begin(), programs.end(),
+			[](const auto &a, const auto &b) {
+				return strcasecmp(a.first.c_str(), b.first.c_str()) < 0;
+			});
+		int32 index = 0, select = -1;
+		for (const auto &[name, seconds] : programs) {
+			std::string limit = seconds == 0
+				? std::string(B_TRANSLATE("no time limit"))
+				: TimeoutLabel(seconds);
+			BStringItem *item = new BStringItem(
+				Fill(B_TRANSLATE("%program%: %limit%"),
+					{{"%program%", name}, {"%limit%", limit}}).c_str());
+			fProgramNames[item] = name;
+			fPrograms->AddItem(item);
+			if (name == selected)
+				select = index;
+			index++;
+		}
+		if (select >= 0)
+			fPrograms->Select(select);
+		ShowSelectedProgram();
+	}
+
+	std::string SelectedProgram() const
+	{
+		int32 index = fPrograms->CurrentSelection();
+		if (index < 0)
+			return std::string();
+		auto it = fProgramNames.find(fPrograms->ItemAt(index));
+		return it != fProgramNames.end() ? it->second : std::string();
+	}
+
+	void ShowSelectedProgram()
+	{
+		std::string name = SelectedProgram();
+		auto it = fCurrent.programTimeouts.find(name);
+		bool have = !name.empty() && it != fCurrent.programTimeouts.end();
+		fProgramTimeout->SetEnabled(have);
+		fRemoveProgram->SetEnabled(have);
+		if (have && fProgramTimeout->SelectOptionFor((int32)it->second) != B_OK) {
+			// A value set outside the panel gets its own entry.
+			fProgramTimeout->AddOption(TimeoutLabel(it->second).c_str(),
+				it->second);
+			fProgramTimeout->SelectOptionFor((int32)it->second);
+		}
 	}
 
 	BCheckBox *fHangRecovery;
@@ -666,6 +845,13 @@ private:
 	BCheckBox *fImageCompression;
 	BButton *fDefaults;
 	BButton *fRevert;
+	BListView *fPrograms;
+	BOptionPopUp *fProgramTimeout;
+	BButton *fAddProgram;
+	BButton *fRemoveProgram;
+	BFilePanel *fFilePanel = nullptr;
+	std::map<const BListItem *, std::string> fProgramNames;
+	std::string fSelectName;
 	Settings fOriginal;
 	Settings fCurrent;
 };

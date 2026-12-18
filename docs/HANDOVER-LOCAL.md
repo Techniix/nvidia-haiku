@@ -24,7 +24,7 @@ with, in this order:
 - Quasar: `Techniix/nvidia-haiku`, branch `renga`. The handover commit is
   the latest; before it, `8a434a4`.
 - Mesa: `Techniix/mesa`, branch `renga-26.3`, at `97b1cade` (the
-  `mesa-nvk` submodule pin) at handover; pinned at `ee190e71` since.
+  `mesa-nvk` submodule pin) at handover; pinned at `e238e5db` since (per-program hang timeouts).
   The `mesa-nvk` gitlink is the current pin.
 - No work in progress: everything is committed and pushed. There is no
   `renga-wip-handover` branch, and no uncommitted change in either

@@ -65,6 +65,7 @@ by `tests/graphics-prefs`).
 | Setting | Default | Key and file | Takes effect |
 | --- | --- | --- | --- |
 | Recover from GPU hangs, after 5 s to 10 min | on, 10 s | `hang_timeout` (0 = off) in `~/config/settings/quasar/nvk` | programs started afterwards (NVK reads it at device creation; `NVK_NVRM_HANG_TIMEOUT` still overrides it) |
+| Programs with their own time limit (a list: Add program…, Remove, Time limit, including "No time limit") | none | `application "<executable name>" { hang_timeout N }` blocks in `~/config/settings/quasar/nvk`; NVK matches the running program's executable name, case-sensitively, and the block wins over the setting above (Mesa `e238e5db`) | programs started afterwards |
 | Hardware video decoding (experimental) | off | `video_decode` in `~/config/settings/quasar/nvk` | programs started afterwards (NVK reads it at instance creation; `NVK_EXPERIMENTAL`, when set, overrides it). H.264 through Vulkan Video, used by the Media Kit back end `nvk` (`docs/VIDEO.md`) |
 | Image compression (experimental) | off | `image_compression` in `~/config/settings/quasar/nvk` | programs started afterwards (NVK's RM back end reads it when it opens the GPU; `NVK_NVRM_COMPRESSION=0/1` overrides it, `NVK_DEBUG=no_compression` turns it off). Compresses dedicated colour, depth/stencil and storage images in video memory, as NVK on nouveau does; off by default until it has run on the hardware |
 | Hardware mouse cursor | on | `hardware_cursor` in `~/config/settings/kernel/drivers/nvidia_gsp` | the next desktop start (the accelerant reads it when it loads) |
@@ -73,7 +74,6 @@ by `tests/graphics-prefs`).
 
 ## Not yet
 
-- Per-application hang timeouts (the file has one value for all).
 - Display settings (VRR, gamma) belong in Renga's Screen preferences,
   which drive `MultiHead.h` (R-7, R-11).
 - An icon.

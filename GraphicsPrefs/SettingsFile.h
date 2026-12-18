@@ -40,6 +40,22 @@ public:
 	long GetNumber(const std::string &key, long fallback, long min,
 		long max) const;
 
+	// Named top-level blocks, `blockKey "name" {` ... `}` (the brace on
+	// the same line or alone on the next), with one-line entries inside.
+	// The names of the blocks of this kind, in file order.
+	std::vector<std::string> BlockNames(const std::string &blockKey) const;
+	// An entry inside the first block of that kind and name.
+	std::optional<std::string> GetIn(const std::string &blockKey,
+		const std::string &name, const std::string &key) const;
+	// Sets an entry in that block, adding the block at the end if needed.
+	void SetIn(const std::string &blockKey, const std::string &name,
+		const std::string &key, const std::string &value);
+	// Removes an entry from that block, and the block if no entry is left.
+	void RemoveIn(const std::string &blockKey, const std::string &name,
+		const std::string &key);
+	// Removes every block of that kind and name.
+	void RemoveBlock(const std::string &blockKey, const std::string &name);
+
 private:
 	struct Line {
 		std::string text;
@@ -47,6 +63,14 @@ private:
 	};
 	static bool KeyOf(const std::string &text, std::string &key,
 		std::string &value);
+	// A top-level line `blockKey name [{]`: the name, unquoted.
+	static bool BlockOf(const std::string &text, std::string &key,
+		std::string &name, bool &brace);
+	// The lines [begin, end) of the first block of that kind and name, the
+	// opening and closing lines included; false if there is none.
+	bool FindBlock(const std::string &blockKey, const std::string &name,
+		size_t &begin, size_t &end) const;
+	static std::string Quote(const std::string &word);
 
 	std::vector<Line> fLines;
 };

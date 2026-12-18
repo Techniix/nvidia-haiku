@@ -11,6 +11,8 @@ dep_nvkms_client_cpp = dependency('nvkms-client-cpp')
 dep_be = cpp.find_library('be')
 # B_TRANSLATE() finds the application's catalog through it.
 dep_localestub = cpp.find_library('localestub')
+# BFilePanel, to pick a program for its own hang timeout.
+dep_tracker = cpp.find_library('tracker')
 
 graphics = executable('Graphics',
 	'GraphicsPrefs.cpp',
@@ -22,6 +24,7 @@ graphics = executable('Graphics',
 		dep_nvkms_client_cpp,
 		dep_be,
 		dep_localestub,
+		dep_tracker,
 	],
 	install: true,
 	install_dir: 'preferences',

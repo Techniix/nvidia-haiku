@@ -1,4 +1,4 @@
-1	English	x-vnd.Quasar-GraphicsPrefs	3608999683
+1	English	x-vnd.Quasar-GraphicsPrefs	1595287608
 Detailed driver log (for bug reports)	Graphics		Detailed driver log (for bug reports)
 Colour depth:	Graphics		Colour depth:
 %value% %	Graphics		%value% %
@@ -7,10 +7,12 @@ Memory bandwidth load:	Graphics		Memory bandwidth load:
 The NVIDIA driver is not loaded.	Graphics		The NVIDIA driver is not loaded.
 The driver did not answer:	Graphics		The driver did not answer:
 Takes effect at the next boot.	Graphics		Takes effect at the next boot.
+no time limit	Graphics		no time limit
 Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.	Graphics		Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.
 Performance state:	Graphics		Performance state:
 Driver version: %version%	Graphics		Driver version: %version%
 The display driver did not answer.	Graphics		The display driver did not answer.
+Add program…	Graphics		Add program…
 %location% (device %device%)	Graphics		%location% (device %device%)
 Reading the displays…	Graphics		Reading the displays…
 {0, plural, one{# minute} other{# minutes}}	Graphics		{0, plural, one{# minute} other{# minutes}}
@@ -26,7 +28,10 @@ Built-in panel	Graphics		Built-in panel
 %width% × %height% cm	Graphics		%width% × %height% cm
 Hardware mouse cursor	Graphics		Hardware mouse cursor
 Variable refresh rate:	Graphics		Variable refresh rate:
+Time limit:	Graphics		Time limit:
 Stop a program's GPU work after:	Graphics		Stop a program's GPU work after:
+%program%: %limit%	Graphics		%program%: %limit%
+Programs with their own time limit:	Graphics		Programs with their own time limit:
 supported by the display	Graphics		supported by the display
 The NVIDIA display driver is not loaded.	Graphics		The NVIDIA display driver is not loaded.
 NVIDIA GPU	Graphics		NVIDIA GPU
@@ -56,6 +61,8 @@ Adaptive-Sync (not validated by NVIDIA)	Graphics		Adaptive-Sync (not validated b
 Display	Graphics		Display
 %bits% bits per colour (the display takes up to %max%)	Graphics		%bits% bits per colour (the display takes up to %max%)
 %bits% bits per colour	Graphics		%bits% bits per colour
+Remove	Graphics		Remove
+No time limit	Graphics		No time limit
 P%number%	Graphics		P%number%
 Error:	Graphics		Error:
 Size:	Graphics		Size:
