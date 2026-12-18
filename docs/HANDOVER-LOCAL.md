@@ -201,6 +201,12 @@ QEMU could check is in each commit. On the next hardware run,
     freed with interrupts disabled, a reference released without the
     queue, RM events with data, a release mismatch, Xid errors, `[!]`
     errors): read them first.
+  - The GPU tests load NVK only (`7e24895`): `summary.txt` starts with
+    "NOTE GPU tests use NVK only (<manifest>)", or "FAIL nvk-manifest" if
+    the package's manifest is missing. A "FAIL egl-threads… ran on …, not
+    Zink on NVK" line means Mesa fell back to llvmpipe: that run's PASS
+    says nothing about the GPU. In the build VM, without NVK, every
+    Vulkan and EGL test had passed on llvmpipe before this.
   - Graphics preferences with the driver loaded, by hand: the GPU and
     Displays pages show their data (the build VM only reaches "The NVIDIA
     driver is not loaded"). Then the same at a large font: Appearance, all
