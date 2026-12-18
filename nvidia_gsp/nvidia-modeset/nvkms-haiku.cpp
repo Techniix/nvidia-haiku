@@ -341,7 +341,11 @@ NvBool nvkms_kernel_supports_syncpts(void)
 
 NvBool nvkms_fd_is_nvidia_chardev(int fd)
 {
-	// TODO: implement
+	// NVKMS asks only to choose how to import a surface's memory: an RM
+	// export (true) or another allocator's dma-buf (false, Tegra's nvmap).
+	// A discrete GPU's surfaces are always RM exports, and RM's import
+	// refuses a descriptor that is not one of its own (nv_get_file_private
+	// checks the driver's live handles), so true is right for every fd.
 	return NV_TRUE;
 }
 

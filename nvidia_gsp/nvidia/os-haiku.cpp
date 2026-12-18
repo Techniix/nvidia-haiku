@@ -1295,24 +1295,36 @@ void NV_API_CALL nv_get_screen_info(
 {
 	TRACE("nv_get_screen_info()\n");
 
-	frame_buffer_boot_info* bufferInfo = (frame_buffer_boot_info*)get_boot_item(FRAME_BUFFER_BOOT_INFO, nullptr);
+	*pPhysicalAddress = 0;
+	*pFbWidth = 0;
+	*pFbHeight = 0;
+	*pFbDepth = 0;
+	*pFbPitch = 0;
+	*pFbSize = 0;
 
-	if (bufferInfo == nullptr) {
-		*pPhysicalAddress = 0;
-		*pFbWidth = 0;
-		*pFbHeight = 0;
-		*pFbDepth = 0;
-		*pFbPitch = 0;
-		*pFbSize = 0;
+	frame_buffer_boot_info* bufferInfo = (frame_buffer_boot_info*)get_boot_item(FRAME_BUFFER_BOOT_INFO, nullptr);
+	if (bufferInfo == nullptr)
+		return;
+
+	// The boot loader's frame buffer, as Linux's screen_info fallback:
+	// only if it is this GPU's (it starts at the GPU's frame buffer BAR, or
+	// 16 MiB into its instance memory BAR), not another GPU's or the
+	// integrated graphics'. RM reserves the reported size of video memory
+	// for the console, so it is height lines of the pitch.
+	const NvU64 physical = bufferInfo->physical_frame_buffer;
+	if (physical == 0 || !NV_IS_CONSOLE_MAPPED(nv, physical)) {
+		NV_HAIKU_TRACE("boot frame buffer at %#" B_PRIx64 " is not this GPU's "
+			"(frame buffer BAR at %#" B_PRIx64 ")\n", (uint64)physical,
+			(uint64)nv->bars[NV_GPU_BAR_INDEX_FB].cpu_address);
 		return;
 	}
 
-	*pPhysicalAddress = bufferInfo->physical_frame_buffer;
+	*pPhysicalAddress = physical;
 	*pFbWidth = bufferInfo->width;
 	*pFbHeight = bufferInfo->height;
 	*pFbDepth = bufferInfo->depth;
 	*pFbPitch = bufferInfo->bytes_per_row;
-	*pFbSize = bufferInfo->width * bufferInfo->bytes_per_row;
+	*pFbSize = (NvU64)bufferInfo->height * (NvU64)bufferInfo->bytes_per_row;
 }
 
 void NV_API_CALL os_disable_console_access(void)
