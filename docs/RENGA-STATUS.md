@@ -231,7 +231,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 | `eventfd`/`memfd_create`/`epoll` paths in NVK and the SDKs | Checked 2026-12-17 | Mesa's `epoll`, `eventfd` and `inotify` users (`os_file.c`, `os_file_notify.c`) are Linux-only and not built for Haiku. `memfd_create()` is in Renga's libgnu, which Mesa's check did not link, so anonymous files (Wayland `wl_shm` buffers) were unlinked files on disk; Mesa `ee190e71` finds it there. The accelerant's `eventfd` (hot-plug, vblank) is Renga's libroot `eventfd` (R-17) |
 | Game mode hook | Blocked | Renga F-50 |
 | Graphics settings panel | Built 2026-12-17 (`GraphicsPrefs/`, `docs/graphics-prefs.md`); window, no-driver page and saving checked in the build VM (QEMU); settings code host-tested | GPU page and the settings' effect need the RTX 5070 |
-| RengaPorts recipes | Built 2026-12-17 in the build VM (`packaging/rengaports`); submitted after a clean hardware run (as promised in RENGA-REQUESTS) | One recipe, `x11-drivers/quasar`: Quasar and its two pinned submodules, plus SPIRV-LLVM-Translator, SPIRV-Headers, libclc and Mesa's Rust crates as extra sources (build-time only, so nothing else needs publishing; `build-clc-deps.sh` builds offline with `CLC_SOURCES`). HaikuPorter built it in its chroot on Renga `e5060875` (LLVM 21.1.8); provides (`renga_package = 1`), requires, `nebula` conflict and the 16 files match `make-package.sh`. The publishing config needs `VENDOR="Techniix"` |
+| RengaPorts recipes | Built 2026-12-17 in the build VM (`packaging/rengaports`); submitted after a clean hardware run (as promised in RENGA-REQUESTS) | One recipe, `x11-drivers/quasar`: Quasar and its two pinned submodules, plus SPIRV-LLVM-Translator, SPIRV-Headers, libclc and Mesa's Rust crates as extra sources (build-time only, so nothing else needs publishing; `build-clc-deps.sh` builds offline with `CLC_SOURCES`). HaikuPorter built it in its chroot on Renga `e5060875` (LLVM 21.1.8); provides (`renga_package = 1`), requires, `nebula` conflict and the 16 files match `make-package.sh` (15 since ModesetTool's Deskbar entry went, 2026-12-18). The publishing config needs `VENDOR="Techniix"` |
 
 ## Questions for the maintainer
 
@@ -287,3 +287,16 @@ the WSL system has no pip, venv or cargo, and installing them needs sudo.
   Mesa change is built for Haiku before it is committed, so it is Built,
   not only Written; the packages would only add a quicker check on the
   host. Close this question unless the maintainer wants that.
+
+**Q-M4 (2026-12-18): ModesetTool in the Deskbar.** The package put the
+upstream driver's mode-setting test in Applications → Quasar. It sets a
+mode without asking to keep it (a mode the monitor cannot show leaves the
+screen dark until a reboot), offers 1-bit and 8-bit colour spaces, and is
+not translated; Renga's batch 21 Displays page sets modes with a
+confirmation.
+- Options: (a) keep it installed for testing, without the Deskbar entry;
+  (b) give it a keep-or-revert confirmation and keep the entry; (c) stop
+  shipping it.
+- Recommendation: (a): it helps when testing modes on the hardware, and
+  users find mode setting in the Control Panel.
+- Working answer: (a), since 2026-12-18 (`tools/make-package.sh`).

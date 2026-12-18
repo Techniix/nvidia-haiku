@@ -149,9 +149,14 @@ if [ -e "$src/add-ons/media/video_accelerators/nvk.so" ]; then
 	note "Media Kit video back end (nvk)"
 fi
 
+# ModesetTool, the upstream driver's mode-setting test, for setting modes
+# by hand while testing: installed, but not in the Deskbar's menu. It sets
+# a mode without asking to keep it (a mode the monitor cannot show leaves
+# the screen dark), offers colour spaces the driver does not, and is not
+# translated; Renga's Displays page is the one for users (RENGA-STATUS
+# Q-M4).
 if [ -e "$src/apps/Nebula/ModesetTool" ]; then
 	put "$src/apps/Nebula/ModesetTool" apps/Quasar/ModesetTool
-	link ../../../../../apps/Quasar/ModesetTool data/deskbar/menu/Applications/Quasar/ModesetTool
 fi
 
 # No OpenGL here: Renga's mesa package provides it (Zink on NVK through the

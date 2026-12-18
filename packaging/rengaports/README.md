@@ -9,11 +9,12 @@ submitted yet.
 
 ## What it builds
 
-One package with the same 16 files `tools/make-package.sh` puts in the
+One package with the same 15 files `tools/make-package.sh` puts in the
 `.hpkg` it builds outside HaikuPorter: the kernel driver and NVKMS module
 with their `dev/` links, the accelerant, NVK with its Vulkan manifest, the
 RengaWsi layer, the Media Kit back end `nvk.so`, the Graphics preferences,
-ModesetTool with Deskbar entries, and the GSP firmware. `INSTALL()` runs
+ModesetTool (no Deskbar entry since 2026-12-18), the Deskbar entry for
+Graphics, and the GSP firmware. `INSTALL()` runs
 `tools/make-package.sh --stage "$prefix"`, so the two layouts cannot drift.
 
 Sources, all pinned by commit or tag with checksums:

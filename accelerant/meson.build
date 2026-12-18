@@ -64,4 +64,4 @@ executable('ModesetTool',
 	install_dir: 'apps/Nebula',
 )
 
-install_symlink('ModesetTool', pointing_to: '../../../../../apps/Nebula/ModesetTool', install_dir: 'data/deskbar/menu/Applications/Nebula')
+# No Deskbar entry: a test tool, see tools/make-package.sh.

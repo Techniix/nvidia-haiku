@@ -176,6 +176,7 @@ INSTALL()
 	# The package's layout, as tools/make-package.sh gives the .hpkg it
 	# builds outside HaikuPorter: kernel driver and links, accelerant, NVK
 	# and its manifest, the window-system layer, the video back end,
-	# Graphics preferences, ModesetTool, Deskbar entries and the firmware.
+	# Graphics preferences and its Deskbar entry, ModesetTool (no entry)
+	# and the firmware.
 	tools/make-package.sh --stage "$prefix"
 }
