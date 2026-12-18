@@ -240,17 +240,30 @@ installed):
 
 ```sh
 cd nvidia-haiku && git pull
-tools/renga-setup.sh       # checks the image, installs build deps, submodules,
-                           # builds libclc/SPIRV deps into deps.x86_64 once
-./Build.sh                 # kernel driver, accelerant, NVK (Mesa from mesa-nvk)
-tools/make-package.sh      # quasar .hpkg from install.x86_64 + firmware
-tools/install-package.sh   # replaces nebula/older quasar; reboot afterwards
-tools/renga-test.sh        # runs the tests and packs a report ZIP
+tools/renga-test.sh setup  # once: checks the image, installs build deps (FFmpeg's
+                           # for the video back end too), submodules, builds
+                           # libclc/SPIRV deps into deps.x86_64
+tools/renga-test.sh build  # Build.sh, make-package.sh, install-package.sh
+                           # (replaces nebula/older quasar), verbose driver log
+# reboot
+tools/renga-test.sh run    # the tests; packs ~/quasar-report-<date>.zip
+                           # (run --video adds GPU video decode, last and
+                           # after the report is packed: it can hang the
+                           # machine)
+# after a freeze, once rebooted:
+tools/renga-test.sh collect
 ```
 
+Without a mode, `renga-test.sh` only prints its usage. The steps
+`build` runs can also be run by hand: `./Build.sh`,
+`tools/make-package.sh`, `tools/install-package.sh`.
+
 - `DEBUG_BUILD=1 ./Build.sh` builds -O0 with assertions.
-- `tests/build.sh` builds and runs the user-space tests on their own
-  (`futex-basic`, `vk-binary-wait-reuse`, `egl-surfaceless-threads`).
+- `tests/build.sh` builds the user-space tests on their own
+  (`futex-basic`, `vk-binary-wait-reuse`, `vk-sync-fd`, `vk-map-placed`,
+  `vk-external-share`, `vk-wayland-present`, `egl-surfaceless-threads`);
+  `tests/build.sh run` also runs them all, for a quick check outside
+  `renga-test.sh` (without its NVK-only setting or its summary).
 - `renga-test.sh` runs OBS with `NVK_DEBUG=push_sync` and
   `NVK_NVRM_PUSH_SYNC_TIMEOUT=10` (Mesa `97591822`) and packs the report
   before killing OBS (closing OBS froze the machine last time).

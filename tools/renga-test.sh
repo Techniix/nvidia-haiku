@@ -342,28 +342,30 @@ do_run() {
 	done
 	collect_state
 
+	# Every GPU step (tests, probes, OBS, --video) loads NVK only: with
+	# every Vulkan driver, a run where NVK did not load would pass on
+	# llvmpipe (Renga's CPU driver), as the build VM showed. The installed
+	# package's manifest; the loader reads VK_DRIVER_FILES, older ones
+	# VK_ICD_FILENAMES. Set before --skip-tests is looked at, so the probes,
+	# OBS and --video get it too.
+	local nvkIcd="" d
+	for d in /boot/system/add-ons/vulkan/icd.d /boot/home/config/add-ons/vulkan/icd.d \
+			/boot/system/non-packaged/add-ons/vulkan/icd.d \
+			/boot/home/config/non-packaged/add-ons/vulkan/icd.d; do
+		nvkIcd="$(ls "$d"/nouveau_icd.*.json 2>/dev/null | head -1)"
+		[ -n "$nvkIcd" ] && break
+	done
+	if [ -n "$nvkIcd" ]; then
+		export VK_DRIVER_FILES="$nvkIcd" VK_ICD_FILENAMES="$nvkIcd"
+		echo "NOTE     GPU tests use NVK only ($nvkIcd)" >>"$report/summary.txt"
+	else
+		echo "FAIL     nvk-manifest (no nouveau_icd.*.json installed: the Vulkan tests would run on whatever driver is there)" >>"$report/summary.txt"
+	fi
+
 	if [ $skipTests -eq 0 ]; then
 		say "Building the GPU tests"
 		if with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh"; then
 			local t="$base/tests/build.$(getarch 2>/dev/null || uname -m)"
-			# The GPU tests load NVK only: with every Vulkan driver, a run
-			# where NVK did not load would pass on llvmpipe (Renga's CPU
-			# driver), as the build VM showed. The installed package's
-			# manifest; the loader reads VK_DRIVER_FILES, older ones
-			# VK_ICD_FILENAMES.
-			local nvkIcd=""
-			for d in /boot/system/add-ons/vulkan/icd.d /boot/home/config/add-ons/vulkan/icd.d \
-					/boot/system/non-packaged/add-ons/vulkan/icd.d \
-					/boot/home/config/non-packaged/add-ons/vulkan/icd.d; do
-				nvkIcd="$(ls "$d"/nouveau_icd.*.json 2>/dev/null | head -1)"
-				[ -n "$nvkIcd" ] && break
-			done
-			if [ -n "$nvkIcd" ]; then
-				export VK_DRIVER_FILES="$nvkIcd" VK_ICD_FILENAMES="$nvkIcd"
-				echo "NOTE     GPU tests use NVK only ($nvkIcd)" >>"$report/summary.txt"
-			else
-				echo "FAIL     nvk-manifest (no nouveau_icd.*.json installed: the Vulkan tests would run on whatever driver is there)" >>"$report/summary.txt"
-			fi
 			# Renga's futex() (R-3), before Quasar's Mesa relies on it.
 			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
