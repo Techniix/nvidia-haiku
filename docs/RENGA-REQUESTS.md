@@ -21,6 +21,17 @@ display (the same validation as output 0's classic hooks), and
 those calls when Renga gets to it, and Quasar's hardware run will check
 them.
 
+The same page's brightness slider (batch 21) calls `SetBrightness()` on
+every move. On Quasar that is DDC/CI, off by default: each write waits for
+the monitor's 50 ms gap between commands (DDC/CI 1.1), in the Displays
+window's thread and app_server's thread for it. The read-back that
+`Desktop::SetBrightness()` does after each write is now answered without a
+DDC/CI message (`6c3313a`). A fast drag can still queue more writes than
+the monitor takes, so the slider can trail. Not a request: if Renga sees
+that, the page could send only the latest value, for example by skipping a
+modification message while another is queued, or setting on release as
+well as at most every 100 ms. Linux desktops pace DDC/CI the same way.
+
 ## Quasar's note of 2026-12-17: GPU fences, and explicit sync held off
 
 - **R-18, Quasar's half, Built** (not run): the nvidia-modeset descriptor
