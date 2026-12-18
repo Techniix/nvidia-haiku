@@ -23,6 +23,7 @@ extern "C" {
 #include <interrupts.h>
 #include <smp.h>
 #include <vm/vm.h>
+#include <vm/vm_page.h>
 #include <condition_variable.h>
 #include <DPC.h>
 #include <fs/fd.h>	// get_fd(), put_fd(): nv_get_file_private()
@@ -478,8 +479,13 @@ nv_set_dma_address_size(
     NvU32       phys_addr_bits
 )
 {
-    TRACE("nv_set_dma_address_size()\n");
-    // TODO
+    TRACE("nv_set_dma_address_size(%" B_PRIu32 ")\n", phys_addr_bits);
+    // Linux sets the device's DMA mask. Nothing to do here: RM gives at
+    // least 36 bits before it knows the GPU and 47 or more for GSP GPUs
+    // (osinit.c), and nv_alloc_pages() hands the GPU physical addresses,
+    // which RAM keeps far below 2^47. The one allocation that wants memory
+    // below 4 GiB (MEMDESC_FLAGS_ALLOC_32BIT_ADDRESSABLE, the Maxwell flush
+    // buffer) checks the address it gets and retries itself.
 }
 
 NV_STATUS NV_API_CALL nv_alloc_pages(
@@ -1159,8 +1165,8 @@ NvBool NV_API_CALL os_allow_priority_override(void)
 NvU64 NV_API_CALL os_get_num_phys_pages(void)
 {
     TRACE("os_get_num_phys_pages()\n");
-    // TODO
-    return 1024*1024*1024;
+    // Linux's totalram_pages(); RM 570 does not call it.
+    return vm_page_num_pages();
 }
 
 
