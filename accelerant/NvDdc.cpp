@@ -139,6 +139,7 @@ NvDdc::Find(const uint8 *edid, size_t edidSize)
 	fAdapter = -1;
 	fNoDisplay = false;
 	fMaximum = 0;
+	fWrittenUntil = 0;
 
 	nv_haiku_i2c_adapters list {};
 	if (ioctl(fDevFd, (uint32)NV_HAIKU_BASE + NV_HAIKU_I2C_GET_ADAPTERS, &list,
@@ -216,6 +217,16 @@ NvDdc::GetBrightness(const uint8 *edid, size_t edidSize, float *brightness)
 	status_t status = Find(edid, edidSize);
 	if (status != B_OK)
 		return status;
+	// app_server reads the brightness back right after each write
+	// (Desktop::SetBrightness, to store it), and a slider writes on every
+	// move: a DDC/CI read then would cost about 90 ms more per step, and
+	// a monitor still applying the write may answer with its old value,
+	// which would be stored. Shortly after a write that the monitor took,
+	// the written value is the answer.
+	if (fMaximum != 0 && system_time() < fWrittenUntil) {
+		*brightness = std::min(1.0f, (float)fWritten / fMaximum);
+		return B_OK;
+	}
 	uint16 current, maximum;
 	status = GetVcp(kVcpBrightness, current, maximum);
 	if (status != B_OK)
@@ -245,5 +256,12 @@ NvDdc::SetBrightness(const uint8 *edid, size_t edidSize, float brightness)
 			return B_NOT_SUPPORTED;
 		fMaximum = maximum;
 	}
-	return SetVcp(kVcpBrightness, (uint16)std::lround(brightness * fMaximum));
+	uint16 value = (uint16)std::lround(brightness * fMaximum);
+	fWrittenUntil = 0;
+	status = SetVcp(kVcpBrightness, value);
+	if (status == B_OK) {
+		fWritten = value;
+		fWrittenUntil = system_time() + kWrittenValueTime;
+	}
+	return status;
 }

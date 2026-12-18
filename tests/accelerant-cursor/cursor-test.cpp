@@ -2037,10 +2037,37 @@ static void TestDdcBrightness()
 		CHECK(set(0.75f) == B_OK && k.monitors[3].brightness == 75,
 			"set 0.75: monitor at %u", k.monitors[3].brightness);
 		CHECK(k.monitors[1].ddcWrites == 0, "DDC/CI sent to the other display");
+		// app_server reads back right after a write: answered with the
+		// written value, without a DDC/CI read (one that would see this
+		// monitor's old value, as one still applying the write may).
+		int before = k.monitors[3].ddcWrites;
+		k.monitors[3].brightness = 30;
+		b = -1;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.75f) < 0.001f
+			&& k.monitors[3].ddcWrites == before,
+			"read after a write: %f, %d DDC/CI message(s)", b,
+			k.monitors[3].ddcWrites - before);
+		k.monitors[3].brightness = 75;
 		CHECK(set(1.5f) == B_BAD_VALUE && set(-0.1f) == B_BAD_VALUE
 			&& set(std::nanf("")) == B_BAD_VALUE, "out-of-range brightness accepted");
 		CHECK(k.monitors[3].brightness == 75, "a refused value reached the display");
 		CHECK(get(nullptr) == B_BAD_VALUE, "get(nullptr)");
+
+		// Later reads ask the monitor again (its own buttons may change it).
+		usleep(NvDdc::kWrittenValueTime + 10000);
+		k.monitors[3].brightness = 40;
+		before = k.monitors[3].ddcWrites;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.40f) < 0.001f
+			&& k.monitors[3].ddcWrites > before, "a later read: %f", b);
+		k.monitors[3].brightness = 75;
+
+		// A write the monitor did not take: the next read asks it.
+		k.monitors[3].ddc = false;
+		CHECK(set(0.2f) != B_OK, "a write to a display without DDC/CI");
+		k.monitors[3].ddc = true;
+		before = k.monitors[3].ddcWrites;
+		CHECK(get(&b) == B_OK && std::fabs(b - 0.75f) < 0.001f
+			&& k.monitors[3].ddcWrites > before, "read after a failed write: %f", b);
 
 		// A garbled reply is retried once.
 		k.monitors[3].corruptReplies = 1;
@@ -2054,7 +2081,9 @@ static void TestDdcBrightness()
 		CHECK(get(&b) != B_OK, "display without DDC/CI reported a brightness");
 		k.monitors[3].ddc = true;
 
-		// Another monitor on the output: found by its EDID.
+		// Another monitor on the output: found by its EDID, and the value
+		// just written to the first is not its answer.
+		CHECK(set(0.9f) == B_OK, "set before the monitor change");
 		k.displayEdid = other;
 		b = -1;
 		CHECK(get(&b) == B_OK && std::fabs(b - 0.60f) < 0.001f,

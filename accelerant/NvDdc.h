@@ -56,4 +56,12 @@ private:
 	bool fNoDisplay = false;		// searched, nothing matched fEdid
 	bigtime_t fNextCommand = 0;		// DDC/CI: no command before this
 	uint16 fMaximum = 0;			// the monitor's brightness maximum
+	// The value last written and until when a read answers with it: see
+	// GetBrightness().
+	uint16 fWritten = 0;
+	bigtime_t fWrittenUntil = 0;
+
+public:
+	// How long a read after a write answers with the written value.
+	static const bigtime_t kWrittenValueTime = 500000;
 };
