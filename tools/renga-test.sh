@@ -597,11 +597,12 @@ do_run() {
 # Driver lines worth a look, as NOTE lines in summary.txt: the diagnostics
 # added for the questions this run answers (HANDOVER-LOCAL.md). The lines
 # themselves are in after/syslog.driver.txt.
+# note_driver_lines <file> [label]: the label (which log) goes in front.
 note_driver_lines() {
-	local f=$1 n
-	[ -f "$f" ] || { echo "NOTE     no driver lines collected" >>"$report/summary.txt"; return; }
+	local f=$1 n label=${2:+$2: }
+	[ -f "$f" ] || { echo "NOTE     ${label}no driver lines collected" >>"$report/summary.txt"; return; }
 	note() {	# <count> <text>
-		[ "$1" -gt 0 ] && echo "NOTE     $2 ($1 line(s))" >>"$report/summary.txt"
+		[ "$1" -gt 0 ] && echo "NOTE     $label$2 ($1 line(s))" >>"$report/summary.txt"
 		return 0
 	}
 	n=$(grep -a -c "is not this GPU's" "$f"); note "$n" \
@@ -670,7 +671,15 @@ case "$cmd" in
 	setup)   exec "$here/renga-setup.sh" "$@" ;;
 	build)   do_build "$@" ;;
 	run)     do_run "$@" ;;
-	collect) collect_state; pack_report ;;
+	collect)
+		# After a freeze and reboot: the previous boot's lines matter most
+		# (syslog.1 and previous_syslog), so each log is scanned, labelled.
+		collect_state
+		for f in syslog previous_syslog syslog.1; do
+			[ -f "$report/$f.driver.txt" ] && note_driver_lines "$report/$f.driver.txt" "$f"
+		done
+		[ -f "$report/summary.txt" ] || echo "NOTE     no diagnostic driver lines in the collected logs" >>"$report/summary.txt"
+		pack_report ;;
 	*)
 		sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2 ;;

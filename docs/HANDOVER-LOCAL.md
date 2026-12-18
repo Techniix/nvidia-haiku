@@ -207,6 +207,10 @@ QEMU could check is in each commit. On the next hardware run,
     Zink on NVK" line means Mesa fell back to llvmpipe: that run's PASS
     says nothing about the GPU. In the build VM, without NVK, every
     Vulkan and EGL test had passed on llvmpipe before this.
+  - After a freeze: `tools/renga-test.sh collect` once rebooted. Its
+    `summary.txt` has the same NOTE lines for each log, labelled
+    (`syslog`, `previous_syslog`, `syslog.1`): a "freed with interrupts
+    disabled" line in the previous boot's is the known-problem-2 lead.
   - Graphics preferences with the driver loaded, by hand: the GPU and
     Displays pages show their data (the build VM only reaches "The NVIDIA
     driver is not loaded"). Then the same at a large font: Appearance, all
