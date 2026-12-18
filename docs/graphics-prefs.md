@@ -76,4 +76,24 @@ by `tests/graphics-prefs`).
 - Per-application hang timeouts (the file has one value for all).
 - Display settings (VRR, gamma) belong in Renga's Screen preferences,
   which drive `MultiHead.h` (R-7, R-11).
-- A translated catalogue and an icon.
+- An icon.
+- Translations: the strings are ready (below), no language yet.
+
+## Translations
+
+Every string the window shows goes through Haiku's catalogs, context
+"Graphics", signature `x-vnd.Quasar-GraphicsPrefs` (set in
+`GraphicsPrefs.rdef`, which the build adds to the executable; Haiku finds
+an application's catalogs by it). The English keys are in
+`GraphicsPrefs/locales/en.catkeys`; `tools/update-catkeys.sh`, run on
+Haiku after `Build.sh`, regenerates them when strings change. The query
+code (`GpuInfo`, `DisplayInfo`) is also built into the host tests and
+`display-report`, which print English: it only marks its strings
+(`GP_MARK`), and the window translates them when it shows them.
+
+To add a language: copy `en.catkeys` to `<language>.catkeys` (for example
+`de.catkeys`), set the language in its first line, translate the last
+column, and add the language to `catalog_languages` in
+`GraphicsPrefs/meson_options.txt`. The build compiles it with
+`linkcatkeys` into `data/locale/catalogs/x-vnd.Quasar-GraphicsPrefs/`, and
+`tools/make-package.sh` packages it.

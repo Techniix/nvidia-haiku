@@ -1,0 +1,2 @@
+option('catalog_languages', type: 'array', value: [],
+	description: 'Languages whose locales/<language>.catkeys is compiled and installed')

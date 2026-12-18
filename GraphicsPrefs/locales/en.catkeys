@@ -1,0 +1,64 @@
+1	English	x-vnd.Quasar-GraphicsPrefs	3608999683
+Detailed driver log (for bug reports)	Graphics		Detailed driver log (for bug reports)
+Colour depth:	Graphics		Colour depth:
+%value% %	Graphics		%value% %
+Settings	Graphics		Settings
+Memory bandwidth load:	Graphics		Memory bandwidth load:
+The NVIDIA driver is not loaded.	Graphics		The NVIDIA driver is not loaded.
+The driver did not answer:	Graphics		The driver did not answer:
+Takes effect at the next boot.	Graphics		Takes effect at the next boot.
+Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.	Graphics		Lets the Screen preferences set an external monitor's brightness. Takes effect the next time the desktop starts.
+Performance state:	Graphics		Performance state:
+Driver version: %version%	Graphics		Driver version: %version%
+The display driver did not answer.	Graphics		The display driver did not answer.
+%location% (device %device%)	Graphics		%location% (device %device%)
+Reading the displays…	Graphics		Reading the displays…
+{0, plural, one{# minute} other{# minutes}}	Graphics		{0, plural, one{# minute} other{# minutes}}
+not in use (the display takes up to %max%)	Graphics		not in use (the display takes up to %max%)
+not in use	Graphics		not in use
+Video memory in use:	Graphics		Video memory in use:
+Cannot open the GPU's device file:	Graphics		Cannot open the GPU's device file:
+%gpu%: %text%	Graphics		%gpu%: %text%
+Defaults	Graphics		Defaults
+GPU	Graphics		GPU
+Built-in panel	Graphics		Built-in panel
+%used% of %total%	Graphics		%used% of %total%
+%width% × %height% cm	Graphics		%width% × %height% cm
+Hardware mouse cursor	Graphics		Hardware mouse cursor
+Variable refresh rate:	Graphics		Variable refresh rate:
+Stop a program's GPU work after:	Graphics		Stop a program's GPU work after:
+supported by the display	Graphics		supported by the display
+The NVIDIA display driver is not loaded.	Graphics		The NVIDIA display driver is not loaded.
+NVIDIA GPU	Graphics		NVIDIA GPU
+Type:	Graphics		Type:
+HDR:	Graphics		HDR:
+no	Graphics		no
+Refresh	Graphics		Refresh
+Image compression (experimental)	Graphics		Image compression (experimental)
+Applies to programs started afterwards.	Graphics		Applies to programs started afterwards.
+Displays	Graphics		Displays
+P%number% (fastest)	Graphics		P%number% (fastest)
+Compresses render targets in video memory for speed. Applies to programs started afterwards.	Graphics		Compresses render targets in video memory for speed. Applies to programs started afterwards.
+{0, plural, one{# second} other{# seconds}}	Graphics		{0, plural, one{# second} other{# seconds}}
+Graphics load:	Graphics		Graphics load:
+Recover from GPU hangs	Graphics		Recover from GPU hangs
+Takes effect the next time the desktop starts.	Graphics		Takes effect the next time the desktop starts.
+No display connected.	Graphics		No display connected.
+A program whose GPU work makes no progress for that long gets a device-lost error instead of freezing the display.	Graphics		A program whose GPU work makes no progress for that long gets a device-lost error instead of freezing the display.
+PCI location:	Graphics		PCI location:
+unknown	Graphics		unknown
+No NVIDIA GPU was found.	Graphics		No NVIDIA GPU was found.
+Graphics	System name		Graphics
+H.264 through Vulkan Video, for the Media Kit and other programs. Applies to programs started afterwards.	Graphics		H.264 through Vulkan Video, for the Media Kit and other programs. Applies to programs started afterwards.
+not supported by the display	Graphics		not supported by the display
+Monitor brightness over DDC/CI (experimental)	Graphics		Monitor brightness over DDC/CI (experimental)
+Adaptive-Sync (not validated by NVIDIA)	Graphics		Adaptive-Sync (not validated by NVIDIA)
+Display	Graphics		Display
+%bits% bits per colour (the display takes up to %max%)	Graphics		%bits% bits per colour (the display takes up to %max%)
+%bits% bits per colour	Graphics		%bits% bits per colour
+P%number%	Graphics		P%number%
+Error:	Graphics		Error:
+Size:	Graphics		Size:
+Hardware video decoding (experimental)	Graphics		Hardware video decoding (experimental)
+Revert	Graphics		Revert
+Video decoder load:	Graphics		Video decoder load:

@@ -1,4 +1,5 @@
 #include "DisplayInfo.h"
+#include "Translation.h"
 
 #include <cstring>
 #include <memory>
@@ -93,7 +94,7 @@ QueryDisplays(const KmsControl &control, uint32_t deviceId)
 	alloc.request.deviceId = deviceId;
 	if (control(NVKMS_IOCTL_ALLOC_DEVICE, &alloc, sizeof(alloc)) < 0
 			|| alloc.reply.status != NVKMS_ALLOC_DEVICE_STATUS_SUCCESS) {
-		summary.error = "The display driver did not answer.";
+		summary.error = GP_MARK("The display driver did not answer.");
 		return summary;
 	}
 	NvKmsDeviceHandle device = alloc.reply.deviceHandle;
@@ -142,7 +143,7 @@ QueryDisplays(uint32_t deviceId)
 	int fd = open("/dev/" NVIDIA_MODESET_DEVICE_NAME, O_RDWR | O_CLOEXEC);
 	if (fd < 0) {
 		DisplaySummary summary;
-		summary.error = "The NVIDIA display driver is not loaded.";
+		summary.error = GP_MARK("The NVIDIA display driver is not loaded.");
 		return summary;
 	}
 	DisplaySummary summary = QueryDisplays(
@@ -154,7 +155,7 @@ QueryDisplays(uint32_t deviceId)
 #else
 	(void)deviceId;
 	DisplaySummary summary;
-	summary.error = "Not on Haiku.";
+	summary.error = GP_MARK("Not on Haiku.");
 	return summary;
 #endif
 }
@@ -163,7 +164,7 @@ QueryDisplays(uint32_t deviceId)
 std::string
 FormatBpc(int32_t bpc)
 {
-	return bpc > 0 ? std::to_string(bpc) : std::string("unknown");
+	return bpc > 0 ? std::to_string(bpc) : std::string(GP_MARK("unknown"));
 }
 
 
@@ -176,8 +177,8 @@ FormatVrr(DisplayInfo::Vrr vrr)
 		case DisplayInfo::Vrr::AdaptiveSync:
 			return "Adaptive-Sync";
 		case DisplayInfo::Vrr::AdaptiveSyncOther:
-			return "Adaptive-Sync (not validated by NVIDIA)";
+			return GP_MARK("Adaptive-Sync (not validated by NVIDIA)");
 		default:
-			return "no";
+			return GP_MARK("no");
 	}
 }

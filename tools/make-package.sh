@@ -129,6 +129,12 @@ note "Vulkan window-system layer ($wsiLayer)"
 put "$src/preferences/Graphics" preferences/Graphics
 link ../../../../preferences/Graphics data/deskbar/menu/Preferences/Graphics
 note "Graphics preferences"
+# Its translations, when the build compiled any (catalog_languages in
+# GraphicsPrefs/meson_options.txt).
+for catalog in "$src"/data/locale/catalogs/x-vnd.Quasar-GraphicsPrefs/*.catalog; do
+	[ -e "$catalog" ] || continue
+	put "$catalog" "data/locale/catalogs/x-vnd.Quasar-GraphicsPrefs/$(basename "$catalog")"
+done
 
 # The Media Kit's hardware video back end (NVK's Vulkan Video through
 # FFmpeg). Optional: Build.sh skips it without ffmpeg6_devel.

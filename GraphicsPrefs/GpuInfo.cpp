@@ -1,5 +1,6 @@
 #include "GpuInfo.h"
 #include "GpuLoad.h"
+#include "Translation.h"
 
 #include <cstdio>
 #include <cstring>
@@ -53,7 +54,8 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 	snprintf(node, sizeof(node), "/dev/graphics/nvidia%u", card.minor_number);
 	int fd = open(node, O_RDWR | O_CLOEXEC);
 	if (fd < 0) {
-		info.error = std::string("cannot open ") + node;
+		info.error = GP_MARK("Cannot open the GPU's device file:");
+		info.errorDetail = node;
 		return;
 	}
 
@@ -136,7 +138,8 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 		} catch (const std::exception &) {
 		}
 	} catch (const std::exception &e) {
-		info.error = e.what();
+		info.error = GP_MARK("The driver did not answer:");
+		info.errorDetail = e.what();
 	}
 	close(fd);
 }
@@ -147,7 +150,7 @@ QueryGpus()
 {
 	GpuSummary summary;
 	if (access("/dev/nvidiactl", F_OK) != 0) {
-		summary.error = "The NVIDIA driver is not loaded.";
+		summary.error = GP_MARK("The NVIDIA driver is not loaded.");
 		return summary;
 	}
 	summary.driverLoaded = true;
@@ -175,9 +178,10 @@ QueryGpus()
 			QueryOne(rm, card, summary.gpus.back());
 		}
 		if (summary.gpus.empty())
-			summary.error = "No NVIDIA GPU was found.";
+			summary.error = GP_MARK("No NVIDIA GPU was found.");
 	} catch (const std::exception &e) {
-		summary.error = std::string("The driver did not answer: ") + e.what();
+		summary.error = GP_MARK("The driver did not answer:");
+		summary.errorDetail = e.what();
 	}
 	return summary;
 }

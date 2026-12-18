@@ -1,0 +1,23 @@
+/*
+ * The Graphics preferences' application resources. The signature is what
+ * Haiku finds the translations (catalogs) by, and must match kSignature in
+ * GraphicsPrefs.cpp.
+ *
+ * Copyright 2026, Quasar contributors. MIT licence.
+ */
+
+resource app_signature "application/x-vnd.Quasar-GraphicsPrefs";
+
+resource app_name_catalog_entry "x-vnd.Quasar-GraphicsPrefs:System name:Graphics";
+
+resource app_flags B_SINGLE_LAUNCH;
+
+resource app_version {
+	major  = 1,
+	middle = 0,
+	minor  = 0,
+	variety = B_APPV_DEVELOPMENT,
+	internal = 0,
+	short_info = "Graphics",
+	long_info = "Graphics: settings and status of the NVIDIA driver (Quasar)"
+};

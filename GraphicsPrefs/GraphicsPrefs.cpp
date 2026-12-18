@@ -25,6 +25,9 @@
  *        brightness hooks, for the Screen preferences' slider; at the next
  *        start of the desktop).
  *
+ * Every string shown is translated (Translation.h; the English keys are
+ * in locales/en.catkeys, see tools/update-catkeys.sh).
+ *
  * Copyright 2026, Quasar contributors. MIT licence.
  */
 
@@ -39,6 +42,8 @@
 #include <LayoutBuilder.h>
 #include <MessageRunner.h>
 #include <SpaceLayoutItem.h>
+#include <String.h>
+#include <StringFormat.h>
 #include <Path.h>
 #include <OptionPopUp.h>
 #include <StringView.h>
@@ -54,6 +59,7 @@
 #include "DisplayInfo.h"
 #include "GpuInfo.h"
 #include "SettingsFile.h"
+#include "Translation.h"
 
 
 static const char *kSignature = "application/x-vnd.Quasar-GraphicsPrefs";
@@ -65,12 +71,47 @@ static const long kMaxHangTimeout = 3600;		// NVK's limit
 static const long kTimeoutChoices[] = {5, 10, 20, 30, 60, 120, 300, 600};
 
 static std::string
+Plural(const char *pattern, long count)
+{
+	BString text;
+	if (BStringFormat(pattern).Format(text, count) != B_OK)
+		text.SetToFormat("%ld", count);
+	return text.String();
+}
+
+
+static std::string
 TimeoutLabel(long seconds)
 {
-	if (seconds % 60 == 0 && seconds >= 60)
-		return std::to_string(seconds / 60)
-			+ (seconds == 60 ? " minute" : " minutes");
-	return std::to_string(seconds) + (seconds == 1 ? " second" : " seconds");
+	if (seconds % 60 == 0 && seconds >= 60) {
+		return Plural(B_TRANSLATE("{0, plural, one{# minute} other{# minutes}}"),
+			seconds / 60);
+	}
+	return Plural(B_TRANSLATE("{0, plural, one{# second} other{# seconds}}"),
+		seconds);
+}
+
+
+// A translated text with %name% placeholders filled in.
+static std::string
+Fill(const char *text, std::initializer_list<std::pair<const char *, std::string>> values)
+{
+	BString result(text);
+	for (const auto &[name, value] : values)
+		result.ReplaceAll(name, value.c_str());
+	return result.String();
+}
+
+
+// A message from the query code (GpuInfo, DisplayInfo): its fixed part
+// translated, then the detail (an error text from the system) as it is.
+static std::string
+QueryMessage(const std::string &message, const std::string &detail)
+{
+	std::string text = B_TRANSLATE_NOCOLLECT(message.c_str());
+	if (!detail.empty())
+		text += " " + detail;
+	return text;
 }
 
 enum {
@@ -192,7 +233,7 @@ class GpuView : public BView {
 public:
 	GpuView()
 		:
-		BView("GPU", 0)
+		BView(B_TRANSLATE("GPU"), 0)
 	{
 		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
 		fLayout = new BGroupLayout(B_VERTICAL, B_USE_DEFAULT_SPACING);
@@ -205,11 +246,14 @@ public:
 		// Rebuild: there are a handful of labels, every two seconds.
 		ClearLayout(fLayout);
 
-		if (!summary.error.empty())
-			fLayout->AddView(new BStringView("error", summary.error.c_str()));
+		if (!summary.error.empty()) {
+			fLayout->AddView(new BStringView("error",
+				QueryMessage(summary.error, summary.errorDetail).c_str()));
+		}
 		for (const GpuInfo &gpu : summary.gpus) {
 			BBox *box = new BBox("gpu");
-			box->SetLabel(gpu.name.empty() ? "NVIDIA GPU" : gpu.name.c_str());
+			box->SetLabel(gpu.name.empty() ? B_TRANSLATE("NVIDIA GPU")
+				: gpu.name.c_str());
 			BGridLayout *grid = new BGridLayout(B_USE_DEFAULT_SPACING,
 				B_USE_SMALL_SPACING);
 			BView *inner = new BView("grid", 0, grid);
@@ -221,35 +265,45 @@ public:
 				grid->AddView(new BStringView("value", value.c_str()), 1, row);
 				row++;
 			};
-			char pci[64];
-			snprintf(pci, sizeof(pci), "%04x:%02x:%02x.%x (device %04x)",
-				gpu.pciDomain, gpu.pciBus, gpu.pciSlot, gpu.pciFunction,
-				gpu.pciDeviceId);
-			addRow("PCI location:", pci);
-			addRow("Video memory in use:", gpu.vramTotal != 0
-				? FormatBytes(gpu.vramTotal - gpu.vramFree) + " of "
-					+ FormatBytes(gpu.vramTotal)
-				: std::string("unknown"));
-			auto percent = [](int32_t value) {
-				return value >= 0 ? std::to_string(value) + " %"
-					: std::string("unknown");
+			char location[32], device[8];
+			snprintf(location, sizeof(location), "%04x:%02x:%02x.%x",
+				gpu.pciDomain, gpu.pciBus, gpu.pciSlot, gpu.pciFunction);
+			snprintf(device, sizeof(device), "%04x", gpu.pciDeviceId);
+			addRow(B_TRANSLATE("PCI location:"),
+				Fill(B_TRANSLATE("%location% (device %device%)"),
+					{{"%location%", location}, {"%device%", device}}));
+			const std::string unknown = B_TRANSLATE("unknown");
+			addRow(B_TRANSLATE("Video memory in use:"), gpu.vramTotal != 0
+				? Fill(B_TRANSLATE("%used% of %total%"),
+					{{"%used%", FormatBytes(gpu.vramTotal - gpu.vramFree)},
+					 {"%total%", FormatBytes(gpu.vramTotal)}})
+				: unknown);
+			auto percent = [&](int32_t value) {
+				return value >= 0
+					? Fill(B_TRANSLATE("%value% %"), {{"%value%", std::to_string(value)}})
+					: unknown;
 			};
-			addRow("Graphics load:", percent(gpu.graphicsLoad));
-			addRow("Memory bandwidth load:", percent(gpu.memoryLoad));
-			addRow("Video decoder load:", percent(gpu.videoDecodeLoad));
-			addRow("Performance state:", gpu.pstate >= 0
-				? "P" + std::to_string(gpu.pstate)
-					+ (gpu.pstate == 0 ? " (fastest)" : "")
-				: std::string("unknown"));
+			addRow(B_TRANSLATE("Graphics load:"), percent(gpu.graphicsLoad));
+			addRow(B_TRANSLATE("Memory bandwidth load:"), percent(gpu.memoryLoad));
+			addRow(B_TRANSLATE("Video decoder load:"), percent(gpu.videoDecodeLoad));
+			std::string pstate = unknown;
+			if (gpu.pstate >= 0) {
+				pstate = Fill(gpu.pstate == 0 ? B_TRANSLATE("P%number% (fastest)")
+					: B_TRANSLATE("P%number%"),
+					{{"%number%", std::to_string(gpu.pstate)}});
+			}
+			addRow(B_TRANSLATE("Performance state:"), pstate);
 			if (!gpu.error.empty())
-				addRow("Error:", gpu.error);
+				addRow(B_TRANSLATE("Error:"), QueryMessage(gpu.error, gpu.errorDetail));
 			box->AddChild(inner);
 			fLayout->AddView(box);
 		}
 		if (summary.driverLoaded) {
 			fLayout->AddView(new BStringView("version",
-				("Driver version: " + (summary.driverVersion.empty()
-					? std::string("unknown") : summary.driverVersion)).c_str()));
+				Fill(B_TRANSLATE("Driver version: %version%"),
+					{{"%version%", summary.driverVersion.empty()
+						? std::string(B_TRANSLATE("unknown"))
+						: summary.driverVersion}}).c_str()));
 		}
 		fLayout->AddItem(BSpaceLayoutItem::CreateGlue());
 	}
@@ -262,7 +316,7 @@ private:
 // The Displays page's data: each GPU's displays, read by
 // DisplayQueryThread() so the window never waits for NVKMS.
 struct DisplayGroup {
-	std::string prefix;			// "GPU name: " with several GPUs, else ""
+	std::string gpuName;		// with several GPUs, else ""
 	DisplaySummary summary;
 };
 
@@ -274,7 +328,7 @@ struct DisplayQueryResult {
 struct DisplayQueryJob {
 	BMessenger target;
 	bool driverLoaded = false;
-	std::vector<std::pair<std::string, uint32_t>> gpus;	// prefix, device id
+	std::vector<std::pair<std::string, uint32_t>> gpus;	// GPU name, device id
 };
 
 
@@ -287,8 +341,8 @@ DisplayQueryThread(void *data)
 	std::unique_ptr<DisplayQueryJob> job((DisplayQueryJob *)data);
 	auto result = std::make_unique<DisplayQueryResult>();
 	result->driverLoaded = job->driverLoaded;
-	for (const auto &[prefix, deviceId] : job->gpus)
-		result->groups.push_back({prefix, QueryDisplays(deviceId)});
+	for (const auto &[gpuName, deviceId] : job->gpus)
+		result->groups.push_back({gpuName, QueryDisplays(deviceId)});
 	BMessage done(kMsgDisplaysRead);
 	done.AddPointer("result", result.get());
 	if (job->target.SendMessage(&done) == B_OK)
@@ -305,7 +359,7 @@ class DisplaysView : public BView {
 public:
 	DisplaysView()
 		:
-		BView("Displays", 0)
+		BView(B_TRANSLATE("Displays"), 0)
 	{
 		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
 		fLayout = new BGroupLayout(B_VERTICAL, B_USE_DEFAULT_SPACING);
@@ -316,7 +370,8 @@ public:
 	void ShowReading()
 	{
 		ClearLayout(fLayout);
-		fLayout->AddView(new BStringView("reading", "Reading the displays\xe2\x80\xa6"));
+		fLayout->AddView(new BStringView("reading",
+			B_TRANSLATE("Reading the displays\xe2\x80\xa6")));
 		fLayout->AddItem(BSpaceLayoutItem::CreateGlue());
 	}
 
@@ -325,24 +380,24 @@ public:
 		ClearLayout(fLayout);
 		if (!result.driverLoaded) {
 			fLayout->AddView(new BStringView("error",
-				"The NVIDIA driver is not loaded."));
+				B_TRANSLATE("The NVIDIA driver is not loaded.")));
 		}
 		for (const DisplayGroup &group : result.groups) {
-			const std::string &prefix = group.prefix;
 			const DisplaySummary &summary = group.summary;
 			if (!summary.error.empty()) {
-				fLayout->AddView(new BStringView("error",
-					(prefix + summary.error).c_str()));
+				fLayout->AddView(new BStringView("error", WithGpu(group.gpuName,
+					B_TRANSLATE_NOCOLLECT(summary.error.c_str())).c_str()));
 				continue;
 			}
 			if (summary.displays.empty()) {
-				fLayout->AddView(new BStringView("none",
-					(prefix + "No display connected.").c_str()));
+				fLayout->AddView(new BStringView("none", WithGpu(group.gpuName,
+					B_TRANSLATE("No display connected.")).c_str()));
 			}
 			for (const DisplayInfo &display : summary.displays)
-				AddDisplay(prefix, display);
+				AddDisplay(group.gpuName, display);
 		}
-		BButton *refresh = new BButton("Refresh", new BMessage(kMsgRefreshDisplays));
+		BButton *refresh = new BButton(B_TRANSLATE("Refresh"),
+			new BMessage(kMsgRefreshDisplays));
 		BLayoutBuilder::Group<>(fLayout)
 			.AddGroup(B_HORIZONTAL)
 				.AddGlue()
@@ -352,11 +407,20 @@ public:
 	}
 
 private:
-	void AddDisplay(const std::string &prefix, const DisplayInfo &display)
+	// With several GPUs, which one a line is about.
+	static std::string WithGpu(const std::string &gpuName, const std::string &text)
+	{
+		if (gpuName.empty())
+			return text;
+		return Fill(B_TRANSLATE("%gpu%: %text%"),
+			{{"%gpu%", gpuName}, {"%text%", text}});
+	}
+
+	void AddDisplay(const std::string &gpuName, const DisplayInfo &display)
 	{
 		BBox *box = new BBox("display");
-		box->SetLabel((prefix + (display.name.empty() ? std::string("Display")
-			: display.name)).c_str());
+		box->SetLabel(WithGpu(gpuName, display.name.empty()
+			? std::string(B_TRANSLATE("Display")) : display.name).c_str());
 		BGridLayout *grid = new BGridLayout(B_USE_DEFAULT_SPACING,
 			B_USE_SMALL_SPACING);
 		BView *inner = new BView("grid", 0, grid);
@@ -369,20 +433,32 @@ private:
 			row++;
 		};
 		if (display.internal)
-			addRow("Type:", "Built-in panel");
+			addRow(B_TRANSLATE("Type:"), B_TRANSLATE("Built-in panel"));
 		if (display.widthCm != 0 && display.heightCm != 0) {
-			addRow("Size:", std::to_string(display.widthCm) + " \xc3\x97 "
-				+ std::to_string(display.heightCm) + " cm");
+			addRow(B_TRANSLATE("Size:"),
+				Fill(B_TRANSLATE("%width% \xc3\x97 %height% cm"),
+					{{"%width%", std::to_string(display.widthCm)},
+					 {"%height%", std::to_string(display.heightCm)}}));
 		}
-		std::string depth = display.currentBpc > 0
-			? FormatBpc(display.currentBpc) + " bits per colour"
-			: std::string("not in use");
-		if (display.maxBpc > 0)
-			depth += " (the display takes up to " + FormatBpc(display.maxBpc) + ")";
-		addRow("Colour depth:", depth);
-		addRow("HDR:", display.hdr ? "supported by the display"
-			: "not supported by the display");
-		addRow("Variable refresh rate:", FormatVrr(display.vrr));
+		std::string depth;
+		if (display.currentBpc > 0 && display.maxBpc > 0) {
+			depth = Fill(B_TRANSLATE("%bits% bits per colour (the display takes up to %max%)"),
+				{{"%bits%", FormatBpc(display.currentBpc)},
+				 {"%max%", FormatBpc(display.maxBpc)}});
+		} else if (display.currentBpc > 0) {
+			depth = Fill(B_TRANSLATE("%bits% bits per colour"),
+				{{"%bits%", FormatBpc(display.currentBpc)}});
+		} else if (display.maxBpc > 0) {
+			depth = Fill(B_TRANSLATE("not in use (the display takes up to %max%)"),
+				{{"%max%", FormatBpc(display.maxBpc)}});
+		} else
+			depth = B_TRANSLATE("not in use");
+		addRow(B_TRANSLATE("Colour depth:"), depth);
+		addRow(B_TRANSLATE("HDR:"), display.hdr
+			? B_TRANSLATE("supported by the display")
+			: B_TRANSLATE("not supported by the display"));
+		addRow(B_TRANSLATE("Variable refresh rate:"),
+			B_TRANSLATE_NOCOLLECT(FormatVrr(display.vrr)));
 		box->AddChild(inner);
 		fLayout->AddView(box);
 	}
@@ -410,50 +486,50 @@ class SettingsView : public BView {
 public:
 	SettingsView()
 		:
-		BView("Settings", 0)
+		BView(B_TRANSLATE("Settings"), 0)
 	{
 		SetViewUIColor(B_PANEL_BACKGROUND_COLOR);
 
-		fHangRecovery = new BCheckBox("hang", "Recover from GPU hangs",
+		fHangRecovery = new BCheckBox("hang", B_TRANSLATE("Recover from GPU hangs"),
 			new BMessage(kMsgChanged));
 		fHangTimeout = new BOptionPopUp("timeout",
-			"Stop a program's GPU work after:", new BMessage(kMsgChanged));
+			B_TRANSLATE("Stop a program's GPU work after:"), new BMessage(kMsgChanged));
 		for (long seconds : kTimeoutChoices)
 			fHangTimeout->AddOption(TimeoutLabel(seconds).c_str(), seconds);
 		BStringView *hangNote = new BStringView("hangNote",
-			"A program whose GPU work makes no progress for that long gets "
-			"a device-lost error instead of freezing the display.");
+			B_TRANSLATE("A program whose GPU work makes no progress for that long "
+				"gets a device-lost error instead of freezing the display."));
 		BStringView *hangNote2 = new BStringView("hangNote2",
-			"Applies to programs started afterwards.");
+			B_TRANSLATE("Applies to programs started afterwards."));
 
 		fVideoDecode = new BCheckBox("video",
-			"Hardware video decoding (experimental)", new BMessage(kMsgChanged));
+			B_TRANSLATE("Hardware video decoding (experimental)"), new BMessage(kMsgChanged));
 		BStringView *videoNote = new BStringView("videoNote",
-			"H.264 through Vulkan Video, for the Media Kit and other "
-			"programs. Applies to programs started afterwards.");
+			B_TRANSLATE("H.264 through Vulkan Video, for the Media Kit and other "
+				"programs. Applies to programs started afterwards."));
 
 		fImageCompression = new BCheckBox("compression",
-			"Image compression (experimental)", new BMessage(kMsgChanged));
+			B_TRANSLATE("Image compression (experimental)"), new BMessage(kMsgChanged));
 		BStringView *compressionNote = new BStringView("compressionNote",
-			"Compresses render targets in video memory for speed. Applies "
-			"to programs started afterwards.");
+			B_TRANSLATE("Compresses render targets in video memory for speed. "
+				"Applies to programs started afterwards."));
 
-		fHardwareCursor = new BCheckBox("cursor", "Hardware mouse cursor",
+		fHardwareCursor = new BCheckBox("cursor", B_TRANSLATE("Hardware mouse cursor"),
 			new BMessage(kMsgChanged));
 		BStringView *cursorNote = new BStringView("cursorNote",
-			"Takes effect the next time the desktop starts.");
+			B_TRANSLATE("Takes effect the next time the desktop starts."));
 
 		fDdcBrightness = new BCheckBox("ddc",
-			"Monitor brightness over DDC/CI (experimental)",
+			B_TRANSLATE("Monitor brightness over DDC/CI (experimental)"),
 			new BMessage(kMsgChanged));
 		BStringView *ddcNote = new BStringView("ddcNote",
-			"Lets the Screen preferences set an external monitor's "
-			"brightness. Takes effect the next time the desktop starts.");
+			B_TRANSLATE("Lets the Screen preferences set an external monitor's "
+				"brightness. Takes effect the next time the desktop starts."));
 
 		fVerbose = new BCheckBox("verbose",
-			"Detailed driver log (for bug reports)", new BMessage(kMsgChanged));
+			B_TRANSLATE("Detailed driver log (for bug reports)"), new BMessage(kMsgChanged));
 		BStringView *verboseNote = new BStringView("verboseNote",
-			"Takes effect at the next boot.");
+			B_TRANSLATE("Takes effect at the next boot."));
 
 		BFont small(be_plain_font);
 		small.SetSize(small.Size() * 0.9f);
@@ -461,8 +537,8 @@ public:
 				compressionNote, cursorNote, ddcNote, verboseNote})
 			note->SetFont(&small);
 
-		fDefaults = new BButton("Defaults", new BMessage(kMsgDefaults));
-		fRevert = new BButton("Revert", new BMessage(kMsgRevert));
+		fDefaults = new BButton(B_TRANSLATE("Defaults"), new BMessage(kMsgDefaults));
+		fRevert = new BButton(B_TRANSLATE("Revert"), new BMessage(kMsgRevert));
 
 		BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
 			.SetInsets(B_USE_WINDOW_SPACING)
@@ -599,7 +675,8 @@ class GraphicsWindow : public BWindow {
 public:
 	GraphicsWindow()
 		:
-		BWindow(BRect(100, 100, 300, 200), "Graphics", B_TITLED_WINDOW,
+		BWindow(BRect(100, 100, 300, 200), B_TRANSLATE_SYSTEM_NAME("Graphics"),
+			B_TITLED_WINDOW,
 			B_AUTO_UPDATE_SIZE_LIMITS | B_QUIT_ON_WINDOW_CLOSE
 				| B_NOT_ZOOMABLE)
 	{
@@ -672,10 +749,10 @@ private:
 		for (const GpuInfo &gpu : fGpus.gpus) {
 			if (!gpu.error.empty())
 				continue;
-			std::string prefix = fGpus.gpus.size() > 1
-				? (gpu.name.empty() ? std::string("NVIDIA GPU") : gpu.name) + ": "
+			std::string gpuName = fGpus.gpus.size() > 1
+				? (gpu.name.empty() ? std::string(B_TRANSLATE("NVIDIA GPU")) : gpu.name)
 				: std::string();
-			job->gpus.emplace_back(prefix, gpu.deviceInstance);
+			job->gpus.emplace_back(gpuName, gpu.deviceInstance);
 		}
 		thread_id thread = spawn_thread(DisplayQueryThread, "display query",
 			B_NORMAL_PRIORITY, job.get());

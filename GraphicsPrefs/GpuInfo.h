@@ -25,6 +25,7 @@ struct GpuInfo {
 	int32_t memoryLoad = -1;		// frame buffer bandwidth
 	int32_t videoDecodeLoad = -1;
 	std::string error;				// why this GPU could not be read
+	std::string errorDetail;		// untranslated detail for error, or ""
 };
 
 
@@ -33,6 +34,7 @@ struct GpuSummary {
 	std::string driverVersion;		// RM's build version, "" if unknown
 	std::vector<GpuInfo> gpus;
 	std::string error;				// why nothing could be read
+	std::string errorDetail;		// untranslated detail for error, or ""
 };
 
 
