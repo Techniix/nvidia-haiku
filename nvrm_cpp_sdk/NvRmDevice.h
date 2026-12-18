@@ -45,16 +45,25 @@ class NvRmDevice {
 private:
 	NvRmObject fDevice;
 	NvRmObject fSubdevice;
+	NvU32 fDeviceId;
+	NvU32 fGpuId;
+	NvU32 fDevFsIndex;
 
 public:
+	// deviceId is RM's device instance (NV0000_CTRL_GPU_GET_ID_INFO_V2's
+	// deviceInstance), which NVKMS also calls the device id.
 	NvRmDevice(NvRmApi &rm, NvU32 deviceId);
+
+	// The device instance of the GPU whose gpu_id this is.
+	static NvU32 DeviceIdOfGpu(NvRmApi &rm, NvU32 gpuId);
 
 	const NvRmObject &Device() const {return fDevice;}
 	const NvRmObject &Subdevice() const {return fSubdevice;}
 
-	NvU32 DeviceId() const;
-	NvU32 DevFsIndex() const;
-	NvU32 GpuId() const;
+	NvU32 DeviceId() const {return fDeviceId;}
+	// N of /dev/graphics/nvidia<N>, through which its video memory is mapped.
+	NvU32 DevFsIndex() const {return fDevFsIndex;}
+	NvU32 GpuId() const {return fGpuId;}
 
 	NvRmMemoryMapping MapMemory(NvHandle hMemory, bool isSystemMemory, NvU64 offset, NvU64 length, NvU32 flags);
 	FileDesc ExportObjectToFd(NvHandle hParent, NvHandle hObject);

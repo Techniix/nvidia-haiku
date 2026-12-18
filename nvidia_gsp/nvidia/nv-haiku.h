@@ -16,6 +16,7 @@ enum {
 	NV_HAIKU_MAP,
 	NV_HAIKU_I2C_GET_ADAPTERS,	// nv_haiku_i2c_adapters
 	NV_HAIKU_I2C_TRANSFER,		// nv_haiku_i2c_transfer
+	NV_HAIKU_GET_GPU_ID,		// uint32: RM's gpu_id of this GPU device
 };
 
 

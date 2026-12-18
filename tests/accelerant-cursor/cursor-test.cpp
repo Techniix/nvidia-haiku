@@ -49,6 +49,11 @@ extern "C" {
 #include "nv-ioctl.h"
 #include "class/cl0000.h"
 #include "class/cl0040.h"
+#include "class/cl0080.h"
+#include "class/cl2080.h"
+#include "ctrl/ctrl0000/ctrl0000gpu.h"
+#include "ctrl/ctrl2080/ctrl2080fb.h"
+#include "ctrl/ctrl2080/ctrl2080gpu.h"
 #include "ctrl/ctrl0000/ctrl0000unix.h"
 #include "nvkms-ioctl.h"
 #include "nvkms-api.h"
@@ -81,6 +86,15 @@ struct RmObject {
 	NvHandle parent;
 	NvU32 hClass;
 	std::vector<uint8> backing; // for memory objects
+	NvU32 deviceInstance = 0;	// of the NV01_DEVICE_0 it is under
+};
+
+// A GPU the fake RM drives: RM's gpu_id, its device instance (NVKMS's
+// device id) and N of its /dev/graphics/nvidia<N>.
+struct FakeGpu {
+	NvU32 gpuId;
+	NvU32 deviceInstance;
+	NvU32 minor;
 };
 
 struct RmMapping {
@@ -104,6 +118,23 @@ struct Surface {
 
 struct FakeKernel {
 	std::map<int, FdKind> fds;
+	// The GPUs, and which one's node app_server gave the accelerant (the
+	// /dev/null in the tests answers NV_HAIKU_GET_GPU_ID with its gpu_id,
+	// unless getGpuIdIoctl is off: a driver before that ioctl).
+	std::vector<FakeGpu> gpus {{0x100, 0, 0}};
+	size_t accelerantGpu = 0;
+	bool getGpuIdIoctl = true;
+	std::map<int, NvU32> gpuFdMinor;	// open GPU nodes, by fd
+	NvU32 kmsDeviceId = ~0u;			// NVKMS ALLOC_DEVICE's last deviceId
+	int wrongNodeMaps = 0;				// video memory mapped through another GPU's node
+	int gpuNodeMaps = 0;
+	const FakeGpu *GpuOf(NvU32 deviceInstance) const
+	{
+		for (const FakeGpu &g : gpus)
+			if (g.deviceInstance == deviceInstance)
+				return &g;
+		return nullptr;
+	}
 	std::map<int, NvHandle> exportedFds;
 	NvHandle nextHandle = 0x1000;
 	std::map<NvHandle, RmObject> objects;
@@ -304,6 +335,16 @@ int FakeKernel::RmIoctl(int fd, NvU32 cmd, void *arg)
 				return 0;
 			}
 			RmObject obj {p->hObjectParent, p->hClass, {}};
+			if (p->hClass == NV01_DEVICE_0) {
+				auto dp = (NV0080_ALLOC_PARAMETERS*)p->pAllocParms;
+				if (GpuOf(dp->deviceId) == nullptr) {
+					p->status = NV_ERR_INVALID_ARGUMENT;
+					return 0;
+				}
+				obj.deviceInstance = dp->deviceId;
+			} else if (p->hClass != NV01_ROOT_CLIENT) {
+				obj.deviceInstance = objects[p->hObjectParent].deviceInstance;
+			}
 			if (p->hClass == NV01_MEMORY_LOCAL_USER) {
 				if (failRmAllocMemoryOnce) {
 					failRmAllocMemoryOnce = false;
@@ -336,8 +377,40 @@ int FakeKernel::RmIoctl(int fd, NvU32 cmd, void *arg)
 			p->status = NV_OK;
 			return 0;
 		}
+		case NV_ESC_CARD_INFO: {
+			// The caller zeroes the array; it holds at least as many.
+			auto cards = (nv_ioctl_card_info_t*)arg;
+			for (size_t i = 0; i < gpus.size(); i++) {
+				cards[i].valid = NV_TRUE;
+				cards[i].gpu_id = gpus[i].gpuId;
+				cards[i].minor_number = gpus[i].minor;
+			}
+			return 0;
+		}
 		case NV_ESC_RM_CONTROL: {
 			auto p = (NVOS54_PARAMETERS*)arg;
+			if (p->cmd == NV2080_CTRL_CMD_GPU_GET_ID) {
+				auto id = (NV2080_CTRL_GPU_GET_ID_PARAMS*)p->params;
+				const FakeGpu *g = GpuOf(objects[p->hObject].deviceInstance);
+				id->gpuId = g != nullptr ? g->gpuId : 0;
+			} else if (p->cmd == NV0000_CTRL_CMD_GPU_GET_ID_INFO_V2) {
+				auto info = (NV0000_CTRL_GPU_GET_ID_INFO_V2_PARAMS*)p->params;
+				p->status = NV_ERR_INVALID_ARGUMENT;
+				for (const FakeGpu &g : gpus) {
+					if (g.gpuId == info->gpuId) {
+						info->deviceInstance = g.deviceInstance;
+						info->subDeviceInstance = 0;
+						p->status = NV_OK;
+					}
+				}
+				return 0;
+			} else if (p->cmd == NV2080_CTRL_CMD_FB_GET_INFO_V2) {
+				auto fb = (NV2080_CTRL_FB_GET_INFO_V2_PARAMS*)p->params;
+				for (NvU32 i = 0; i < fb->fbInfoListSize; i++) {
+					if (fb->fbInfoList[i].index == NV2080_CTRL_FB_INFO_INDEX_TOTAL_RAM_SIZE)
+						fb->fbInfoList[i].data = 12u * 1024 * 1024;	// KiB: 12 GiB
+				}
+			}
 			if (p->cmd == NV0000_CTRL_CMD_OS_UNIX_EXPORT_OBJECT_TO_FD) {
 				auto e = (NV0000_CTRL_OS_UNIX_EXPORT_OBJECT_TO_FD_PARAMS*)p->params;
 				if (fds.count(e->fd) == 0 || objects.count(e->object.data.rmObject.hObject) == 0) {
@@ -354,6 +427,15 @@ int FakeKernel::RmIoctl(int fd, NvU32 cmd, void *arg)
 			if (objects.count(p->params.hMemory) == 0) {
 				p->params.status = NV_ERR_INVALID_OBJECT_HANDLE;
 				return 0;
+			}
+			auto node = gpuFdMinor.find(p->fd);
+			if (node != gpuFdMinor.end()) {
+				// Video memory goes through its own GPU's node (RM's
+				// nv_add_mapping_context_to_file).
+				gpuNodeMaps++;
+				const FakeGpu *g = GpuOf(objects[p->params.hMemory].deviceInstance);
+				if (g == nullptr || g->minor != node->second)
+					wrongNodeMaps++;
 			}
 			NvU64 lin = nextLinear;
 			nextLinear += 0x1000;
@@ -412,6 +494,7 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 	switch (cmd) {
 		case NVKMS_IOCTL_ALLOC_DEVICE: {
 			auto p = (NvKmsAllocDeviceParams*)arg;
+			kmsDeviceId = p->request.deviceId;
 			p->reply.status = allocDeviceStatus;
 			if (allocDeviceStatus != NVKMS_ALLOC_DEVICE_STATUS_SUCCESS)
 				return 0;
@@ -668,8 +751,11 @@ int __wrap_open(const char *path, int flags, ...)
 		return __real_open(path, flags, mode);
 	}
 	int fd = __real_open("/dev/null", O_RDWR | O_CLOEXEC);
-	if (fd >= 0)
+	if (fd >= 0) {
 		sKernel.fds[fd] = kind;
+		if (kind == kFdGpu)
+			sKernel.gpuFdMinor[fd] = (NvU32)atoi(path + strlen("/dev/" NVIDIA_DEVICE_NAME));
+	}
 	return fd;
 }
 
@@ -677,6 +763,7 @@ int __wrap_close(int fd)
 {
 	sKernel.fds.erase(fd);
 	sKernel.exportedFds.erase(fd);
+	sKernel.gpuFdMinor.erase(fd);
 	return __real_close(fd);
 }
 
@@ -777,9 +864,19 @@ static int FakeIoctl(int fd, unsigned long op, void *arg)
 	// accelerant (a /dev/null here, so not one of the fake's). NVKMS's own
 	// ioctl numbers overlap them, on the modeset device.
 	if (sKernel.fds.count(fd) == 0
-			&& (op == NV_HAIKU_BASE + NV_HAIKU_I2C_GET_ADAPTERS
-				|| op == NV_HAIKU_BASE + NV_HAIKU_I2C_TRANSFER))
+			&& (op == (uint32)NV_HAIKU_BASE + NV_HAIKU_I2C_GET_ADAPTERS
+				|| op == (uint32)NV_HAIKU_BASE + NV_HAIKU_I2C_TRANSFER))
 		return sKernel.I2cIoctl((NvU32)(op - NV_HAIKU_BASE), arg);
+
+	// Which GPU app_server's descriptor is (NV_HAIKU_GET_GPU_ID).
+	if (sKernel.fds.count(fd) == 0 && op == (uint32)NV_HAIKU_BASE + NV_HAIKU_GET_GPU_ID) {
+		if (!sKernel.getGpuIdIoctl) {
+			errno = EINVAL;		// B_DEV_INVALID_IOCTL on Haiku
+			return -1;
+		}
+		*(uint32*)arg = sKernel.gpus[sKernel.accelerantGpu].gpuId;
+		return 0;
+	}
 
 	auto it = sKernel.fds.find(fd);
 	if (it == sKernel.fds.end()) {
@@ -1457,6 +1554,71 @@ static void TestModes()
 		"mode test failed (status %#x)", status);
 }
 
+static void TestSecondGpu()
+{
+	// Two GPUs, app_server opened the second one's node: the accelerant
+	// drives that GPU (RM device, NVKMS device, video memory mapped through
+	// its node, a clone opening the same node). With a driver that cannot
+	// say which GPU a node is, device 0, as before. Video memory is
+	// reported, capped at the field's 32 bits.
+	for (int newDriver = 1; newDriver >= 0; newDriver--) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			sFailures = 0;
+			FakeKernel &k = sKernel;
+			k.gpus = {{0x100, 0, 0}, {0x200, 1, 1}};
+			k.accelerantGpu = 1;
+			k.getGpuIdIoctl = newDriver != 0;
+			const NvU32 want = newDriver ? 1 : 0;
+			Hooks h;
+			h.Load();
+			int devFd = open("/dev/null", O_RDWR);
+			if (h.init(devFd) != B_OK) {
+				fprintf(stderr, "FAIL: init_accelerant\n");
+				_exit(1);
+			}
+			CHECK(k.kmsDeviceId == want, "NVKMS device %u (want %u)", k.kmsDeviceId, want);
+			bool rmDevice = false;
+			for (auto &[handle, obj] : k.objects)
+				if (obj.hClass == NV01_DEVICE_0)
+					rmDevice = obj.deviceInstance == want;
+			CHECK(rmDevice, "RM device is not %u", want);
+
+			auto cloneSize = (accelerant_clone_info_size)get_accelerant_hook(
+				B_ACCELERANT_CLONE_INFO_SIZE, nullptr);
+			auto cloneInfo = (get_accelerant_clone_info)get_accelerant_hook(
+				B_GET_ACCELERANT_CLONE_INFO, nullptr);
+			auto deviceInfo = (get_accelerant_device_info)get_accelerant_hook(
+				B_GET_ACCELERANT_DEVICE_INFO, nullptr);
+			CHECK(cloneSize && cloneInfo && deviceInfo, "hooks missing");
+			if (cloneSize && cloneInfo) {
+				std::string clone(cloneSize(), '\0');
+				cloneInfo(&clone[0]);
+				clone.resize(strlen(clone.c_str()));
+				std::string wantPath = newDriver ? "/dev/graphics/nvidia1" : "/dev/graphics/nvidia0";
+				CHECK(clone == wantPath, "clone info \"%s\"", clone.c_str());
+			}
+			if (deviceInfo) {
+				accelerant_device_info adi {};
+				deviceInfo(&adi);
+				CHECK(adi.memory == 0xffffffffu, "memory %#x (want the 32-bit cap)", adi.memory);
+			}
+
+			SetDisplayMode(h);
+			CHECK(k.gpuNodeMaps > 0, "no video memory mapped through a GPU node");
+			CHECK(k.wrongNodeMaps == 0, "%d mappings through another GPU's node", k.wrongNodeMaps);
+			h.uninit();
+			close(devFd);
+			_exit(sFailures == 0 ? 0 : 1);
+		}
+		int status = 0;
+		waitpid(pid, &status, 0);
+		CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+			"second GPU test (%s driver) failed (status %#x)",
+			newDriver ? "new" : "old", status);
+	}
+}
+
 static void TestMultiHeadMst()
 {
 	// MST displays get output numbers when first seen, keep them across
@@ -1942,6 +2104,7 @@ int main()
 	TestCleanupFailures();
 	TestInitFailures();
 	TestModes();
+	TestSecondGpu();
 	TestHardwareCursor();
 	TestMultiHeadMst();
 	TestGamma();

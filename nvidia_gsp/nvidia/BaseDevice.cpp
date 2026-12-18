@@ -358,6 +358,17 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 			*(void**)data = this;
 			return B_OK;
 		}
+		case NV_HAIKU_GET_GPU_ID: {
+			// Which GPU a /dev/graphics/nvidia<N> descriptor is: the
+			// accelerant gets one from app_server and finds RM's and
+			// NVKMS's device for it from this (NV0000_CTRL_CMD_GPU_GET_ID_INFO_V2).
+			if (NV_IS_CTL_DEVICE(fDevice->Nv()))
+				return EINVAL;
+			if (len != sizeof(uint32) || !IS_USER_ADDRESS(data))
+				return EINVAL;
+			uint32 gpuId = fDevice->Nv()->gpu_id;
+			return user_memcpy(data, &gpuId, sizeof(gpuId));
+		}
 		case NV_HAIKU_I2C_GET_ADAPTERS: {
 			if (NV_IS_CTL_DEVICE(fDevice->Nv()))
 				return EINVAL;

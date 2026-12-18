@@ -14,10 +14,16 @@ extern "C" {
 #include "class/cl0080.h" // NV01_DEVICE_0
 #include "class/cl2080.h" // NV20_SUBDEVICE_0
 
+#include "ctrl/ctrl0000/ctrl0000gpu.h"
 #include "ctrl/ctrl0000/ctrl0000unix.h"
+#include "ctrl/ctrl2080/ctrl2080gpu.h"
 }
 
 #include "ErrorUtils.h"
+
+
+// NV_ESC_CARD_INFO's array, as many as RM drives (NV_MAX_GPUS).
+static const NvU32 kMaxCards = 32;
 
 
 void NvRmMemoryMapping::Delete()
@@ -37,7 +43,8 @@ void NvRmMemoryMapping::Delete()
 }
 
 
-NvRmDevice::NvRmDevice(NvRmApi &rm, NvU32 deviceId)
+NvRmDevice::NvRmDevice(NvRmApi &rm, NvU32 deviceId):
+	fDeviceId(deviceId)
 {
 	NV0080_ALLOC_PARAMETERS deviceParams = {
 		.deviceId = deviceId,
@@ -45,25 +52,32 @@ NvRmDevice::NvRmDevice(NvRmApi &rm, NvU32 deviceId)
 	};
 	fDevice = rm.Client().Alloc(NV01_DEVICE_0, &deviceParams);
 	fSubdevice = fDevice.Alloc(NV20_SUBDEVICE_0, nullptr);
+
+	NV2080_CTRL_GPU_GET_ID_PARAMS id {};
+	fSubdevice.Control(NV2080_CTRL_CMD_GPU_GET_ID, &id, sizeof(id));
+	fGpuId = id.gpuId;
+
+	// The node is numbered by the driver, not by RM: NV_ESC_CARD_INFO
+	// gives it as the card's minor number.
+	nv_ioctl_card_info_t cards[kMaxCards] {};
+	rm.CardInfo(cards, kMaxCards);
+	for (const nv_ioctl_card_info_t &card : cards) {
+		if (card.valid && card.gpu_id == fGpuId) {
+			fDevFsIndex = card.minor_number;
+			return;
+		}
+	}
+	RaiseErrno(ENODEV);
 }
 
 
-NvU32 NvRmDevice::DeviceId() const
+NvU32 NvRmDevice::DeviceIdOfGpu(NvRmApi &rm, NvU32 gpuId)
 {
-	// TODO: implement
-	return 0;
-}
-
-NvU32 NvRmDevice::DevFsIndex() const
-{
-	// TODO: implement
-	return 0;
-}
-
-NvU32 NvRmDevice::GpuId() const
-{
-	// TODO: implement
-	return 0;
+	NV0000_CTRL_GPU_GET_ID_INFO_V2_PARAMS info {};
+	info.gpuId = gpuId;
+	rm.Control(rm.Client().Get(), NV0000_CTRL_CMD_GPU_GET_ID_INFO_V2, &info,
+		sizeof(info));
+	return info.deviceInstance;
 }
 
 

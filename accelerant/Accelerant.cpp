@@ -2,7 +2,12 @@
 #include <Accelerant.h>
 #include <driver_settings.h>
 
+#include <stdio.h>
 #include <string.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+#include <limits>
+#include <string>
 #include <vector>
 
 #include <ErrorUtils.h>
@@ -25,7 +30,25 @@
 #include <memory>
 
 extern "C" {
+#include "ctrl/ctrl2080/ctrl2080fb.h" // NV2080_CTRL_CMD_FB_GET_INFO_V2
 #include "ctrl/ctrl2080/ctrl2080gpu.h" // NV2080_CTRL_CMD_GPU_GET_NAME_STRING
+}
+
+#include "nv-haiku.h"	// NV_HAIKU_GET_GPU_ID
+
+
+/*!	RM's device instance (NVKMS's device id) of the GPU whose
+	/dev/graphics/nvidia<N> descriptor app_server gave us. A driver without
+	NV_HAIKU_GET_GPU_ID (before 2026-12-18) gets device 0, as before.
+*/
+static NvU32 RmDeviceIdOf(NvRmApi &rm, int devFd)
+{
+	uint32 gpuId = 0;
+	if (ioctl(devFd, (uint32)NV_HAIKU_BASE + NV_HAIKU_GET_GPU_ID, &gpuId,
+			sizeof(gpuId)) < 0) {
+		return 0;
+	}
+	return NvRmDevice::DeviceIdOfGpu(rm, gpuId);
 }
 
 #include "common/edid.h"
@@ -176,8 +199,8 @@ NvAccelerant *NvAccelerant::sInstance {};
 
 NvAccelerant::NvAccelerant(int devFd):
 	fDevFd(dup(devFd)),
-	fRmDev(fRm, 0), // TODO: do not hardcode rmDeviceId
-	fKmsDev(fKms, 0)
+	fRmDev(fRm, RmDeviceIdOf(fRm, devFd)),
+	fKmsDev(fKms, fRmDev.DeviceId())
 {
 	if (!(fKmsDev.Info().numDisps > 0)) {
 		RaiseErrno(ENODEV);
@@ -269,20 +292,27 @@ void NvAccelerant::Init(int fd)
 	sInstance = new NvAccelerant(fd);
 }
 
-static const char kCloneInfo[] = "/dev/graphics/nvidia0"; // FIXME
+// A clone opens the same GPU's node: its path is the clone info.
+static std::string CloneInfoOf(const NvRmDevice &device)
+{
+	char path[64];
+	snprintf(path, sizeof(path), "/dev/" NVIDIA_DEVICE_NAME "%" B_PRIu32,
+		(uint32)device.DevFsIndex());
+	return path;
+}
 
 ssize_t NvAccelerant::CloneInfoSize()
 {
 	TRACE_HOOK("CloneInfoSize");
 
-	return strlen(kCloneInfo) + 1;
+	return CloneInfoOf(fRmDev).size() + 1;
 }
 
 void NvAccelerant::GetCloneInfo(void* data)
 {
 	TRACE_HOOK("GetCloneInfo");
 
-	strcpy((char*)data, kCloneInfo);
+	strcpy((char*)data, CloneInfoOf(fRmDev).c_str());
 }
 
 void NvAccelerant::Clone(void* data)
@@ -328,7 +358,19 @@ void NvAccelerant::GetDeviceInfo(accelerant_device_info* adi)
 	strlcpy(adi->name, (char*)getNameParams.gpuNameString.ascii, sizeof(adi->name));
 	strlcpy(adi->chipset, (char*)getShortNameParams.gpuShortNameString, sizeof(adi->chipset));
 	strcpy(adi->serial_no, "?");
-	adi->memory = 0x20000000; // FIXME
+	// Video memory in bytes; the field is 32 bits, so 4 GiB - 1 stands for
+	// "4 GiB or more" (an RTX 5070 has 12).
+	adi->memory = 0;
+	try {
+		NV2080_CTRL_FB_GET_INFO_V2_PARAMS fb {};
+		fb.fbInfoListSize = 1;
+		fb.fbInfoList[0].index = NV2080_CTRL_FB_INFO_INDEX_TOTAL_RAM_SIZE;
+		fRmDev.Subdevice().Control(NV2080_CTRL_CMD_FB_GET_INFO_V2, &fb, sizeof(fb));
+		const uint64 bytes = (uint64)fb.fbInfoList[0].data * 1024;	// KiB
+		adi->memory = (uint32)std::min<uint64>(bytes,
+			std::numeric_limits<uint32>::max());
+	} catch (...) {
+	}
 	adi->dac_speed = 0;
 }
 
