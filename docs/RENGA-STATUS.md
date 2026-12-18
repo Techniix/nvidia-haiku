@@ -15,14 +15,16 @@ Each area has one of these states:
 **Since 2026-12-16** Quasar's session runs locally on the maintainer's Renga
 PC, beside the Renga architect's session; `docs/HANDOVER-LOCAL.md` has the
 state at the hand-over, the build and test commands, known problems and
-next steps. That PC has no GPU passthrough: the session can syntax-check and
-run host tests, and every result on the RTX 5070 comes from a run by the
-maintainer. Questions for the maintainer are at the end of this file.
+next steps. That PC has no GPU passthrough: the session syntax-checks, runs
+host tests and, since 2026-12-17, builds for Renga and runs programs in
+Quasar's build VM (QEMU on a Renga image, R-22), where nothing reaches an
+NVIDIA GPU. Every result on the RTX 5070 comes from a run by the maintainer.
+Questions for the maintainer are at the end of this file.
 
 The last run on the RTX 5070 was on 2026-11-20, Renga image `143b8c30`
 (entries marked "Tested on Renga" below). Everything since (batch 17/18
-requirements, R-20, futex) is "Written" and waits for a run on image
-`2026.12.14-batch18` or newer. Entries marked "Tested on stock Haiku" are
+requirements, R-20, futex and the rest) is Built in the build VM, not run on
+the card, and waits for a run on image `2026.12.14-batch18` or newer. Entries marked "Tested on stock Haiku" are
 inherited results on hrev60368, recorded in `docs/event-sync.md`.
 
 "Syntax-checked" below means `tools/crosscheck/run.sh`: clang compiles the
