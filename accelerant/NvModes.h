@@ -41,7 +41,9 @@ static inline display_timing ToHaikuModeTimings(const NvModeTimings &nvKmsModeTi
 static inline NvModeTimings ToNvKmsModeTimings(const display_timing &haikuModeTimings) {
 	NvModeTimings nvKmsModeTimings {
 		.RRx1k        = CalcRefreshRate(haikuModeTimings),
-		.pixelClockHz = haikuModeTimings.pixel_clock * 1000,
+		// In 64 bits: past 4.29 GHz (8K at 144 Hz) the kHz value times 1000
+		// does not fit in 32.
+		.pixelClockHz = (NvU64)haikuModeTimings.pixel_clock * 1000,
 		.hVisible     = haikuModeTimings.h_display,
 		.hSyncStart   = haikuModeTimings.h_sync_start,
 		.hSyncEnd     = haikuModeTimings.h_sync_end,

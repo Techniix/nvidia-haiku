@@ -144,9 +144,10 @@ struct FakeKernel {
 	// The kernel module's release, for NV_ESC_CHECK_VERSION_STR.
 	const char *rmVersion = NV_VERSION_STRING;
 	int versionChecks = 0;
-	// The mode list: 1080p60 only, or with moreModes also 1080p144 and
-	// 1080i60 (TestModes).
+	// The mode list: 1080p60 only, or with moreModes also 1080p144, 1080i60
+	// and a 2160p144 above 4.29 GHz (TestModes).
 	bool moreModes = false;
+	NvU64 lastSetModePixelClockHz = 0;
 
 	// DisplayPort MST (NvMultiHead): with mst set, connector 1 is a DP
 	// connector whose dynamic dpys are mstDpys (dpy id bits) at the DP
@@ -482,7 +483,7 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 		}
 		case NVKMS_IOCTL_VALIDATE_MODE_INDEX: {
 			auto p = (NvKmsValidateModeIndexParams*)arg;
-			if (p->request.modeIndex > (moreModes ? 2u : 0u)) {
+			if (p->request.modeIndex > (moreModes ? 3u : 0u)) {
 				p->reply.end = true;
 				return 0;
 			}
@@ -498,6 +499,13 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			} else if (p->request.modeIndex == 2) {		// 1080i60 (60 fields)
 				t.pixelClockHz = 74250000;
 				t.interlaced = true;
+			} else if (p->request.modeIndex == 3) {
+				// 2160p144 with wide blanking: a pixel clock past 2^32 Hz,
+				// as 8K at 144 Hz over DP 2.1 with DSC has (about 4.9 GHz).
+				t.RRx1k = 144000;
+				t.pixelClockHz = 5184000000ull;
+				t.hVisible = 3840; t.hSyncStart = 4000; t.hSyncEnd = 4100; t.hTotal = 8000;
+				t.vVisible = 2160; t.vSyncStart = 2200; t.vSyncEnd = 2210; t.vTotal = 4500;
 			}
 			p->reply.valid = true;
 			return 0;
@@ -566,6 +574,7 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 					return -1;
 				}
 			}
+			lastSetModePixelClockHz = head.mode.timings.pixelClockHz;
 			if (!RecordLut(head.flip.lut.output)) {
 				errno = EINVAL;
 				return -1;
@@ -1383,23 +1392,29 @@ static void TestModes()
 		auto propose = (propose_display_mode)get_accelerant_hook(B_PROPOSE_DISPLAY_MODE, nullptr);
 		CHECK(limits != nullptr && propose != nullptr, "mode hooks missing");
 		uint32 count = h.modeCount();
-		CHECK(count == 3, "%u modes (want 3)", count);
-		if (limits == nullptr || propose == nullptr || count != 3)
+		CHECK(count == 4, "%u modes (want 4)", count);
+		if (limits == nullptr || propose == nullptr || count != 4)
 			_exit(1);
-		display_mode modes[3];
+		display_mode modes[4];
 		h.modeList(modes);
-		const display_mode *p60 = nullptr, *p144 = nullptr, *i60 = nullptr;
+		const display_mode *p60 = nullptr, *p144 = nullptr, *i60 = nullptr,
+			*uhd = nullptr;
 		for (const display_mode &m : modes) {
 			if (m.timing.flags & B_TIMING_INTERLACED)
 				i60 = &m;
+			else if (m.timing.h_display == 3840)
+				uhd = &m;
 			else if (m.timing.pixel_clock == 356400)
 				p144 = &m;
 			else
 				p60 = &m;
 		}
-		CHECK(p60 != nullptr && p144 != nullptr && i60 != nullptr, "mode list");
-		if (p60 == nullptr || p144 == nullptr || i60 == nullptr)
+		CHECK(p60 != nullptr && p144 != nullptr && i60 != nullptr && uhd != nullptr,
+			"mode list");
+		if (p60 == nullptr || p144 == nullptr || i60 == nullptr || uhd == nullptr)
 			_exit(1);
+		CHECK(uhd->timing.pixel_clock == 5184000, "2160p144 listed at %u kHz",
+			uhd->timing.pixel_clock);
 
 		uint32 low = 0, high = 0;
 		display_mode m = *p60;
@@ -1424,6 +1439,13 @@ static void TestModes()
 		target.timing.h_sync_start += 8;
 		CHECK(propose(&target, &lo, &hi) == B_OK && target.timing.pixel_clock == 148500,
 			"proposed for 60 Hz: %u kHz", target.timing.pixel_clock);
+
+		// Setting it hands NVKMS the clock in Hz without 32-bit wrap-around.
+		display_mode set = *uhd;
+		CHECK(h.setMode(&set) == B_OK, "set_display_mode 2160p144");
+		CHECK(sKernel.lastSetModePixelClockHz == 5184000000ull,
+			"NVKMS got %llu Hz for 2160p144",
+			(unsigned long long)sKernel.lastSetModePixelClockHz);
 
 		h.uninit();
 		close(devFd);
