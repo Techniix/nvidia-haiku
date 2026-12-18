@@ -85,12 +85,18 @@ with_timeout() {
 }
 
 # step <name> <seconds> <command...>: run, record the result in summary.txt.
+# With SKIP_STATUS=<n> set for the call, exit status n is the program's
+# "nothing to check here" (a probe without a display): SKIPPED, not FAIL.
 step() {
-	local name=$1 limit=$2
+	local name=$1 limit=$2 skip=${SKIP_STATUS:-}
 	shift 2
 	say "$name"
 	with_timeout "$limit" "$report/$name.txt" "$@"
 	local status=$?
+	if [ -n "$skip" ] && [ "$status" = "$skip" ]; then
+		echo "SKIPPED  $name (exit $status: nothing to check; see $name.txt)" >>"$report/summary.txt"
+		return 0
+	fi
 	case $status in
 		0)   echo "PASS     $name" >>"$report/summary.txt" ;;
 		124) echo "TIMEOUT  $name (${limit}s)" >>"$report/summary.txt" ;;
@@ -410,7 +416,7 @@ do_run() {
 		if c++ -std=c++17 -I"$base/nvrm_sdk" -I"$base/accelerant" -o "$ddcBin" \
 				"$base/tests/ddc-probe/ddc-probe.cpp" "$base/accelerant/NvDdc.cpp" \
 				>"$report/ddc-probe-build.txt" 2>&1; then
-			step ddc-probe 30 "$ddcBin"
+			SKIP_STATUS=3 step ddc-probe 30 "$ddcBin"
 			rm -f "$ddcBin"
 		else
 			echo "FAIL     ddc-probe (build; see ddc-probe-build.txt)" >>"$report/summary.txt"
@@ -430,7 +436,7 @@ do_run() {
 				-o "$dispBin" "$base/tests/display-report/display-report.cpp" \
 				"$base/GraphicsPrefs/DisplayInfo.cpp" \
 				>"$report/display-report-build.txt" 2>&1; then
-			step display-report 30 "$dispBin"
+			SKIP_STATUS=3 step display-report 30 "$dispBin"
 			rm -f "$dispBin"
 		else
 			echo "FAIL     display-report (build; see display-report-build.txt)" >>"$report/summary.txt"
