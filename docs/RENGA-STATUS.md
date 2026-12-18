@@ -178,7 +178,7 @@ and (with R-6) hot-plug is the interface R-1 defines.
 
 | Area | State | Notes |
 | --- | --- | --- |
-| Mode list, mode setting, EDID | Tested on stock Haiku | High refresh rates and all reported modes not verified on a monitor. Built 2026-12-17 (`c9edf97`): high refresh modes listed and proposed, and pixel clock limits separate interlaced modes, in the fake-NVKMS test |
+| Mode list, mode setting, EDID | Tested on stock Haiku | High refresh rates and all reported modes not verified on a monitor. Built 2026-12-17 (`c9edf97`, `0e41b26`): high refresh modes listed and proposed, pixel clock limits separate interlaced modes, and clocks past 4.29 GHz (8K at 144 Hz) reach NVKMS unwrapped, in the fake-NVKMS test |
 | DPMS on/off | Built | In the accelerant (classic and per output); not verified on a display |
 | Hardware cursor | Host-tested | From `rtx5070-hw-cursor`; drag images up to 256×256 and Renga's `B_GET_CURSOR_MAX_SIZE` (`aa1cd0da`); fake-NVKMS test passes; not yet run on the RTX 5070 with Renga's drag change |
 | Page flips with completion events (R-1 driver half) | Built 2026-12-17 (build VM, Renga `e5060875`) | `accelerant/NvPresent.cpp` against Renga's `<add-ons/graphics/GpuPresent.h>`: buffer import from an NVK memory descriptor (linear and block-linear), flips on any layer with position and scaling, completion through NVKMS notifiers and the modeset event queue, scanout export. Not run; app_server does not call it yet |
