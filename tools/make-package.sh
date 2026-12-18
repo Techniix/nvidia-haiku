@@ -127,6 +127,11 @@ note "Vulkan window-system layer ($wsiLayer)"
 
 # The Graphics preferences (GPU information and the driver's settings).
 put "$src/preferences/Graphics" preferences/Graphics
+# Its signature and icon as attributes, from its resources: cp leaves the
+# attributes behind, and Tracker and the package show the icon from them.
+if command -v mimeset >/dev/null 2>&1; then
+	mimeset -f "$stage/preferences/Graphics"
+fi
 link ../../../../preferences/Graphics data/deskbar/menu/Preferences/Graphics
 note "Graphics preferences"
 # Its translations, when the build compiled any (catalog_languages in

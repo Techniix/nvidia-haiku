@@ -48,6 +48,11 @@ custom_target('Graphics-resources',
 		xres, '@INPUT0@', '@INPUT1@', mimeset, '@OUTPUT@'],
 	build_by_default: true,
 )
+# Installing copies the file without its attributes, and Tracker shows an
+# application's icon from them: make them again from the resources.
+meson.add_install_script('sh', '-c',
+	'"$1" -f "$MESON_INSTALL_DESTDIR_PREFIX/preferences/Graphics"', 'sh',
+	mimeset)
 
 # Translations: GraphicsPrefs/locales/<language>.catkeys, made from
 # en.catkeys (tools/update-catkeys.sh), compiled into catalogs where Haiku
