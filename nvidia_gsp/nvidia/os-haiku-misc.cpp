@@ -199,6 +199,17 @@ log_unsupported(const char *function, int32 *reported)
  * before it reads any registry key.
  */
 void
+nv_haiku_load_verbose()
+{
+	void *settings = load_driver_settings("nvidia_gsp");
+	if (settings == NULL)
+		return;
+	sVerbose = get_driver_boolean_parameter(settings, "verbose", false, true);
+	unload_driver_settings(settings);
+}
+
+
+void
 nv_haiku_load_settings()
 {
 	void *settings = load_driver_settings("nvidia_gsp");

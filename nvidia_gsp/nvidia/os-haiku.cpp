@@ -69,7 +69,6 @@ static spinlock nv_error_string_lock = B_SPINLOCK_INITIALIZER;
 
 void NV_API_CALL out_string(const char *str)
 {
-	dprintf("out_string()\n");
 	dprintf("%s", str);
 }
 
@@ -157,13 +156,13 @@ nvlink_print
 
 void NV_API_CALL os_bug_check(NvU32 bugCode, const char *bugCodeStr)
 {
-    dprintf("[!] panic: %s\n", bugCodeStr);
+    dprintf("[!] nvidia_gsp: RM bug check: %s\n", bugCodeStr);
     abort();
 }
 
 void NV_API_CALL os_dbg_breakpoint(void)
 {
-    dprintf("[!] os_dbg_breakpoint\n");
+    dprintf("[!] nvidia_gsp: RM debug breakpoint\n");
     //abort();
 }
 
@@ -189,12 +188,12 @@ NV_STATUS NV_API_CALL nv_log_error(
     va_list    ap
 )
 {
-	dprintf("nv_log_error(%#" B_PRIx32 ")\n", error_number);
 	InterruptsSpinLocker lock(&nv_error_string_lock);
 
 	vsnprintf(nv_error_string, MAX_ERROR_STRING, format, ap);
 	nv_error_string[MAX_ERROR_STRING - 1] = 0;
-	dprintf("%s\n", nv_error_string);
+	dprintf("[!] nvidia_gsp: RM error %#" B_PRIx32 ": %s\n", error_number,
+		nv_error_string);
 
 	return NV_OK;
 }
@@ -446,7 +445,7 @@ void* NV_API_CALL os_map_kernel_space(
 	);
 	TRACE(" -> area: %" B_PRId32 ", address: %p\n", area, address);
 	if (area < 0) {
-		dprintf("map_physical_memory failed: %#" B_PRIx32 "(%s)\n", area, strerror(area));
+		dprintf("[!] nvidia_gsp: map_physical_memory failed: %s\n", strerror(area));
 		return nullptr;
 	}
 
@@ -669,7 +668,7 @@ NV_STATUS NV_API_CALL nv_add_mapping_context_to_file(
 
     nvfp = nv_get_file_private(fd, NV_IS_CTL_DEVICE(nv), &priv);
     if (nvfp == nullptr) {
-    	dprintf("[!] nvfp == nullptr\n");
+    	dprintf("[!] nvidia_gsp: mapping context without a file\n");
         return NV_ERR_INVALID_ARGUMENT;
     }
 
@@ -694,7 +693,7 @@ NV_STATUS NV_API_CALL nv_add_mapping_context_to_file(
     {
         if (nvlfp->GetBaseDevice()->Nv() != nv)
         {
-    		dprintf("[!] nvlfp->GetBaseDevice()->Nv() != nv\n");
+    		dprintf("[!] nvidia_gsp: mapping context for another GPU\n");
             status = NV_ERR_INVALID_ARGUMENT;
             goto done;
         }
@@ -1106,7 +1105,7 @@ void NV_API_CALL nv_post_event(
 		// registers one. nv_get_event() below reports an empty queue.
 		static std::atomic<bool> warned {};
 		if (!warned.exchange(true))
-			dprintf("nvidia: dropped an RM event with data (handle %#" B_PRIx32
+			dprintf("nvidia_gsp: dropped an RM event with data (handle %#" B_PRIx32
 				", index %#" B_PRIx32 "); not supported yet\n", handle, index);
 	} else {
 		nvhfp->SetDatalessEventPending();
@@ -1311,13 +1310,13 @@ void NV_API_CALL nv_get_screen_info(
 
 void NV_API_CALL os_disable_console_access(void)
 {
-	dprintf("os_disable_console_access()\n");
+	NV_HAIKU_TRACE("os_disable_console_access()\n");
   // TODO
 }
 
 void NV_API_CALL os_enable_console_access(void)
 {
-	dprintf("os_enable_console_access()\n");
+	NV_HAIKU_TRACE("os_enable_console_access()\n");
   // TODO
 }
 
@@ -1600,7 +1599,7 @@ NvBool NV_API_CALL os_is_isr(void)
 void NV_API_CALL
 nv_schedule_uvm_isr(nv_state_t *nv)
 {
-    dprintf("nv_schedule_uvm_isr()\n");
+    NV_HAIKU_TRACE("nv_schedule_uvm_isr()\n");
 }
 
 

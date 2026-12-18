@@ -2,6 +2,7 @@
 #include "Device.h"
 #include "Driver.h"
 #include "Syncobj.h"
+#include "os-haiku-misc.h"
 
 #include <new>
 
@@ -27,7 +28,7 @@
 
 NvHaikuBaseDevice::NvHaikuBaseDevice()
 {
-	dprintf("+NvHaikuBaseDevice()\n");
+	NV_HAIKU_TRACE("+NvHaikuBaseDevice()\n");
 
 	fNvState.os_state = this;
 	fRcTimerCondition.Init(this, "nvidia rc timer");
@@ -106,7 +107,7 @@ void NvHaikuBaseDevice::RcTimerLoop()
 
 NvHaikuBaseDevice::~NvHaikuBaseDevice()
 {
-	dprintf("-NvHaikuBaseDevice()\n");
+	NV_HAIKU_TRACE("-NvHaikuBaseDevice()\n");
 	// RM stops it when it disables the adapter; never leave the thread
 	// running on freed state.
 	StopRcTimer();
@@ -311,11 +312,11 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 	switch (cmd) {
 		case NV_HAIKU_GET_COOKIE: {
 			if (!IS_KERNEL_ADDRESS(data)) {
-				dprintf("[!] !IS_KERNEL_ADDRESS(data)\n");
+				dprintf("[!] nvidia_gsp: !IS_KERNEL_ADDRESS(data)\n");
 				return B_DEV_INVALID_IOCTL;
 			}
 			if (len != sizeof(void*)) {
-				dprintf("[!] len != sizeof(void*)\n");
+				dprintf("[!] nvidia_gsp: len != sizeof(void*)\n");
 				return EINVAL;
 			}
 			*(void**)data = this;
@@ -347,22 +348,22 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 		case NV_HAIKU_MAP: {
 			nv_haiku_map_params params;
 			if (len != sizeof(params)) {
-				dprintf("[!] len != sizeof(params): %" B_PRIuSIZE ", %" B_PRIuSIZE "\n", len, sizeof(params));
+				dprintf("[!] nvidia_gsp: len != sizeof(params): %" B_PRIuSIZE ", %" B_PRIuSIZE "\n", len, sizeof(params));
 				return EINVAL;
 			}
 			if (!IS_USER_ADDRESS(data)) {
-				dprintf("[!] !IS_USER_ADDRESS(data)\n");
+				dprintf("[!] nvidia_gsp: !IS_USER_ADDRESS(data)\n");
 				return B_DEV_INVALID_IOCTL;
 			}
 			CHECK_RET(user_memcpy(&params, data, sizeof(params)));
 
 			if (strnlen(params.name, B_OS_NAME_LENGTH) == B_OS_NAME_LENGTH) {
-				dprintf("[!] strnlen(params.name, B_OS_NAME_LENGTH) == B_OS_NAME_LENGTH\n");
+				dprintf("[!] nvidia_gsp: strnlen(params.name, B_OS_NAME_LENGTH) == B_OS_NAME_LENGTH\n");
 				return EINVAL;
 			}
 
 			if (!fMmapContext.valid) {
-				dprintf("[!] !fMmapContext.valid\n");
+				dprintf("[!] nvidia_gsp: !fMmapContext.valid\n");
 				return EINVAL;
 			}
 
@@ -414,7 +415,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 				vm_set_area_memory_type(area.Get(), alloc->physBase, haikuCacheType);
 			} else {
 				if (fMmapContext.memArea.numRanges == 0 || fMmapContext.memArea.numRanges > (uint64)UINT32_MAX) {
-					dprintf("[!] fMmapContext.memArea is invalid, numRanges: %" B_PRIu64 "\n", (uint64)fMmapContext.memArea.numRanges);
+					dprintf("[!] nvidia_gsp: fMmapContext.memArea is invalid, numRanges: %" B_PRIu64 "\n", (uint64)fMmapContext.memArea.numRanges);
 					return EINVAL;
 				}
 				if (fMmapContext.memArea.numRanges == 1) {

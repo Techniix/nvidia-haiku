@@ -7,6 +7,7 @@ extern "C" {
 }
 
 #include "Driver.h"
+#include "os-haiku-misc.h"
 
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -28,7 +29,7 @@ status_t NvHaikuDevice::Probe(ObjectDeleter<NvHaikuDevice> &outDevice, const pci
 	))
 		return ENODEV;
 
-	dprintf("  %02x.%02x.%02x: %04x.%04x\n",
+	dprintf("nvidia_gsp:   %02x.%02x.%02x: %04x.%04x\n",
 		pciInfo.bus,
 		pciInfo.device,
 		pciInfo.function,
@@ -48,17 +49,17 @@ status_t NvHaikuDevice::Probe(ObjectDeleter<NvHaikuDevice> &outDevice, const pci
 
 NvHaikuDevice::NvHaikuDevice()
 {
-	dprintf("+NvHaikuDevice()\n");
+	NV_HAIKU_TRACE("+NvHaikuDevice()\n");
 }
 
 NvHaikuDevice::~NvHaikuDevice()
 {
-	dprintf("-NvHaikuDevice()\n");
+	NV_HAIKU_TRACE("-NvHaikuDevice()\n");
 
 	nv_state_t *nv = Nv();
 
 	if (fInitSoftware) {
-		dprintf("rm_free_private_state()\n");
+		NV_HAIKU_TRACE("rm_free_private_state()\n");
 		rm_free_private_state(nullptr, nv);
 		fInitSoftware = false;
 	}
@@ -100,7 +101,7 @@ status_t NvHaikuDevice::Init(const pci_info &pciInfo)
 			curNvBar++;
 		}
 
-		dprintf("    BAR[%" B_PRIu32 "]: %#" B_PRIx64 ", %#" B_PRIx64 "\n",
+		dprintf("nvidia_gsp:     BAR[%" B_PRIu32 "]: %#" B_PRIx64 ", %#" B_PRIx64 "\n",
 			curBar,
 			physAdr,
 			size
@@ -120,7 +121,7 @@ status_t NvHaikuDevice::Init(const pci_info &pciInfo)
 
 status_t NvHaikuDevice::Start()
 {
-	dprintf("NvHaikuDevice()::Start()\n");
+	NV_HAIKU_TRACE("NvHaikuDevice::Start()\n");
 	nv_state_t *nv = Nv();
 
 	NvU32 pciConfig = 0;
@@ -129,7 +130,7 @@ status_t NvHaikuDevice::Start()
 	os_pci_write_dword(nv->handle, PCI_command, pciConfig);
 
 	if (NvHaikuDriver::Instance().PCI().get_msi_count(nv->pci_info.bus, nv->pci_info.slot, nv->pci_info.function) < 1) {
-		dprintf("[!] no MSI support\n");
+		dprintf("[!] nvidia_gsp: no MSI support\n");
 		return B_ERROR;
 	}
 
@@ -147,7 +148,7 @@ status_t NvHaikuDevice::Start()
 
 status_t NvHaikuDevice::Stop()
 {
-	dprintf("NvHaikuDevice()::Stop()\n");
+	NV_HAIKU_TRACE("NvHaikuDevice::Stop()\n");
 	nv_state_t *nv = Nv();
 
 	if (fInitHardware) {

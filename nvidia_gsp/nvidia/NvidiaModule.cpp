@@ -14,6 +14,7 @@ extern "C" {
 
 #include "Driver.h"
 #include "Device.h"
+#include "os-haiku-misc.h"
 
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -21,7 +22,8 @@ extern "C" {
 
 status_t nvidia_module_init()
 {
-	dprintf("nvidia_gsp: module_init\n");
+	nv_haiku_load_verbose();
+	NV_HAIKU_TRACE("module_init\n");
 
 	new(&NvHaikuDriver::Instance()) NvHaikuDriver();
 	status_t res = NvHaikuDriver::Instance().Init();
@@ -33,21 +35,21 @@ status_t nvidia_module_init()
 
 void nvidia_module_uninit()
 {
-	dprintf("nvidia_gsp: module_uninit\n");
+	NV_HAIKU_TRACE("module_uninit\n");
 
 	NvHaikuDriver::Instance().~NvHaikuDriver();
 }
 
 static NvU32 nvidia_module_enumerate_gpus(nv_gpu_info_t *gpu_info)
 {
-	dprintf("nvidia_module: enumerate_gpus()\n");
+	NV_HAIKU_TRACE("enumerate_gpus()\n");
 	// TODO: implement
 	return 0;
 }
 
 int nvidia_module_open_gpu(NvU32 gpu_id)
 {
-	dprintf("nvidia_module: open_gpu(%" B_PRIu32 ")\n", gpu_id);
+	NV_HAIKU_TRACE("open_gpu(%" B_PRIu32 ")\n", gpu_id);
 
 	uint32 numDevices = NvHaikuDriver::Instance().DeviceCount();
 	for (uint32 i = 0; i < numDevices; i++) {
@@ -66,7 +68,7 @@ int nvidia_module_open_gpu(NvU32 gpu_id)
 
 void nvidia_module_close_gpu(NvU32 gpu_id)
 {
-	dprintf("nvidia_module: close_gpu(%" B_PRIu32 ")\n", gpu_id);
+	NV_HAIKU_TRACE("close_gpu(%" B_PRIu32 ")\n", gpu_id);
 
 	uint32 numDevices = NvHaikuDriver::Instance().DeviceCount();
 	for (uint32 i = 0; i < numDevices; i++) {
@@ -87,7 +89,7 @@ void nvidia_module_op(void *ops_cmd)
 
 int nvidia_module_set_callbacks(const nvidia_modeset_callbacks_t *cb)
 {
-	dprintf("nvidia_module: set_callbacks()\n");
+	NV_HAIKU_TRACE("set_callbacks()\n");
 	// TODO: implement
 	return 1;
 }

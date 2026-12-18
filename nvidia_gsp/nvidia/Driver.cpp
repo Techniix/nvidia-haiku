@@ -13,6 +13,7 @@
 #include "ControlDevice.h"
 #include "Device.h"
 #include "Syncobj.h"
+#include "os-haiku-misc.h"
 
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -62,7 +63,7 @@ static bool ParseDeviceName(const char *name, uint32 &index)
 
 NvHaikuDriver::~NvHaikuDriver()
 {
-	dprintf("-NvHaikuDriver\n");
+	NV_HAIKU_TRACE("-NvHaikuDriver\n");
 
 	// Let queued RM work finish while its GPUs still exist.
 	fWorkQueue.Flush(true);
@@ -95,7 +96,7 @@ NvHaikuDriver::~NvHaikuDriver()
 
 status_t NvHaikuDriver::Init()
 {
-	dprintf("+NvHaikuDriver\n");
+	NV_HAIKU_TRACE("+NvHaikuDriver\n");
 
 	CHECK_RET(get_module(B_PCI_MODULE_NAME, (module_info**)&fPCI));
 
@@ -105,7 +106,7 @@ status_t NvHaikuDriver::Init()
 	// attach GPU fences to the handles the program passes in. Without the
 	// module the syncobj ioctls are simply not answered.
 	if (get_module(B_SYNCOBJ_MODULE_NAME, (module_info**)&fSyncobj) < B_OK) {
-		dprintf("nvidia: %s not found, DRM sync objects unavailable\n",
+		dprintf("nvidia_gsp: %s not found, DRM sync objects unavailable\n",
 			B_SYNCOBJ_MODULE_NAME);
 		fSyncobj = nullptr;
 	}
@@ -126,7 +127,7 @@ status_t NvHaikuDriver::Init()
 		return B_NO_MEMORY;
 	}
 
-	dprintf("Scan PCI:\n");
+	dprintf("nvidia_gsp: NVIDIA PCI devices:\n");
 	pci_info pciInfo {};
 	for (uint32 i = 0; fPCI->get_nth_pci_info(i, &pciInfo) >= B_OK; i++) {
 		ObjectDeleter<NvHaikuDevice> device;
@@ -152,14 +153,14 @@ status_t NvHaikuDriver::Init()
 
 status_t NvHaikuDriver::InitDriver()
 {
-	dprintf("nvidia_gsp: InitDriver\n");
+	NV_HAIKU_TRACE("InitDriver\n");
 	module_info *moduleInfo;
 	return get_module(NV_HAIKU_MODULE_NAME, &moduleInfo);
 }
 
 void NvHaikuDriver::UninitDriver()
 {
-	dprintf("nvidia_gsp: UninitDriver\n");
+	NV_HAIKU_TRACE("UninitDriver\n");
 	put_module(NV_HAIKU_MODULE_NAME);
 }
 
