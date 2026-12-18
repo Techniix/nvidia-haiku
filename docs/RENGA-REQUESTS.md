@@ -64,8 +64,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-24 (R-23 filed
-2026-12-17).
+in `QUASAR.md`. The next free request number is R-25 (R-23 filed
+2026-12-17, R-24 2026-12-18).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -687,6 +687,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-21 | `futex()` on a page mapped from a device driver and shared between processes | Proposed 2026-12-14 (question first; not a blocker) | F-49 |
 | R-22 | A build path on the Renga PC without the RTX 5070 (filed by Renga for the maintainer, M-28) | Landed: Quasar's build VM, `~/quasar/buildvm.sh` (Renga's note of 2026-12-17); in use | M-28 |
 | R-23 | HDMI and DisplayPort audio: the GPU's HDA function on the PCI bus, and NVIDIA HDMI/DP codecs in the `hda` driver | Proposed 2026-12-17 (P2, not a blocker) | — |
+| R-24 | A Control Panel page (and search entries) that an add-on package registers, for Quasar's Graphics preferences | Proposed 2026-12-18 (P2, not a blocker) | F-28 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -848,6 +849,40 @@ Written 2026-12-14 at the maintainer's request, ahead of the test run:
 `d214eccd` (`util/futex`: Renga's `futex()` on Haiku, outside
 `src/nouveau`) and `97b1cade` (the RM back end's pending waits sleep on a
 per-device futex word). What remains is in R-21.
+
+## R-24 Control Panel pages from add-on packages (P2)
+
+Renga's Control Panel (batch 21, `src/apps/controlpanel`) lists every
+executable in `/boot/system/preferences` under "Legacy settings". Quasar's
+package installs its Graphics preferences there
+(`application/x-vnd.Quasar-GraphicsPrefs`), so on a Renga image with
+Quasar installed:
+
+- the card calls it "a preference app from Haiku", which it is not, and
+  files it with the apps whose settings moved to built-in pages;
+- the Control Panel's search finds none of its settings: "GPU", "NVIDIA",
+  "hang", "video decoding", "brightness over DDC/CI" lead nowhere, although
+  the Displays page's own "Hardware video decoding" choice only takes
+  effect with Quasar's switch on (`docs/APP-INTEGRATION.md`).
+
+Quasar does not add a workaround (no file in Renga's tree, no page faked
+from outside). **Renga side**, one of these, as the design prefers:
+
+1. **A preference page from a file** an add-on package installs, for
+   example `data/controlpanel/pages/<id>` with the page's id, category
+   ("Hardware" or the nearest), title, description, the program to open
+   (or its signature), and the settings the search should find with their
+   synonyms: the same fields a built-in preference page has. Quasar would
+   install `quasar-graphics` with the settings its panel has
+   (`docs/graphics-prefs.md`).
+2. **At least**, telling Haiku's own preference apps from others (for
+   example by the `x-vnd.Haiku-` signature prefix, or by package), so that
+   a third-party app is not called "a preference app from Haiku" and is
+   listed apart from the legacy ones.
+
+Quasar's panel keeps working on its own either way (Deskbar's Preferences
+menu). Option 1 is what Quasar would use; Quasar writes its page file and
+checks it in the build VM once the format exists.
 
 ## R-23 HDMI and DisplayPort audio (P2)
 
