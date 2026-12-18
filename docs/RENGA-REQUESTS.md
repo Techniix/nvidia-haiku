@@ -8,6 +8,19 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-18: mode lists of the other displays
+
+Batch 21's Displays page (`224b0d0b33` on `batch/21-cp-piece12`) greys the
+resolution and refresh menus of a display other than the primary, because
+the page does not read that display's mode list yet. Quasar's accelerant
+already answers `MultiHead.h`'s `mode_count(output)` and
+`get_mode_list(output, modes)` for every output from NVKMS's list for that
+display (the same validation as output 0's classic hooks), and
+`set_output_mode()` sets it. Host-tested with outputs whose lists differ
+(`96b23ed`); not yet on hardware. Nothing is requested: the page can use
+those calls when Renga gets to it, and Quasar's hardware run will check
+them.
+
 ## Quasar's note of 2026-12-17: GPU fences, and explicit sync held off
 
 - **R-18, Quasar's half, Built** (not run): the nvidia-modeset descriptor
