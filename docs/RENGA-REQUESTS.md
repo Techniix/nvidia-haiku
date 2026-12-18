@@ -1698,6 +1698,14 @@ not be right.
   (`pkgman install --home quasar-….hpkg`) is recorded as explicitly
   installed (`_GetPackageNames` resolves the file's specifier to its name),
   so `pkgman autoremove` never removes the driver itself.
+- How much this matters is small: only the packages listed in
+  `auto_installed_packages` are removed, and those are only the ones pkgman
+  pulled in as dependencies of the uninstalled package. Packages on the
+  image, and the ones `tools/renga-setup.sh` installs by name, count as
+  explicit. Quasar's own requirements (`haiku`, `lib:libvulkan`,
+  `mesa >= 26.3.0`, and the `lib:` names of the libraries its files link,
+  `tools/make-package.sh`) are mostly on the image already. The case left is
+  a library that the install of quasar or nebula was first to bring in.
 - Until then nothing changes for Quasar: with network the scripts work as
   before, and the batch is not merged.
 
