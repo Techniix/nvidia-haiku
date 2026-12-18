@@ -98,7 +98,8 @@ else
 	for f in "$root"/RengaWsi/*.cpp; do check vulkan "$f"; done
 	for f in "$root"/nvrm_cpp_sdk/*.cpp "$root"/accelerant/Accelerant.cpp \
 			"$root"/accelerant/NvUtils.cpp "$root"/accelerant/NvKmsBitmap.cpp \
-			"$root"/accelerant/NvPresent.cpp \
+			"$root"/accelerant/NvPresent.cpp "$root"/accelerant/NvRetrace.cpp \
+			"$root"/accelerant/NvMultiHead.cpp "$root"/accelerant/NvDdc.cpp \
 			"$root"/accelerant/ModesetTool.cpp; do
 		check user "$f"
 	done

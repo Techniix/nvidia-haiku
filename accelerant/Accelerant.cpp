@@ -20,6 +20,7 @@
 #include "NvUtils.h"
 #include "NvKmsBitmap.h"
 #include "NvPresent.h"
+#include "NvRetrace.h"
 #include "NvModes.h"
 #include "NvMultiHead.h"
 
@@ -130,6 +131,9 @@ private:
 	std::unique_ptr<NvPresent> fPresent;
 	bool fIsClone = false;
 
+	// The vertical retrace semaphore (NvRetrace.h), created on first request.
+	std::unique_ptr<NvRetrace> fRetrace;
+
 	// Several displays (<add-ons/graphics/MultiHead.h>), created on first
 	// request; output 0 is this accelerant's classic display.
 	std::unique_ptr<NvMultiHead> fMultiHead;
@@ -183,6 +187,7 @@ public:
 	uint32 CursorMaxSize();
 
 	const gpu_present_hooks *PresentHooks();
+	sem_id RetraceSemaphore();
 	NvHandle ScanoutMemory(NvU32 head, gpu_buffer_desc *desc);
 	uint32 HwHeadOf(uint32 output) const;
 	uint32 OutputOf(uint32 hwHead) const;
@@ -955,6 +960,25 @@ const gpu_present_hooks *NvAccelerant::PresentHooks()
 	return NvPresent::Hooks();
 }
 
+// The retrace semaphore of the classic display's head. Only app_server's
+// instance has one: the semaphore belongs to its team, and clones (a
+// BWindowScreen's) drive no display.
+sem_id NvAccelerant::RetraceSemaphore()
+{
+	if (fIsClone)
+		return B_NOT_SUPPORTED;
+	if (!fRetrace) {
+		NvRetrace::Context context {
+			.kms = &fKms,
+			.kmsDev = &fKmsDev,
+			.disp = fDisp,
+			.head = fHead,
+		};
+		fRetrace = std::make_unique<NvRetrace>(context);
+	}
+	return fRetrace->Semaphore();
+}
+
 // The memory a hardware head scans out: the classic frame buffer on fHead,
 // or the frame buffer of the multi-head output on another head.
 NvHandle NvAccelerant::ScanoutMemory(NvU32 head, gpu_buffer_desc *desc)
@@ -1123,6 +1147,23 @@ static bool HardwareCursorEnabled()
 		unload_driver_settings(handle);
 		debug_printf("nvidia_gsp: hardware cursor %s%s\n", sEnabled ? "enabled" : "disabled by settings",
 			sEnabled && sCursorTiming ? ", timing on" : "");
+	}
+	return sEnabled != 0;
+}
+
+
+static bool VerticalRetraceEnabled()
+{
+	// Opt-in while it has not run on the card, in the same file:
+	//   vertical_retrace true
+	// (Graphics preferences: "Sync drawing to the screen's refresh").
+	static int8 sEnabled = -1;
+	if (sEnabled < 0) {
+		void *handle = load_driver_settings("nvidia_gsp");
+		sEnabled = get_driver_boolean_parameter(handle, "vertical_retrace", false, true) ? 1 : 0;
+		unload_driver_settings(handle);
+		debug_printf("nvidia_gsp: vertical retrace semaphore %s\n",
+			sEnabled ? "enabled" : "off (vertical_retrace in the settings)");
 	}
 	return sEnabled != 0;
 }
@@ -1692,6 +1733,24 @@ _EXPORT void *get_accelerant_hook(uint32 feature, void *data)
 					return (status_t)B_OK;
 				} catch (...) {
 					return (status_t)B_ERROR;
+				}
+			};
+			return (void*)fn;
+		}
+
+		// The vertical retrace (NvRetrace.h): app_server's
+		// BScreen::WaitForRetrace(), and Renga's tear-free drawing (M-30),
+		// which copies each frame right after the retrace. NULL when off in
+		// the settings or for clones; callers then time their own waits.
+		case B_ACCELERANT_RETRACE_SEMAPHORE: {
+			if (!VerticalRetraceEnabled())
+				return nullptr;
+			accelerant_retrace_semaphore fn = []() {
+				try {
+					return NvAccelerant::Instance()->RetraceSemaphore();
+				} catch (const std::system_error &ex) {
+					debug_printf("[!] nvidia_gsp: retrace semaphore unavailable: %s\n", ex.what());
+					return (sem_id)B_ERROR;
 				}
 			};
 			return (void*)fn;

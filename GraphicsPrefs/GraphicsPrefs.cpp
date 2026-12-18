@@ -27,6 +27,10 @@
  *        ~/config/settings/kernel/drivers/nvidia_gsp (the accelerant's
  *        brightness hooks, for the Screen preferences' slider; at the next
  *        start of the desktop).
+ *      Sync drawing to the screen's refresh (experimental) ->
+ *        vertical_retrace in the same file (the accelerant's retrace
+ *        semaphore, which Renga's tear-free drawing waits on; at the next
+ *        start of the desktop).
  *
  * Every string shown is translated (Translation.h; the English keys are
  * in locales/en.catkeys, see tools/update-catkeys.sh).
@@ -180,6 +184,7 @@ struct Settings {
 	bool videoDecode = false;
 	bool imageCompression = false;
 	bool ddcBrightness = false;
+	bool verticalRetrace = false;
 	// Programs with their own hang timeout (seconds, 0 = none), by the
 	// executable's name.
 	std::map<std::string, long> programTimeouts;
@@ -202,6 +207,7 @@ struct Settings {
 		videoDecode = nvk.GetBool("video_decode", false);
 		imageCompression = nvk.GetBool("image_compression", false);
 		ddcBrightness = driver.GetBool("ddc_brightness", false);
+		verticalRetrace = driver.GetBool("vertical_retrace", false);
 		programTimeouts.clear();
 		for (const std::string &name : nvk.BlockNames("application")) {
 			std::optional<std::string> value
@@ -228,6 +234,7 @@ struct Settings {
 		driver.Set("hardware_cursor", hardwareCursor ? "true" : "false");
 		driver.Set("verbose", verbose ? "true" : "false");
 		driver.Set("ddc_brightness", ddcBrightness ? "true" : "false");
+		driver.Set("vertical_retrace", verticalRetrace ? "true" : "false");
 		// Only the hang_timeout entries are the panel's: other entries a
 		// program's block may have stay.
 		for (const std::string &name : nvk.BlockNames("application")) {
@@ -243,7 +250,7 @@ struct Settings {
 	{
 		return hangRecovery && hangTimeout == kDefaultHangTimeout
 			&& hardwareCursor && !verbose && !videoDecode && !imageCompression
-			&& !ddcBrightness && programTimeouts.empty();
+			&& !ddcBrightness && !verticalRetrace && programTimeouts.empty();
 	}
 
 	bool operator==(const Settings &o) const
@@ -253,6 +260,7 @@ struct Settings {
 			&& videoDecode == o.videoDecode
 			&& imageCompression == o.imageCompression
 			&& ddcBrightness == o.ddcBrightness
+			&& verticalRetrace == o.verticalRetrace
 			&& programTimeouts == o.programTimeouts;
 	}
 };
@@ -673,6 +681,14 @@ public:
 			B_TRANSLATE("Lets the Screen preferences set an external monitor's "
 				"brightness. Takes effect the next time the desktop starts."));
 
+		fVerticalRetrace = new BCheckBox("retrace",
+			B_TRANSLATE("Sync drawing to the screen's refresh (experimental)"),
+			new BMessage(kMsgChanged));
+		BView *retraceNote = MakeNote("retraceNote",
+			B_TRANSLATE("Lets tear-free drawing copy each frame right after "
+				"the screen's refresh. Takes effect the next time the desktop "
+				"starts."));
+
 		fVerbose = new BCheckBox("verbose",
 			B_TRANSLATE("Detailed driver log (for bug reports)"), new BMessage(kMsgChanged));
 		BView *verboseNote = MakeNote("verboseNote",
@@ -718,6 +734,11 @@ public:
 				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
 				.Add(ddcNote)
 			.End()
+			.Add(fVerticalRetrace)
+			.AddGroup(B_VERTICAL, 0)
+				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
+				.Add(retraceNote)
+			.End()
 			.Add(fVerbose)
 			.AddGroup(B_VERTICAL, 0)
 				.SetInsets(B_USE_ITEM_INSETS, 0, 0, 0)
@@ -739,7 +760,7 @@ public:
 		BView::AttachedToWindow();
 		for (BControl *control : std::initializer_list<BControl *>{
 				fHangRecovery, fHangTimeout, fVideoDecode, fImageCompression,
-				fHardwareCursor, fDdcBrightness, fVerbose,
+				fHardwareCursor, fDdcBrightness, fVerticalRetrace, fVerbose,
 				fDefaults, fRevert, fProgramTimeout, fAddProgram,
 				fRemoveProgram})
 			control->SetTarget(this);
@@ -767,6 +788,8 @@ public:
 				fCurrent.hardwareCursor = fHardwareCursor->Value() == B_CONTROL_ON;
 				fCurrent.verbose = fVerbose->Value() == B_CONTROL_ON;
 				fCurrent.ddcBrightness = fDdcBrightness->Value() == B_CONTROL_ON;
+				fCurrent.verticalRetrace
+					= fVerticalRetrace->Value() == B_CONTROL_ON;
 				fCurrent.videoDecode = fVideoDecode->Value() == B_CONTROL_ON;
 				fCurrent.imageCompression
 					= fImageCompression->Value() == B_CONTROL_ON;
@@ -857,6 +880,8 @@ private:
 		fHardwareCursor->SetValue(s.hardwareCursor ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVerbose->SetValue(s.verbose ? B_CONTROL_ON : B_CONTROL_OFF);
 		fDdcBrightness->SetValue(s.ddcBrightness ? B_CONTROL_ON : B_CONTROL_OFF);
+		fVerticalRetrace->SetValue(
+			s.verticalRetrace ? B_CONTROL_ON : B_CONTROL_OFF);
 		fVideoDecode->SetValue(s.videoDecode ? B_CONTROL_ON : B_CONTROL_OFF);
 		fImageCompression->SetValue(
 			s.imageCompression ? B_CONTROL_ON : B_CONTROL_OFF);
@@ -925,6 +950,7 @@ private:
 	BCheckBox *fHardwareCursor;
 	BCheckBox *fVerbose;
 	BCheckBox *fDdcBrightness;
+	BCheckBox *fVerticalRetrace;
 	BCheckBox *fVideoDecode;
 	BCheckBox *fImageCompression;
 	BButton *fDefaults;

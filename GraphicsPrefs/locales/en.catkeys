@@ -1,4 +1,4 @@
-1	English	x-vnd.Quasar-GraphicsPrefs	3777196059
+1	English	x-vnd.Quasar-GraphicsPrefs	3254223632
 Detailed driver log (for bug reports)	Graphics		Detailed driver log (for bug reports)
 Colour depth:	Graphics		Colour depth:
 %value% %	Graphics		%value% %
@@ -28,6 +28,7 @@ GPU	Graphics		GPU
 Built-in panel	Graphics		Built-in panel
 %used% of %total%	Graphics		%used% of %total%
 %width% × %height% cm	Graphics		%width% × %height% cm
+Sync drawing to the screen's refresh (experimental)	Graphics		Sync drawing to the screen's refresh (experimental)
 Hardware mouse cursor	Graphics		Hardware mouse cursor
 Variable refresh rate:	Graphics		Variable refresh rate:
 Time limit:	Graphics		Time limit:
@@ -42,6 +43,7 @@ Type:	Graphics		Type:
 HDR:	Graphics		HDR:
 no	Graphics		no
 Refresh	Graphics		Refresh
+Lets tear-free drawing copy each frame right after the screen's refresh. Takes effect the next time the desktop starts.	Graphics		Lets tear-free drawing copy each frame right after the screen's refresh. Takes effect the next time the desktop starts.
 Image compression (experimental)	Graphics		Image compression (experimental)
 Applies to programs started afterwards.	Graphics		Applies to programs started afterwards.
 Displays	Graphics		Displays

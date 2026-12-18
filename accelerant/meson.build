@@ -21,6 +21,7 @@ shared_module('nvidia_gsp',
 	'NvUtils.cpp',
 	'NvKmsBitmap.cpp',
 	'NvPresent.cpp',
+	'NvRetrace.cpp',
 	'NvMultiHead.cpp',
 	'NvDdc.cpp',
 	dependencies: [

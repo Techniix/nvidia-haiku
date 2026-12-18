@@ -34,6 +34,7 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/eventfd.h>
 
 #include <algorithm>
 #include <cmath>
@@ -41,6 +42,12 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
 
 extern "C" {
 #include "nvos.h"
@@ -306,6 +313,24 @@ struct FakeKernel {
 		auto obj = objects.find(it->second.hMemory);
 		if (obj == objects.end()) return nullptr;
 		return obj->second.backing.data();
+	}
+
+	// Vblank requests (NOTIFY_VBLANK): the unicast descriptor, made an
+	// eventfd so that poll() works on it, and whether it repeats. The
+	// retrace thread opens and closes them, the test fires them.
+	std::mutex vblankLock;
+	std::map<int, bool> vblankFds;
+	std::atomic<int> notifyVblankCalls {0};
+	size_t VblankRequests()
+	{
+		std::lock_guard<std::mutex> lock(vblankLock);
+		return vblankFds.size();
+	}
+	void FireVblank()
+	{
+		std::lock_guard<std::mutex> lock(vblankLock);
+		for (auto it = vblankFds.begin(); it != vblankFds.end(); ++it)
+			eventfd_write(it->first, 1);
 	}
 
 	int RmIoctl(int fd, NvU32 cmd, void *arg);
@@ -729,6 +754,22 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			cursorY = p->request.common.y;
 			return 0;
 		}
+		case NVKMS_IOCTL_NOTIFY_VBLANK: {
+			auto p = (NvKmsNotifyVblankParams*)arg;
+			const int fd = p->request.unicastEvent.fd;
+			if (fds.count(fd) == 0 || fds[fd] != kFdModeset) {
+				errno = EBADF;
+				return -1;
+			}
+			int efd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+			if (efd < 0 || dup2(efd, fd) < 0)
+				return -1;
+			close(efd);
+			std::lock_guard<std::mutex> lock(vblankLock);
+			vblankFds[fd] = p->request.repeat;
+			notifyVblankCalls++;
+			return 0;
+		}
 	}
 	fprintf(stderr, "fake NVKMS: unhandled ioctl %u\n", cmd);
 	errno = ENOTTY;
@@ -768,6 +809,10 @@ int __wrap_open(const char *path, int flags, ...)
 
 int __wrap_close(int fd)
 {
+	{
+		std::lock_guard<std::mutex> lock(sKernel.vblankLock);
+		sKernel.vblankFds.erase(fd);
+	}
 	sKernel.fds.erase(fd);
 	sKernel.exportedFds.erase(fd);
 	sKernel.gpuFdMinor.erase(fd);
@@ -890,6 +935,24 @@ static int FakeIoctl(int fd, unsigned long op, void *arg)
 		errno = EBADF;
 		return -1;
 	}
+	if (it->second == kFdModeset && op == NV_HAIKU_KMS_TAKE_UNICAST_EVENTS) {
+		// As KmsDevice.cpp: the count since the last call, then not
+		// readable until the next vblank.
+		auto taken = (nv_haiku_kms_unicast_events*)arg;
+		{
+			std::lock_guard<std::mutex> lock(sKernel.vblankLock);
+			if (sKernel.vblankFds.count(fd) == 0) {
+				errno = EINVAL;
+				return -1;
+			}
+		}
+		eventfd_t value = 0;
+		if (eventfd_read(fd, &value) != 0)
+			value = 0;
+		taken->count = (uint32)value;
+		taken->time = system_time();
+		return 0;
+	}
 	NvU32 cmd = (NvU32)(op - NV_HAIKU_BASE);
 	if (it->second == kFdModeset)
 		return sKernel.KmsIoctl(cmd, arg);
@@ -944,6 +1007,8 @@ bool __wrap_get_driver_boolean_parameter(void *handle, const char *key, bool unk
 		return strcmp(v, "timing") == 0 ? true : unknownValue;
 	if (strcmp(key, "ddc_brightness") == 0)
 		return strcmp(v, "ddc") == 0 ? true : unknownValue;
+	if (strcmp(key, "vertical_retrace") == 0)
+		return strcmp(v, "retrace") == 0 ? true : unknownValue;
 	if (strcmp(v, "false") == 0) return false;
 	if (strcmp(v, "true") == 0) return true;
 	return unknownValue;
@@ -980,6 +1045,114 @@ bigtime_t system_time(void)
 	struct timespec ts;
 	clock_gettime(CLOCK_MONOTONIC, &ts);
 	return (bigtime_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+}
+
+// Not Haiku: kernel semaphores, as the retrace semaphore uses them. The
+// count is Haiku's: free units, or minus what the waiters still want.
+// Waiters are served in order; a timed-out waiter takes its want back.
+struct HostSem {
+	int32 available = 0;
+	struct Waiter {
+		int32 count;
+		bool granted = false;
+	};
+	std::deque<Waiter*> waiters;
+};
+static std::mutex sSemLock;
+static std::condition_variable sSemChanged;
+static std::map<sem_id, HostSem> sSems;
+static sem_id sNextSem = 1;
+
+static void GrantWaiters(HostSem &sem)
+{
+	while (!sem.waiters.empty() && sem.waiters.front()->count <= sem.available) {
+		sem.available -= sem.waiters.front()->count;
+		sem.waiters.front()->granted = true;
+		sem.waiters.pop_front();
+	}
+}
+
+sem_id create_sem(int32 count, const char *)
+{
+	std::lock_guard<std::mutex> lock(sSemLock);
+	sem_id id = sNextSem++;
+	sSems[id].available = count;
+	return id;
+}
+
+status_t delete_sem(sem_id id)
+{
+	std::lock_guard<std::mutex> lock(sSemLock);
+	if (sSems.erase(id) == 0)
+		return B_BAD_SEM_ID;
+	sSemChanged.notify_all();
+	return B_OK;
+}
+
+status_t acquire_sem_etc(sem_id id, int32 count, uint32 flags, bigtime_t timeout)
+{
+	std::unique_lock<std::mutex> lock(sSemLock);
+	auto it = sSems.find(id);
+	if (it == sSems.end() || count <= 0)
+		return it == sSems.end() ? B_BAD_SEM_ID : B_BAD_VALUE;
+	HostSem &sem = it->second;
+	if (sem.waiters.empty() && sem.available >= count) {
+		sem.available -= count;
+		return B_OK;
+	}
+	const bool timed = (flags & (B_RELATIVE_TIMEOUT | B_ABSOLUTE_TIMEOUT)) != 0;
+	if (timed && (flags & B_RELATIVE_TIMEOUT) != 0 && timeout <= 0)
+		return B_WOULD_BLOCK;
+	const bigtime_t deadline = (flags & B_ABSOLUTE_TIMEOUT) != 0 ? timeout
+		: system_time() + timeout;
+	HostSem::Waiter self {count};
+	sem.waiters.push_back(&self);
+	while (!self.granted) {
+		if (sSems.count(id) == 0)
+			return B_BAD_SEM_ID;
+		if (!timed) {
+			sSemChanged.wait(lock);
+			continue;
+		}
+		bigtime_t now = system_time();
+		if (now >= deadline) {
+			auto &w = sSems[id].waiters;
+			for (auto i = w.begin(); i != w.end(); ++i) {
+				if (*i == &self) {
+					w.erase(i);
+					break;
+				}
+			}
+			return B_TIMED_OUT;
+		}
+		sSemChanged.wait_for(lock, std::chrono::microseconds(deadline - now));
+	}
+	return B_OK;
+}
+
+status_t release_sem_etc(sem_id id, int32 count, uint32)
+{
+	std::lock_guard<std::mutex> lock(sSemLock);
+	auto it = sSems.find(id);
+	if (it == sSems.end())
+		return B_BAD_SEM_ID;
+	it->second.available += count;
+	GrantWaiters(it->second);
+	sSemChanged.notify_all();
+	return B_OK;
+}
+
+status_t get_sem_count(sem_id id, int32 *threadCount)
+{
+	std::lock_guard<std::mutex> lock(sSemLock);
+	auto it = sSems.find(id);
+	if (it == sSems.end())
+		return B_BAD_SEM_ID;
+	int32 want = 0;
+	for (const HostSem::Waiter *w : it->second.waiters)
+		want += w->count;
+	*threadCount = it->second.waiters.empty() ? it->second.available : -want;
+	return B_OK;
 }
 #endif
 
@@ -2173,6 +2346,107 @@ static void TestDdcPerOutput()
 		"per-output DDC/CI test failed (status %#x)", status);
 }
 
+// The retrace semaphore (NvRetrace.h): a wait ends at the next vblank, a
+// vblank with nobody waiting leaves nothing behind, and the repeating
+// vblank request exists only while someone waits.
+static void TestRetrace()
+{
+	pid_t pid = fork();
+	if (pid == 0) {
+		sFailures = 0;
+		sHardwareCursorSetting = "retrace";
+		FakeKernel &k = sKernel;
+		auto getSem = (accelerant_retrace_semaphore)get_accelerant_hook(
+			B_ACCELERANT_RETRACE_SEMAPHORE, nullptr);
+		CHECK(getSem != nullptr, "vertical_retrace true: no retrace hook");
+		if (getSem == nullptr)
+			_exit(1);
+		Hooks h;
+		h.Load();
+		int devFd = open("/dev/null", O_RDWR);
+		if (h.init(devFd) != B_OK) {
+			fprintf(stderr, "FAIL: init_accelerant\n");
+			_exit(1);
+		}
+		SetDisplayMode(h);
+
+		const sem_id sem = getSem();
+		CHECK(sem >= 0, "retrace semaphore %" B_PRId32, sem);
+		CHECK(getSem() == sem, "a second call made another semaphore");
+
+		// Nobody waits: no vblank request, so no wakeup per frame.
+		usleep(250000);
+		CHECK(k.notifyVblankCalls == 0 && k.VblankRequests() == 0,
+			"vblank requested with nobody waiting");
+
+		// A wait without vblanks ends by its timeout and leaves the count
+		// at 0; meanwhile the waiter was seen and a request made.
+		status_t status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 300000);
+		CHECK(status == B_TIMED_OUT, "wait without a vblank: %#x", (unsigned)status);
+		CHECK(k.notifyVblankCalls >= 1, "no vblank request while a thread waited");
+		int32 count = -1;
+		CHECK(get_sem_count(sem, &count) == B_OK && count == 0, "count %" B_PRId32
+			" after a timed-out wait", count);
+
+		// A wait ends at the vblank.
+		std::thread vblank([&k] {
+			for (int i = 0; i < 100 && k.VblankRequests() == 0; i++)
+				usleep(10000);
+			usleep(20000);
+			k.FireVblank();
+		});
+		bigtime_t start = system_time();
+		status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 3000000);
+		bigtime_t waited = system_time() - start;
+		vblank.join();
+		CHECK(status == B_OK && waited < 2000000, "wait for a vblank: %#x after %" B_PRId64
+			" us", (unsigned)status, waited);
+
+		// Two waiters, one vblank: both wake.
+		std::atomic<int> woke {0};
+		auto waiter = [&woke, sem] {
+			if (acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 2000000) == B_OK)
+				woke++;
+		};
+		std::thread w1(waiter), w2(waiter);
+		for (int i = 0; i < 200; i++) {
+			if (get_sem_count(sem, &count) == B_OK && count == -2)
+				break;
+			usleep(5000);
+		}
+		k.FireVblank();
+		w1.join();
+		w2.join();
+		CHECK(woke == 2, "%d of 2 waiters woke at one vblank", woke.load());
+
+		// Vblanks with nobody waiting are not stored up.
+		for (int i = 0; i < 5; i++) {
+			k.FireVblank();
+			usleep(5000);
+		}
+		usleep(50000);
+		CHECK(get_sem_count(sem, &count) == B_OK && count == 0,
+			"count %" B_PRId32 " after vblanks nobody waited for", count);
+		CHECK(acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 0) == B_WOULD_BLOCK,
+			"a wait did not wait");
+
+		// Idle again: the request goes after NvRetrace::kIdleAfter.
+		for (int i = 0; i < 300 && k.VblankRequests() != 0; i++)
+			usleep(10000);
+		CHECK(k.VblankRequests() == 0, "vblank request kept with nobody waiting");
+
+		h.uninit();
+		close(devFd);
+		CHECK(get_sem_count(sem, &count) == B_BAD_SEM_ID, "semaphore left after uninit");
+		CHECK(k.fds.empty(), "%zu device fds left open after uninit", k.fds.size());
+		_exit(sFailures == 0 ? 0 : 1);
+	}
+	int status = 0;
+	waitpid(pid, &status, 0);
+	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0,
+		"retrace test failed (status %#x)", status);
+}
+
 static void TestDisabledBySettings()
 {
 	// The hooks read the setting once per process; run this in a child.
@@ -2188,6 +2462,8 @@ static void TestDisabledBySettings()
 		CHECK(get_accelerant_hook(B_GET_BRIGHTNESS, nullptr) == nullptr
 			&& get_accelerant_hook(B_SET_BRIGHTNESS, nullptr) == nullptr,
 			"brightness hooks without ddc_brightness");
+		CHECK(get_accelerant_hook(B_ACCELERANT_RETRACE_SEMAPHORE, nullptr) == nullptr,
+			"retrace semaphore without vertical_retrace");
 		CHECK(sSettingsHandles == 0, "settings handle leaked");
 		_exit(sFailures == 0 ? 0 : 1);
 	}
@@ -2211,6 +2487,7 @@ int main()
 	TestHdr();
 	TestDdcBrightness();
 	TestDdcPerOutput();
+	TestRetrace();
 
 	FakeKernel &k = sKernel;
 	CHECK(k.objects.empty(), "%zu RM objects left after uninit", k.objects.size());
