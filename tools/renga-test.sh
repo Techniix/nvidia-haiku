@@ -436,6 +436,7 @@ do_run() {
 				"$base/tests/video-accel/probe.cpp" -lmedia -lbe \
 				>"$report/video-accel-probe-build.txt" 2>&1; then
 			NVK_EXPERIMENTAL=video NVK_NVRM_DEBUG=1 \
+				STATUS3_NOTE="the back end found no NVK video device" \
 				step video-accel-probe 60 "$probeBin" "$accel"
 			rm -f "$probeBin"
 		else
