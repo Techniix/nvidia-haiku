@@ -63,6 +63,8 @@ typedef unsigned char GLboolean;
 #endif
 
 #define GL_NO_ERROR             0
+#define GL_VENDOR               0x1F00
+#define GL_RENDERER             0x1F01
 #define GL_TRIANGLES            0x0004
 #define GL_TEXTURE_2D           0x0DE1
 #define GL_UNSIGNED_BYTE        0x1401
@@ -85,6 +87,7 @@ typedef unsigned char GLboolean;
 
 #define GL_FUNCS(X) \
 	X(GLenum, GetError, (void)) \
+	X(const unsigned char *, GetString, (GLenum)) \
 	X(void, Flush, (void)) \
 	X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
 	X(void, ClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
@@ -391,6 +394,12 @@ main(int argc, char **argv)
 	if (gl##name == NULL) { fprintf(stderr, "setup failed: no gl" #name "\n"); return 2; }
 	GL_FUNCS(LOAD)
 #undef LOAD
+	/* What the test ran on: tools/renga-test.sh flags a run that was not
+	 * Zink (on NVK), e.g. Mesa falling back to llvmpipe. */
+	const unsigned char *vendor = glGetString(GL_VENDOR);
+	const unsigned char *renderer = glGetString(GL_RENDERER);
+	printf("renderer: %s (%s)\n", renderer ? (const char *)renderer : "?",
+		vendor ? (const char *)vendor : "?");
 	setup_gl();
 	if (usePbuffer) {
 		/* eglSwapBuffers on a pbuffer must be a harmless no-op. */

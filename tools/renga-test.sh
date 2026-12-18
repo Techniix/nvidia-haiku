@@ -346,6 +346,24 @@ do_run() {
 		say "Building the GPU tests"
 		if with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh"; then
 			local t="$base/tests/build.$(getarch 2>/dev/null || uname -m)"
+			# The GPU tests load NVK only: with every Vulkan driver, a run
+			# where NVK did not load would pass on llvmpipe (Renga's CPU
+			# driver), as the build VM showed. The installed package's
+			# manifest; the loader reads VK_DRIVER_FILES, older ones
+			# VK_ICD_FILENAMES.
+			local nvkIcd=""
+			for d in /boot/system/add-ons/vulkan/icd.d /boot/home/config/add-ons/vulkan/icd.d \
+					/boot/system/non-packaged/add-ons/vulkan/icd.d \
+					/boot/home/config/non-packaged/add-ons/vulkan/icd.d; do
+				nvkIcd="$(ls "$d"/nouveau_icd.*.json 2>/dev/null | head -1)"
+				[ -n "$nvkIcd" ] && break
+			done
+			if [ -n "$nvkIcd" ]; then
+				export VK_DRIVER_FILES="$nvkIcd" VK_ICD_FILENAMES="$nvkIcd"
+				echo "NOTE     GPU tests use NVK only ($nvkIcd)" >>"$report/summary.txt"
+			else
+				echo "FAIL     nvk-manifest (no nouveau_icd.*.json installed: the Vulkan tests would run on whatever driver is there)" >>"$report/summary.txt"
+			fi
 			# Renga's futex() (R-3), before Quasar's Mesa relies on it.
 			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
@@ -384,6 +402,16 @@ do_run() {
 			# no tags and the uncompressed fallback ran.
 			NVK_NVRM_COMPRESSION=1 NVK_NVRM_DEBUG=1 \
 				step egl-threads.compression 90 "$t/egl-surfaceless-threads" --seconds 20
+			# EGL has its own fallback: Mesa takes llvmpipe when Zink cannot
+			# start on NVK, and Zink itself can run on llvmpipe. The test prints its
+			# renderer; Zink names the Vulkan device after it.
+			local f
+			for f in "$report"/egl-threads*.txt; do
+				[ -f "$f" ] || continue
+				if grep -q "^renderer: " "$f" && ! grep -q "^renderer: zink.*NVK" "$f"; then
+					echo "FAIL     $(basename "$f" .txt) ran on $(grep -m1 "^renderer: " "$f" | cut -c11-), not Zink on NVK" >>"$report/summary.txt"
+				fi
+			done
 		else
 			echo "FAIL     tests-build" >>"$report/summary.txt"
 		fi
