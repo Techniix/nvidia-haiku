@@ -30,7 +30,7 @@ DDC/CI message (`6c3313a`). A fast drag can still queue more writes than
 the monitor takes, so the slider can trail. Not a request: if Renga sees
 that, the page could send only the latest value, for example by skipping a
 modification message while another is queued, or setting on release as
-well as at most every 100 ms. Linux desktops pace DDC/CI the same way.
+well as at most every 100 ms.
 
 ## Quasar's note of 2026-12-17: GPU fences, and explicit sync held off
 
