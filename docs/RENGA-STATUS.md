@@ -239,8 +239,10 @@ Each question has options, a recommendation and the working answer this
 session follows until the maintainer answers here. Answered questions move
 to Decisions.
 
-**Q-M1 (2026-12-16): the run on image `2026.12.14-batch18`.** Everything
-since 2026-11-20 is Written only. The next results need the RTX 5070:
+**Q-M1 (2026-12-16): the run on image `2026.12.14-batch18`.** Nothing
+since 2026-11-20 has run on the GPU; since 2026-12-17 it is all Built in
+Quasar's build VM (QEMU), and `HANDOVER-LOCAL.md` lists what each change
+should show on the hardware. The next results need the RTX 5070:
 `./Build.sh`, `tools/make-package.sh`, `tools/install-package.sh`, reboot,
 `tools/renga-test.sh run` (the steps in `HANDOVER-LOCAL.md`).
 - Options: (a) run it as soon as convenient; (b) wait until more is written.
@@ -264,6 +266,10 @@ still runs or only app_server waits on RM's lock.
   session keeps printing after the freeze answers the question, and its
   last syslog lines show where the teardown stopped.
 - Working answer: (c), until the maintainer says (a) or (b) is possible.
+- Update 2026-12-18: the syslog now also says whether a descriptor was
+  freed with interrupts disabled (`fbdb680`, HANDOVER-LOCAL known problem
+  2), one candidate cause. With (a) that line, or its absence before the
+  freeze, would be seen even if nothing is written to disk afterwards.
 
 **Q-M3 (2026-12-16): packages for the Mesa syntax check on the Renga PC.**
 `tools/crosscheck/run.sh` runs here (29 files, 0 failed against Renga
@@ -277,3 +283,7 @@ the WSL system has no pip, venv or cargo, and installing them needs sudo.
   of a hardware run.
 - Working answer: (b) until the packages appear; Mesa changes are marked
   "Written", not "Syntax-checked".
+- Update 2026-12-17: mostly moot. Since the build VM (R-22, M-28) every
+  Mesa change is built for Haiku before it is committed, so it is Built,
+  not only Written; the packages would only add a quicker check on the
+  host. Close this question unless the maintainer wants that.
