@@ -170,8 +170,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-27 (R-23 filed
-2026-12-17, R-24 and R-25 2026-12-18, R-26 2026-12-19).
+in `QUASAR.md`. The next free request number is R-28 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18, R-26 and R-27 2026-12-19).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -796,6 +796,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-24 | A Control Panel page (and search entries) that an add-on package registers, for Quasar's Graphics preferences | Proposed 2026-12-18 (P2, not a blocker) | F-28 |
 | R-25 | `pkgman uninstall` that keeps dependencies for one call, so replacing a package stays offline-safe under batch 21's autoremove | Proposed 2026-12-18 (P3, not a blocker; `batch/21-renku-pkgkit`, not merged) | — |
 | R-26 | `GpuPresent.h` v2: a copy target the driver allocates, as well as an imported area | Proposed 2026-12-19 (P1, before GPU item step 3; `batch/21-gpu-interfaces`, not merged) | F-47 |
+| R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -1800,4 +1801,62 @@ kernel.
 - **`GpuSurface.h`:** nothing RM-specific. Mesa's Renga platform will try
   `gpu_surface_create()` and fall back to RengaWsi on `B_NOT_SUPPORTED`,
   as the header intends.
+
+## R-27 What Quasar Setup needs from Renga (P1 for M-36)
+
+M-36 (`QUASAR.md`, "Maintainer direction", on `batch/21-gpu-interfaces`)
+asks Quasar for Quasar Setup. Several of its steps are to go through
+Renga's facilities, and three of those do not exist on `ce/main`. They
+were checked in the roadmap (F-28, "Driver choice, made visible") and the
+sources of Welcome, Renga Doctor and the restore points. Under M-10,
+Quasar does not build around them.
+
+**a. Driver choice for one device (M-36 2b and 2e).**
+- Setup must stop Haiku's legacy `nvidia` kernel driver and
+  `nvidia.accelerant` (in the `haiku` package) from taking the card,
+  without deleting system files. That is "disable through driver choice".
+- If verification fails after the restart, it rolls back through driver
+  choice's switch-verify-revert.
+- The Devices and drivers page lists drivers on `ce/main`, but per-device
+  switching, test-and-revert and policies are marked open in F-28.
+
+Asked:
+- a way for an installer to record, per PCI device (vendor, device,
+  location), which driver binds: Quasar's `nvidia_gsp`, or none of the
+  others. A settings file the device manager honours, or a call, is
+  enough.
+- the switch-verify-revert as a call or command a program can start:
+  apply the choice, restart, and revert unless a verifier (Quasar Setup's
+  `quasar-setup verify --after-restart`, exit 0) confirms within a time
+  limit. Renga picks the mechanism; Quasar provides the verifier and its
+  exit codes (below).
+
+**b. A Quasar report in Renga Doctor (M-36 2d).**
+- Setup saves a pass/fail report "to Renga Doctor".
+- `RengaDoctor.cpp` collects its own areas into an archive; nothing lets a
+  driver's package add a report.
+
+Asked: a folder Renga Doctor copies into its archive and summarises in
+`overview.txt`, such as
+`/boot/home/config/settings/Renga/doctor/<name>.txt`, with a first line
+"ok" or "check" for the overview.
+
+**c. A reason on the restore point (M-36 2c, optional).**
+- Installing through the package kit already makes a restore point.
+  package_daemon writes the note, and the boot menu lists it.
+- A label such as "Before installing Quasar 0.x" would let the user pick
+  it. Since M-4, the Renga replacement note has a reason line; a way for a
+  program to give that reason for the next transaction would be enough.
+
+**What Quasar offers in return:**
+- `quasar-setup verify [--after-restart]`, exit 0 all checks passed, 1 a
+  check failed (with the report), 2 no supported GPU, 3 Quasar not
+  installed. This is for Devices and drivers, first boot and Welcome.
+- `quasar-setup install|repair|remove`, with the same codes plus 4 when
+  the user or a policy refused.
+- Setup also opens from the Graphics preferences, and from Devices and
+  drivers with `--device <PCI location>`.
+
+These are proposed: Renga may ask for other codes or an entry point it
+prefers.
 
