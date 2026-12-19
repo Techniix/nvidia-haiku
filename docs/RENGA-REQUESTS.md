@@ -8,6 +8,37 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-19: the first kit run, and fork() with device memory (R-30)
+
+The maintainer ran kit `20261219-0f788aa1e9` on the RTX 5070 with Renga
+`bf96ad32`. The driver boots and verifies, GL through Zink on NVK works,
+and `futex-basic` passes all 12 cases (R-3 is now tested on hardware).
+Details are in Quasar's `docs/RENGA-STATUS.md`.
+
+One test hung the GPU and froze the machine, twice: a parent and a child
+process sharing memory and a semaphore (`tests/vk-external-share`). It is
+the only test that calls `fork()`. The cause, read in Renga's `vm.cpp`:
+- Quasar's driver mapped GPU memory into programs with
+  `vm_map_physical_memory()` (a device cache), without `B_SHARED_AREA`.
+- `fork()` calls `vm_copy_area()` for every area. For an area that is
+  not shared, it calls `vm_copy_on_write_area()`: an anonymous cache goes
+  over the device cache, and the parent's own mapping becomes read-only.
+- The parent's next write to GPU memory (a doorbell, a GPFIFO entry, a
+  push buffer) then lands in a private RAM page, and the GPU never sees
+  it.
+
+Quasar's fix needs nothing from Renga: the driver now maps with
+`B_SHARED_AREA`, as `vm_map_file()` does for `REGION_NO_PRIVATE_MAP`. It
+is Built and goes into kit v3.
+
+- **R-30 (new, P3, not a blocker): device memory in `fork()`.** Any
+  driver that maps device memory into a program without `B_SHARED_AREA`
+  has the same trap. A copy-on-write copy of device memory has no
+  meaning: on Linux, such mappings are shared with the child or not
+  copied at all. Asked: in `vm_copy_area()`, treat a
+  `CACHE_TYPE_DEVICE` source as shared (or leave it out of the child),
+  never copy-on-write. Quasar does not rely on this.
+
 ## Quasar's note of 2026-12-19: the hardware test kit (M-37)
 
 The kit is ready: see the kit line at the top of Quasar's
@@ -433,8 +464,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-30 (R-23 filed
-2026-12-17, R-24 and R-25 2026-12-18, R-26 to R-29 2026-12-19).
+in `QUASAR.md`. The next free request number is R-31 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18, R-26 to R-30 2026-12-19).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -1062,6 +1093,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
+| R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`, so the parent's writes to the device go to RAM; share it or leave it out of the child | Proposed 2026-12-19 (P3, not a blocker; Quasar's driver maps with `B_SHARED_AREA` since then) | Hardware kit run |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

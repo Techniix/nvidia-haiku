@@ -414,13 +414,16 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    test's own timeout ends the process. Nothing after 8 s reached the
    disk, and no crash report was kept. Known problem 2 (a freeze when a
    process with a hung channel exits) reproduced by a small test.
-   Two explanations fit:
-   - (a) the parent's channel does not see the other process's signal;
-   - (b) the child's exit (its RM client torn down) leaves the parent's
-     channel unscheduled.
-   `tests/vk-process-phases.c` tells them apart in one run: phases A, E,
-   B, C, D, each with a 3 s limit, hang recovery off. Kit v2 runs it, and
-   then `vk-external-share`, after the report is written.
+   **Cause found, fix Built (kit v3):** the test is the only one that
+   calls `fork()`. Renga's `fork()` copied the parent's GPU mappings
+   copy-on-write (they lacked `B_SHARED_AREA`). After that, the parent's
+   doorbell and GPFIFO writes went to private RAM pages, and the GPU
+   never saw the second submit. The driver now maps with `B_SHARED_AREA`
+   (`nvidia_gsp/nvidia/BaseDevice.cpp`, `NV_HAIKU_MAP`); Renga request
+   R-30. To confirm on hardware: `vk-process-phases`, where phase E is
+   the first GPU job after a fork, and `vk-external-share` should pass.
+   The freeze at exit is still known problem 2. Does OBS fork? If so,
+   this may be the cause of known problem 1 as well.
 3. **Unverified:** whether NVIDIA's version-matched Linux user space would
    run under Renguin on `/dev/nvidiactl` and `/dev/nvidia<N>`. A design
    idea in the gpu-stack answers only.

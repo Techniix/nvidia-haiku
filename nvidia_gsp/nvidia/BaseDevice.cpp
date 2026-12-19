@@ -482,6 +482,18 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 					return EINVAL;
 			}
 
+			// B_SHARED_AREA: a fork() must share these mappings, as a
+			// MAP_SHARED mmap() of the device is shared on Linux. Without
+			// it fork() copies the area copy-on-write: the kernel puts an
+			// anonymous cache over the parent's device memory and makes the
+			// parent's mapping read-only, so the parent's next write (a
+			// doorbell, a GPFIFO entry, a push buffer) lands in a private
+			// RAM page the GPU never reads. The first fork on the RTX 5070
+			// (tests/vk-external-share, 2026-12-19) left the parent's channel
+			// waiting forever, and the machine froze.
+			const uint32 userProtection = B_SHARED_AREA
+				| (params.protection & (B_USER_PROTECTION | B_CLONEABLE_AREA));
+
 			AreaDeleter area;
 			if (NV_IS_CTL_DEVICE(fDevice->Nv())) {
 				auto alloc = static_cast<nv_alloc_t*>(fMmapContext.alloc);
@@ -498,7 +510,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 					params.name,
 					&baseAddress,
 					params.addressSpec,
-					params.protection & (B_USER_PROTECTION | B_CLONEABLE_AREA),
+					userProtection,
 					REGION_NO_PRIVATE_MAP,
 					srcArea,
 					true
@@ -519,7 +531,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 						&baseAddress,
 						params.addressSpec,
 						fMmapContext.memArea.pRanges[0].size,
-						params.protection & (B_USER_PROTECTION | B_CLONEABLE_AREA),
+						userProtection,
 						fMmapContext.memArea.pRanges[0].start,
 						false
 					));
@@ -530,7 +542,7 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 						&baseAddress,
 						params.addressSpec,
 						nullptr,
-						params.protection & (B_USER_PROTECTION | B_CLONEABLE_AREA),
+						userProtection,
 						(generic_io_vec*)fMmapContext.memArea.pRanges,
 						(uint32)fMmapContext.memArea.numRanges
 					));
