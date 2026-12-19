@@ -123,6 +123,12 @@ is Built and goes into kit v3.
   - **Asked:** in `vm_copy_area()`, treat a `CACHE_TYPE_DEVICE` source
     as shared (or leave it out of the child), never copy-on-write; at
     least, no panic at exit.
+  - **Checked against ce/main `47bd17e7` (the upstream merge, #150),
+    2026-12-19:** `vm_clone_area()` now marks the source `B_SHARED_AREA`
+    only after its checks pass, under the source address space's write
+    lock. `vm_map_physical_memory()` and `vm_copy_area()` are unchanged
+    for a `CACHE_TYPE_DEVICE` area that has no `B_SHARED_AREA`, so R-30
+    still stands. Quasar's fix does not depend on the change.
   - The OBS hang on the RTX 5070 (2026-11-20) and its freeze on close
     have the same signature. OBS starts `obs-ffmpeg-mux` with
     `posix_spawn()` plus file actions, which forks on Haiku. So Renga's
