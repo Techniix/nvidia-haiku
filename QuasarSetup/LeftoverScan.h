@@ -68,6 +68,7 @@ struct ScanRoots {
 	std::string	userConfig = "boot/home/config";
 	std::string	userNonPackaged = "boot/home/config/non-packaged";
 	std::string	userSettings = "boot/home/config/settings";
+	std::string	userHome = "boot/home";
 };
 
 
@@ -78,5 +79,11 @@ std::vector<Leftover> ScanForLeftovers(const std::string &root,
 const char *LeftoverKindName(LeftoverKind kind);
 const char *LeftoverActionName(LeftoverAction action);
 
+// "quasar-570.133.07-1-x86_64.hpkg": "quasar", "570.133.07-1-x86_64".
+std::string PackageName(const std::string &fileName);
+std::string PackageVersion(const std::string &fileName);
+
 // The first line of tools/install.sh's block in UserSetupEnvironment.
 extern const char *const kInstallScriptEnvironmentBegin;
+// Its last line.
+extern const char *const kInstallScriptEnvironmentEnd;

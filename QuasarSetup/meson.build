@@ -3,7 +3,7 @@ project('QuasarSetup', 'cpp',
 )
 
 # Quasar Setup (docs/QUASAR-SETUP.md, M-36): for now the command line
-# quasar-setup with "detect". The window follows.
+# quasar-setup (detect, scan, install). The window follows.
 
 python = find_program('python3')
 
@@ -20,6 +20,7 @@ executable('quasar-setup',
 	'quasar-setup.cpp',
 	'GpuDetect.cpp',
 	'LeftoverScan.cpp',
+	'Installer.cpp',
 	supported_gpus,
 	install: true,
 	install_dir: 'bin',

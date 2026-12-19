@@ -5,6 +5,9 @@
  *   quasar-setup scan [--root <folder>]
  *                            what earlier drivers left, and what Setup does
  *                            with each (nothing is changed)
+ *   quasar-setup install [--yes] [--no-gpu-check] <quasar-*.hpkg>
+ *                            install it and retire what it replaces, with
+ *                            a backup; undone if a step fails
  *
  * install, verify, repair and remove follow (docs/QUASAR-SETUP.md, "Order of
  * work"). Exit codes, as proposed to Renga in R-27:
@@ -20,9 +23,14 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "GpuDetect.h"
+#include "Installer.h"
 #include "LeftoverScan.h"
 
 
@@ -98,6 +106,88 @@ Scan(const char *root)
 }
 
 
+static std::string
+FileContents(const std::string &path)
+{
+	std::ifstream in(path, std::ios::binary);
+	return std::string(std::istreambuf_iterator<char>(in),
+		std::istreambuf_iterator<char>());
+}
+
+
+static int
+Install(const std::string &packageArgument, bool assumeYes, bool checkGpu)
+{
+	std::error_code error;
+	std::filesystem::path package
+		= std::filesystem::absolute(packageArgument, error);
+	if (error || !std::filesystem::is_regular_file(package)
+		|| PackageName(package.filename().string()) != "quasar") {
+		fprintf(stderr, "quasar-setup: %s is not a quasar package file\n",
+			packageArgument.c_str());
+		return kExitUsage;
+	}
+	if (checkGpu) {
+		int detected = Detect();
+		if (detected != kExitOk) {
+			fprintf(stderr, "quasar-setup: no supported NVIDIA GPU; nothing "
+				"was changed\n");
+			return detected;
+		}
+	}
+
+	std::vector<Leftover> found = ScanForLeftovers("/");
+	bool same = false;
+	for (const Leftover &l : found) {
+		if (l.kind == LeftoverKind::InstalledQuasar
+			&& FileContents(l.path) == FileContents(package.string()))
+			same = true;
+	}
+	InstallPlan plan = MakeInstallPlan(found, package.string(), same);
+	if (same)
+		printf("This quasar package is already installed.\n");
+	printf("\nQuasar Setup will:\n");
+	for (const PlanStep &step : plan.steps)
+		printf("  %-26s %s\n", StepKindName(step.kind), step.path.c_str());
+	for (const Leftover &l : plan.notActedOn) {
+		printf("  %-26s %s\n    %s\n", "not changed", l.path.c_str(),
+			l.detail.c_str());
+	}
+	if (plan.steps.empty()) {
+		printf("  nothing\n");
+		return kExitOk;
+	}
+	if (!assumeYes) {
+		printf("\nGo ahead? Files are moved into a backup, not deleted. [y/N] ");
+		fflush(stdout);
+		char answer[16] = "";
+		if (fgets(answer, sizeof(answer), stdin) == nullptr
+			|| (answer[0] != 'y' && answer[0] != 'Y')) {
+			printf("Nothing was changed.\n");
+			return kExitRefused;
+		}
+	}
+
+	char stamp[32];
+	time_t now = time(nullptr);
+	strftime(stamp, sizeof(stamp), "%Y-%m-%d-%H%M%S", localtime(&now));
+	PkgmanTool pkgman;
+	InstallResult result = RunInstall("/", ScanRoots(), plan, pkgman, stamp);
+	for (const std::string &line : result.log)
+		printf("  %s\n", line.c_str());
+	if (!result.ok) {
+		fprintf(stderr, "quasar-setup: the install failed and was undone; "
+			"the journal is %s\n", result.journal.c_str());
+		return kExitFailed;
+	}
+	printf("\nQuasar is installed.\n");
+	if (!result.backupFolder.empty())
+		printf("Backup: %s\n", result.backupFolder.c_str());
+	printf("Restart to load the driver.\n");
+	return kExitOk;
+}
+
+
 static void
 Usage(FILE *to)
 {
@@ -106,10 +196,14 @@ Usage(FILE *to)
 		"\n"
 		"usage: quasar-setup detect\n"
 		"       quasar-setup scan [--root <folder>]\n"
+		"       quasar-setup install [--yes] [--no-gpu-check] <quasar-*.hpkg>\n"
 		"\n"
 		"  detect   list the NVIDIA GPUs and whether Quasar supports them\n"
 		"  scan     list what earlier drivers left and what Setup would do\n"
 		"           with each; changes nothing (exit 3: Quasar not installed)\n"
+		"  install  install the package into the home packages and retire\n"
+		"           what it replaces (backup in ~/quasar-backups); undone if\n"
+		"           a step fails\n"
 		"\n"
 		"Exit codes: 0 done, 1 failed, 2 no supported GPU, 3 Quasar not\n"
 		"installed, 4 refused, 64 wrong usage.\n"
@@ -129,6 +223,23 @@ main(int argc, char **argv)
 			return Scan("/");
 		if (argc == 4 && strcmp(argv[2], "--root") == 0)
 			return Scan(argv[3]);
+	}
+	if (argc >= 3 && strcmp(argv[1], "install") == 0) {
+		bool assumeYes = false, checkGpu = true;
+		const char *package = nullptr;
+		bool bad = false;
+		for (int i = 2; i < argc; i++) {
+			if (strcmp(argv[i], "--yes") == 0 || strcmp(argv[i], "-y") == 0)
+				assumeYes = true;
+			else if (strcmp(argv[i], "--no-gpu-check") == 0)
+				checkGpu = false;
+			else if (argv[i][0] != '-' && package == nullptr)
+				package = argv[i];
+			else
+				bad = true;
+		}
+		if (!bad && package != nullptr)
+			return Install(package, assumeYes, checkGpu);
 	}
 	if (argc == 2 && (strcmp(argv[1], "--help") == 0
 			|| strcmp(argv[1], "-h") == 0)) {

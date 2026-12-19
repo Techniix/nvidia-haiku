@@ -20,6 +20,7 @@ namespace fs = std::filesystem;
 const char *const kInstallScriptEnvironmentBegin
 	= "# >>> nvidia-haiku: managed by tools/install.sh, removed by "
 		"tools/uninstall.sh >>>";
+const char *const kInstallScriptEnvironmentEnd = "# <<< nvidia-haiku <<<";
 
 
 // Files of any earlier build, relative to a non-packaged folder: the
@@ -99,7 +100,7 @@ Match(const fs::path &base, const std::string &pattern)
 
 
 // "quasar-570.133.07-1-x86_64.hpkg" -> "quasar"
-static std::string
+std::string
 PackageName(const std::string &fileName)
 {
 	size_t dash = fileName.find('-');
@@ -107,7 +108,7 @@ PackageName(const std::string &fileName)
 }
 
 
-static std::string
+std::string
 PackageVersion(const std::string &fileName)
 {
 	size_t dash = fileName.find('-');
@@ -177,7 +178,7 @@ ScanEnvironment(const fs::path &file, std::vector<Leftover> &found)
 			continue;
 		}
 		if (inBlock) {
-			if (line.rfind("# <<<", 0) == 0)
+			if (line == kInstallScriptEnvironmentEnd)
 				inBlock = false;
 			continue;
 		}
