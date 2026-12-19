@@ -332,6 +332,28 @@ tools/renga-test.sh run    # the tests; packs ~/quasar-report-<date>.zip
 tools/renga-test.sh collect
 ```
 
+Since 2026-12-19, `run` and `collect` put the report on the Desktop:
+`quasar-report-<date>.txt` (the file to send) and every log in
+`quasar-report-<date>.tar.gz`.
+
+**Hardware test kit (M-37).** The maintainer's run needs no build on the
+Renga PC. To make a new kit:
+1. Commit.
+2. Run `~/quasar/buildvm.sh sync`, then `./Build.sh` in the VM.
+3. Run `KIT_REVISION=<git short revision> KIT_MESA_REVISION=<mesa-nvk
+   revision> tools/make-kit.sh` in the VM (the synced tree has no `.git`).
+   It makes `kit.x86_64/quasar-kit-<date>-<revision>/` and a `.tar.gz`.
+4. Run `tests/kit/qemu.sh <the .tar.gz>` in the VM: 26 checks with a
+   stubbed RTX 5070, install to uninstall.
+5. Copy the `.tar.gz` out (`buildvm.sh get`) and unpack it into
+   `/mnt/c/Quasar/kit/`, replacing the older kit: C: is nearly full, so
+   keep one kit there.
+6. Update the kit line in `RENGA-STATUS.md`.
+
+The kit's scripts are in `packaging/kit/`. From a kit, `renga-test.sh`
+takes its programs from the kit's `bin/` and `quasar-setup` from the
+installed package.
+
 Without a mode, `renga-test.sh` only prints its usage. The steps
 `build` runs can also be run by hand: `./Build.sh`,
 `tools/make-package.sh`, `tools/install-package.sh`.
@@ -405,9 +427,13 @@ maintainer, so the hardware run comes first.
 
 **On the RTX 5070 (the maintainer's run):**
 
-1. Build and run on image `2026.12.14-batch18` or newer, with
-   `tools/renga-test.sh`, as in "Building and testing". Read the report
-   in this order:
+1. The maintainer runs the M-37 test kit
+   (`C:\Quasar\kit\quasar-kit-20261219-0f788aa1e9\`, its README's 7
+   steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
+   in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at
+   every hourly check. Record what a report shows as Tested on the RTX
+   5070 (the maintainer's run), and file Renga requests from it. Read the
+   report in this order:
    - `futex-basic`;
    - NVK beside Renga's Mesa and Zink (`vulkaninfo`,
      `vk-binary-wait-reuse`, `egl-surfaceless-threads`);

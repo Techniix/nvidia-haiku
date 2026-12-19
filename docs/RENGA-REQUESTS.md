@@ -8,6 +8,24 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-19: the hardware test kit (M-37)
+
+The kit is ready: see the kit line at the top of Quasar's
+`docs/RENGA-STATUS.md` (path, version, 7 steps). It was built in Quasar's
+build VM on Renga `e5060875`, for image `2026.12.16-batch19-audio-preview`.
+
+- **Which revision is the batch 19 preview image?** Quasar uses only
+  exported kernel functions, so a few days' difference should not matter.
+  If the image's kernel-private structures changed after `e5060875`, the
+  kit needs a rebuild on that image. A note in `QUASAR.md` is enough.
+- **R-29 (new, P3, not a blocker): `vulkaninfo` in Renga.** Renga's
+  repositories have no `vulkan_tools`. So Quasar Setup's verification
+  (M-36 2d: "NVK enumerates") and the test report say "vulkaninfo is not
+  installed" and skip that check. The kit's own Vulkan tests still
+  enumerate NVK. Asked: Khronos's Vulkan-Tools (Apache-2.0), at least
+  `vulkaninfo`, as a RengaPorts package, ideally in the image beside
+  `vulkan_loader`.
+
 ## Quasar's note of 2026-12-19: the composited desktop (`batch/21-kasen-compositor`, PR #224)
 
 Read at Renga `949d8ab48d`. It fits Quasar, with no request:
@@ -415,8 +433,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-28 (R-23 filed
-2026-12-17, R-24 and R-25 2026-12-18, R-26 and R-27 2026-12-19).
+in `QUASAR.md`. The next free request number is R-30 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18, R-26 to R-29 2026-12-19).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -1043,6 +1061,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-26 | `GpuPresent.h` v2: a copy target the driver allocates, as well as an imported area | Proposed 2026-12-19 (P1, before GPU item step 3; `batch/21-gpu-interfaces`, not merged) | F-47 |
 | R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
+| R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
