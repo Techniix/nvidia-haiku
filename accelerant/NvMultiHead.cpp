@@ -1137,6 +1137,20 @@ NvMultiHead::ScanoutMemory(uint32 output, gpu_buffer_desc *desc)
 }
 
 
+NvKmsSurfaceHandle
+NvMultiHead::FrameBufferSurface(uint32 output, uint32 *width, uint32 *height)
+{
+	if (output == 0 || output >= Count())
+		return 0;
+	const NvKmsBitmap *frameBuffer = FrameBufferOf(output);
+	if (frameBuffer == nullptr)
+		return 0;
+	*width = frameBuffer->Width();
+	*height = frameBuffer->Height();
+	return frameBuffer->Surface().Get();
+}
+
+
 uint32
 NvMultiHead::HwHeadOf(uint32 output) const
 {

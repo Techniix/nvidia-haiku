@@ -178,6 +178,10 @@ public:
 	// The memory output 1.. scans out, for NvPresent's export_scanout (0:
 	// none). desc is filled as for the classic frame buffer.
 	NvHandle ScanoutMemory(uint32 output, gpu_buffer_desc *desc);
+	// The NVKMS surface of an output's frame buffer and its size, 0 for
+	// output 0 (the classic display's, which the accelerant keeps) or none.
+	NvKmsSurfaceHandle FrameBufferSurface(uint32 output, uint32 *width,
+		uint32 *height);
 
 	// Output <-> hardware head, for <GpuPresent.h>. kNoHead when the output
 	// is off (or the head drives no output).

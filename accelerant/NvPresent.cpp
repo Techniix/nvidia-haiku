@@ -308,6 +308,13 @@ NvPresent::GetCaps(uint32 head, gpu_present_caps *caps)
 status_t
 NvPresent::ImportBuffer(const gpu_buffer_desc *desc, uint32 *_id)
 {
+#ifdef NV_PRESENT_V2
+	// An area (app_server's own buffers, Renga GPU item step 3b): RM can
+	// scan out system memory only once it can pin the pages (R-5), so
+	// these are composited. B_NOT_SUPPORTED, as the reference table says.
+	if (desc != nullptr && desc->handle_type == B_GPU_BUFFER_AREA)
+		return B_NOT_SUPPORTED;
+#endif
 	if (desc == nullptr || _id == nullptr
 		|| desc->handle_type != B_GPU_BUFFER_FD || desc->handle < 0
 		|| desc->width == 0 || desc->height == 0
@@ -1109,9 +1116,30 @@ NvPresent::DisablePlane(uint32 head, uint32 plane)
 {
 	std::lock_guard<std::mutex> lock(fLock);
 	PlaneState *state = Plane(head, plane);
-	if (state == nullptr || plane == NVKMS_MAIN_LAYER)
-		return B_BAD_VALUE;	// the main layer always shows a framebuffer
-	status_t status = SubmitFlip(head, plane, 0, nullptr, false, 0);
+	if (state == nullptr)
+		return B_BAD_VALUE;
+	status_t status;
+	if (plane == NVKMS_MAIN_LAYER) {
+		// The main layer always shows something: app_server's frame buffer
+		// again, which is how app_server ends a full-screen scanout
+		// (Renga GPU item step 3b). Without tearing; NVKMS takes it at the
+		// next vblank, after any flip of ours still queued.
+		uint32 width = 0, height = 0;
+		NvKmsSurfaceHandle frameBuffer = fContext.frameBufferSurface != nullptr
+			? fContext.frameBufferSurface(head, &width, &height) : 0;
+		if (frameBuffer == 0)
+			return B_BAD_VALUE;
+		if (state->shown == 0 && state->pending == 0 && state->next == 0)
+			return B_OK;	// the frame buffer is what it shows
+		gpu_flip_params params {};
+		params.source.width = width;
+		params.source.height = height;
+		params.wait_fd = -1;
+		params.acquire.buffer = -1;
+		params.release.buffer = -1;
+		status = SubmitFlip(head, plane, frameBuffer, &params, false, 0);
+	} else
+		status = SubmitFlip(head, plane, 0, nullptr, false, 0);
 	if (status != B_OK)
 		return status;
 	// A NULL surface flip completes at the next vblank. The display may read

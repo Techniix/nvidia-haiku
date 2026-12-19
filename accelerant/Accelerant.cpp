@@ -189,6 +189,8 @@ public:
 	const gpu_present_hooks *PresentHooks();
 	sem_id RetraceSemaphore();
 	NvHandle ScanoutMemory(NvU32 head, gpu_buffer_desc *desc);
+	NvKmsSurfaceHandle FrameBufferSurface(NvU32 head, uint32 *width,
+		uint32 *height);
 	uint32 HwHeadOf(uint32 output) const;
 	uint32 OutputOf(uint32 hwHead) const;
 
@@ -942,6 +944,11 @@ const gpu_present_hooks *NvAccelerant::PresentHooks()
 			.scanoutMemory = [](NvU32 head, gpu_buffer_desc *desc) {
 				return NvAccelerant::Instance()->ScanoutMemory(head, desc);
 			},
+			.frameBufferSurface = [](NvU32 head, uint32 *width,
+					uint32 *height) {
+				return NvAccelerant::Instance()->FrameBufferSurface(head,
+					width, height);
+			},
 			.hwHeadOf = [](uint32 output) {
 				return NvAccelerant::Instance()->HwHeadOf(output);
 			},
@@ -998,6 +1005,27 @@ NvHandle NvAccelerant::ScanoutMemory(NvU32 head, gpu_buffer_desc *desc)
 	desc->modifier = 0;	// linear
 	desc->offset = 0;
 	return fFramebuffer.Memory().Get();
+}
+
+
+// The frame buffer surface of a hardware head, for NvPresent's
+// disable_plane() of the main layer: the classic display's, or a
+// multi-head output's.
+NvKmsSurfaceHandle NvAccelerant::FrameBufferSurface(NvU32 head,
+	uint32 *width, uint32 *height)
+{
+	if (head != fHead) {
+		if (fMultiHead) {
+			return fMultiHead->FrameBufferSurface(fMultiHead->OutputOf(head),
+				width, height);
+		}
+		return 0;
+	}
+	if (!fFramebuffer.IsSet())
+		return 0;
+	*width = fFramebuffer.Width();
+	*height = fFramebuffer.Height();
+	return fFramebuffer.Surface().Get();
 }
 
 

@@ -68,6 +68,11 @@ public:
 		NvU32 headCount;
 		// head: a hardware head.
 		NvHandle (*scanoutMemory)(NvU32 head, gpu_buffer_desc *desc);
+		// The NVKMS surface of the frame buffer app_server draws into on a
+		// hardware head, and its size; 0 when the head has none.
+		// disable_plane() of the main layer flips back to it.
+		NvKmsSurfaceHandle (*frameBufferSurface)(NvU32 head, uint32 *width,
+			uint32 *height);
 		// <GpuPresent.h>'s head arguments are display outputs (MultiHead.h
 		// numbering); NVKMS's are hardware heads. ~0u: no such output, or
 		// it is off / the head drives no output.

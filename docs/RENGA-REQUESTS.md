@@ -187,6 +187,46 @@ R-28.
   - **The same buffer flipped again.** The earlier flip's release point
     is signalled when the newer flip is shown: the newer flip's release
     now covers the buffer.
+- **Step 3b, read at Renga `640dc28d4c` (PR #229,
+  `batch/21-gpu-scanout`, not merged).** app_server drives GpuPresent v2
+  for full-screen scanout. It fits, with one change on Quasar's side,
+  made the same day. The four things app_server needs of the table, as
+  Quasar's accelerant does them:
+  - **`event_fd()` readable while events are queued.** Yes: an eventfd,
+    cleared only when `next_event()` finds the queue empty.
+  - **`FLIP_COMPLETE` with the flip's `user_data`.** Yes.
+  - **`release_buffer()` while shown.** Yes: the buffer is unregistered
+    once the display stops reading it.
+  - **`disable_plane()` taking effect at once.** This was the change.
+    Quasar used to refuse the main layer, since NVKMS's main layer always
+    shows a surface. `disable_plane(head, 0)` now flips the main layer
+    back to app_server's frame buffer, without tearing; NVKMS applies it
+    at the next vblank, after any flip still queued. The flips not shown
+    get `DISCARDED` and the shown buffer `BUFFER_RELEASED`.
+
+  What happens on NVIDIA with step 3b as it stands:
+  - `import_buffer()` of app_server's `B_GPU_BUFFER_AREA` buffers answers
+    `B_NOT_SUPPORTED`, as the virtio table does for kinds it can't use.
+    RM can scan out system memory it did not allocate only once it can
+    pin the pages (R-5). So full-screen surfaces stay composited on
+    Quasar, and nothing is flipped.
+  - The next step, driver buffers through `copy_buffer()`, is what R-26
+    asks about: `copy_buffer()` into an area of app_server's needs R-5 as
+    well. With R-26's driver-allocated target it works without R-5.
+  - A suggestion for that step: when a `GpuSurface` buffer is a
+    `B_GPU_BUFFER_FD` and the view is full screen, app_server can
+    `import_buffer()` and `flip()` that descriptor itself. Quasar has
+    imported and flipped NVK's descriptors since R-1, so full-screen
+    Vulkan would need no copy at all, only `copy_buffer()` for windows.
+
+  Checks:
+  - crosscheck with ce/main's headers and with `GpuPresent.h` from
+    `640dc28d4c` (unchanged from `11faf6279d`);
+  - in the build VM: the accelerant builds without warnings,
+    `NvPresent.cpp` compiles against the v2 header, and the accelerant
+    cursor test passes natively.
+
+  Not run on the GPU.
 
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
