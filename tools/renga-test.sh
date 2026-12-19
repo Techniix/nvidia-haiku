@@ -491,6 +491,22 @@ do_run() {
 		echo "SKIPPED  display-report (no compiler)" >>"$report/summary.txt"
 	fi
 
+	# The vertical retrace semaphore (the Graphics preferences' "Sync drawing
+	# to the screen's refresh", opt-in): retraces at the mode's refresh rate.
+	# Exit 3 is a skip (the switch is off).
+	if have c++; then
+		local retraceBin="$report/retrace-probe"
+		if c++ -std=c++17 -o "$retraceBin" "$base/tests/retrace-probe/retrace-probe.cpp" \
+				-lbe >"$report/retrace-probe-build.txt" 2>&1; then
+			SKIP_STATUS=3 step retrace-probe 60 "$retraceBin"
+			rm -f "$retraceBin"
+		else
+			echo "FAIL     retrace-probe (build; see retrace-probe-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  retrace-probe (no compiler)" >>"$report/summary.txt"
+	fi
+
 	# The GPUs as RM reports them (what the Graphics preferences' GPU page
 	# shows: video memory, load, performance state, PCI Express link now
 	# and at most): read only, with the SDK the build installed.

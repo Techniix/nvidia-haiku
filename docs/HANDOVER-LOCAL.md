@@ -231,6 +231,13 @@ QEMU could check is in each commit. On the next hardware run,
     "vertical retrace semaphore enabled", and no "NVKMS refused vblank
     events" line. The vblank requests come and go with the desktop's
     activity (none while it is idle).
+    `renga-test.sh run` has a `retrace-probe` step
+    (`tests/retrace-probe`): SKIPPED while the switch is off; with it on
+    and the desktop restarted, it waits on `BScreen::WaitForRetrace` 120
+    times and passes when the median interval is the mode's refresh period
+    (within 10 %) with at most 5 waits timed out. So for this check, run
+    once more after turning the switch on. In the build VM only the skip
+    was run (QEMU's driver has no retrace semaphore).
 
 ## Open requests to Renga
 
