@@ -119,6 +119,106 @@ status_t NvHaikuDevice::Init(const pci_info &pciInfo)
 	return B_OK;
 }
 
+// RM's own test for a GPU whose GSP is still running (kgspIsWpr2Up_TU102,
+// used from Turing to Blackwell): the upper bound of the second write-
+// protected region, NV_PFB_PRI_MMU_WPR2_ADDR_HI bits 31:4, is set by the
+// GSP boot and cleared by a reset. RM refuses to boot GSP while it is set
+// ("unexpected WPR2 already up").
+static const phys_addr_t kWpr2AddrHi = 0x001FA828;
+
+// PCI Express capability registers (PCIe base specification).
+static const uint8 kPcieDevCap = 0x04, kPcieDevCtl = 0x08, kPcieDevStatus = 0x0a,
+	kPcieLinkCtl = 0x10, kPcieDevCtl2 = 0x28;
+static const uint32 kPcieDevCapFlr = 1u << 28;
+static const uint16 kPcieDevCtlInitiateFlr = 1u << 15;
+static const uint16 kPcieDevStatusTransactionsPending = 1u << 5;
+
+
+/*!	True when the GPU's GSP looks like it is still running from an earlier
+	boot (or an earlier load of the driver): reads one register through a
+	temporary mapping of BAR 0. False when it cannot tell.
+*/
+bool NvHaikuDevice::GspLeftRunning()
+{
+	nv_state_t *nv = Nv();
+	if (nv->regs == nullptr || nv->regs->size <= kWpr2AddrHi)
+		return false;
+	const phys_addr_t page = (nv->regs->cpu_address + kWpr2AddrHi)
+		& ~(phys_addr_t)(B_PAGE_SIZE - 1);
+	void *address = nullptr;
+	area_id area = map_physical_memory("nvidia_gsp WPR2 check", page,
+		B_PAGE_SIZE, B_ANY_KERNEL_ADDRESS | B_UNCACHED_MEMORY,
+		B_KERNEL_READ_AREA, &address);
+	if (area < B_OK)
+		return false;
+	const uint32 value = *(volatile uint32*)((uint8*)address
+		+ ((nv->regs->cpu_address + kWpr2AddrHi) - page));
+	delete_area(area);
+	// All ones: the GPU does not answer on the bus at all.
+	return value != 0xffffffff && (value >> 4) != 0;
+}
+
+
+/*!	A function-level reset of the GPU (PCIe), with its configuration space
+	saved and restored around it, as Linux's pcie_reset_flr() and RM's
+	os_pci_trigger_flr() do. Used only when the GPU's GSP was left running
+	(M-42: a GPU that kept its state across a warm reboot).
+*/
+status_t NvHaikuDevice::FunctionLevelReset()
+{
+	nv_state_t *nv = Nv();
+	pci_module_info &pci = NvHaikuDriver::Instance().PCI();
+	const uint8 bus = nv->pci_info.bus, dev = nv->pci_info.slot,
+		func = nv->pci_info.function;
+
+	uint8 cap = 0;
+	if (pci.find_pci_capability(bus, dev, func, PCI_cap_id_pcie, &cap) != B_OK
+		|| cap == 0)
+		return B_NOT_SUPPORTED;
+	if ((pci.read_pci_config(bus, dev, func, cap + kPcieDevCap, 4)
+			& kPcieDevCapFlr) == 0)
+		return B_NOT_SUPPORTED;
+
+	// Stop the GPU's own memory accesses first, and give pending ones up
+	// to 100 ms to finish.
+	uint32 header[16];
+	for (uint32 i = 0; i < 16; i++)
+		header[i] = pci.read_pci_config(bus, dev, func, i * 4, 4);
+	const uint16 devCtl = pci.read_pci_config(bus, dev, func, cap + kPcieDevCtl, 2);
+	const uint16 linkCtl = pci.read_pci_config(bus, dev, func, cap + kPcieLinkCtl, 2);
+	const uint16 devCtl2 = pci.read_pci_config(bus, dev, func, cap + kPcieDevCtl2, 2);
+	pci.write_pci_config(bus, dev, func, PCI_command, 2,
+		header[PCI_command / 4] & 0xffff & ~(uint32)PCI_command_master);
+	for (int i = 0; i < 10; i++) {
+		if ((pci.read_pci_config(bus, dev, func, cap + kPcieDevStatus, 2)
+				& kPcieDevStatusTransactionsPending) == 0)
+			break;
+		snooze(10000);
+	}
+
+	pci.write_pci_config(bus, dev, func, cap + kPcieDevCtl, 2,
+		devCtl | kPcieDevCtlInitiateFlr);
+	// The specification gives the function 100 ms to come back.
+	snooze(100000);
+	for (int i = 0; i < 10 && (pci.read_pci_config(bus, dev, func, PCI_vendor_id, 2)
+			== 0xffff); i++) {
+		snooze(100000);
+	}
+
+	// Back as it was: the PCIe controls, then the header with the BARs,
+	// the command register last.
+	pci.write_pci_config(bus, dev, func, cap + kPcieDevCtl, 2,
+		devCtl & ~kPcieDevCtlInitiateFlr);
+	pci.write_pci_config(bus, dev, func, cap + kPcieLinkCtl, 2, linkCtl);
+	pci.write_pci_config(bus, dev, func, cap + kPcieDevCtl2, 2, devCtl2);
+	for (uint32 i = 15; i >= 1; i--)
+		pci.write_pci_config(bus, dev, func, i * 4, 4, header[i]);
+	pci.write_pci_config(bus, dev, func, PCI_command, 2,
+		header[PCI_command / 4] & 0xffff);
+	return B_OK;
+}
+
+
 status_t NvHaikuDevice::Start()
 {
 	NV_HAIKU_TRACE("NvHaikuDevice::Start()\n");
@@ -128,6 +228,24 @@ status_t NvHaikuDevice::Start()
 	os_pci_read_dword(nv->handle, PCI_command, &pciConfig);
 	pciConfig |= PCI_command_io | PCI_command_memory | PCI_command_master;
 	os_pci_write_dword(nv->handle, PCI_command, pciConfig);
+
+	// M-42: a GPU whose GSP still runs from before (a warm reboot that did
+	// not reset it, or a driver load after an unclean stop) would make RM
+	// refuse to start. Reset it first, and say so in the log either way.
+	if (GspLeftRunning()) {
+		dprintf("nvidia_gsp: the GPU's GSP is still running from before (WPR2"
+			" is up); resetting the GPU (PCIe function-level reset)\n");
+		status_t status = FunctionLevelReset();
+		if (status != B_OK) {
+			dprintf("[!] nvidia_gsp: the GPU offers no function-level reset (%s);"
+				" RM will not start until the PC is switched off and on\n",
+				strerror(status));
+		} else if (GspLeftRunning()) {
+			dprintf("[!] nvidia_gsp: WPR2 is still up after the reset; RM will"
+				" not start until the PC is switched off and on\n");
+		} else
+			dprintf("nvidia_gsp: the reset cleared it\n");
+	}
 
 	if (NvHaikuDriver::Instance().PCI().get_msi_count(nv->pci_info.bus, nv->pci_info.slot, nv->pci_info.function) < 1) {
 		dprintf("[!] nvidia_gsp: no MSI support\n");

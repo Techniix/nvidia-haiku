@@ -89,6 +89,9 @@ private:
 protected:
 	NvHaikuNvfp fNvfp {};
 	std::atomic<bool> fClosed = false;
+	// Set by the first object this descriptor allocates in RM: only those
+	// descriptors' RM cleanup is logged in verbose mode.
+	std::atomic<bool> fAllocatedInRm = false;
 
 	mutex fSelectPoolMutex = MUTEX_INITIALIZER("NvHaikuSelectPool");
 	select_sync_pool* fSelectPool {};

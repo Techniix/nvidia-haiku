@@ -101,6 +101,42 @@ for s in futex-basic vk-binary-wait-reuse ddc-probe display-report gpu-report \
 done
 expect "no step timed out" sh -c "! grep -q '^TIMEOUT' '$report'"
 expect "no probe is missing from the kit" sh -c "! grep -q 'not in the test kit' '$report'"
+expect "the risky tests did not run" grep -q "^NOT RUN  vk-process-phases, vk-external-share" "$report"
+logs="${report%.txt}.tar.gz"
+expect "the logs have progress.txt" sh -c "tar -tzf '$logs' | grep -q '/progress.txt$'"
+expect "the logs have the live kernel log" sh -c "tar -tzf '$logs' | grep -q '/kernel-live.txt$'"
+expect "every started step ended" sh -c "tar -xzOf '$logs' --wildcards '*/progress.txt' | awk '\$1==\"started\"{n++} \$1==\"ended\"{m++} END{exit !(n>0 && n==m)}'"
+
+# --only and the skip list (M-42).
+skipList="$HOME/config/settings/quasar-kit-skip"
+[ -e "$skipList" ] && mv "$skipList" "$work/skip-list-before"
+echo "vk-sync-fd   # skipped by the kit test" >"$skipList"
+sleep 1
+bash test.sh --only futex-basic --only vk-sync-fd </dev/null >"$work/test-only.txt" 2>&1
+report2="$(ls -t "$desk"/quasar-report-*.txt 2>/dev/null | head -1)"
+expect "--only: a second report" test "$report2" != "$report"
+expect "--only: futex-basic ran" grep -qE "^(PASS|FAIL)[^ ]* +futex-basic$" "$report2"
+expect "--only: vk-sync-fd is in the skip list" grep -q "^SKIPPED  vk-sync-fd (in the skip list" "$report2"
+expect "--only: nothing else ran" sh -c "! grep -qE '^(PASS|FAIL|TIMEOUT)[^ ]* +(vk-binary-wait-reuse|ddc-probe|gpu-report)' '$report2'"
+rm -f "$skipList"
+[ -e "$work/skip-list-before" ] && mv "$work/skip-list-before" "$skipList"
+
+# The soak: one minute, its state lines synced as it goes.
+sleep 1
+bash test.sh --only soak --soak 1 </dev/null >"$work/test-soak.txt" 2>&1
+report4="$(ls -t "$desk"/quasar-report-*.txt 2>/dev/null | head -1)"
+expect "--soak: the summary has soak" grep -qE "^(PASS|FAIL)[^ ]* +soak " "$report4"
+soakDir="$(ls -td "$HOME"/quasar-report-*/ | head -1)"
+# Every 10 s for a minute; without a GPU the lines have no GPU state.
+expect "--soak: soak.txt has a line every 10 s" sh -c "[ \$(grep -c '^[0-9][0-9]:[0-9][0-9]:[0-9][0-9]  ' '$soakDir/soak.txt') -ge 4 ]"
+
+# collect after a run that stopped (a freeze): it names the step.
+last="$(ls -td "$HOME"/quasar-report-*/ | head -1)"
+echo "started  vk-external-share 00:00:00" >>"$last/progress.txt"
+sleep 1
+bash tools/renga-test.sh collect </dev/null >"$work/collect.txt" 2>&1
+report3="$(ls -t "$desk"/quasar-report-*.txt 2>/dev/null | head -1)"
+expect "collect names the step a run stopped in" grep -q "stopped during vk-external-share" "$report3"
 
 bash uninstall.sh >"$work/uninstall.txt" 2>&1
 check "uninstall" 0 $?

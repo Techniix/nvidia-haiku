@@ -22,6 +22,9 @@
 #include <kernel.h>
 
 #include <AutoDeleter.h>
+#include <nvos.h>
+#include <nv_escape.h>
+#include <ctrl/ctrla06f/ctrla06fgpfifo.h>
 #include <AutoDeleterOS.h>
 
 #define CHECK_RET(err) {status_t _err = (err); if (_err < B_OK) return _err;}
@@ -275,7 +278,20 @@ NvHaikuBaseDeviceHandle::~NvHaikuBaseDeviceHandle()
 		sHandleList.Remove(this);
 	}
 
+	// Verbose: the cleanup frees the program's channels; for a hung
+	// channel that waits for the GPU, and a freeze there (HANDOVER-LOCAL's
+	// known problem 2) leaves the "freeing" line without the "freed" one.
+	const bool logCleanup = fAllocatedInRm.load() && nv_haiku_verbose();
+	const bigtime_t cleanupStart = system_time();
+	if (logCleanup) {
+		dprintf("nvidia_gsp: freeing the RM objects of a descriptor of team %"
+			B_PRId32 "\n", team_get_current_team_id());
+	}
 	rm_cleanup_file_private(nullptr, &fDevice->fNvState, &fNvfp.nvfp);
+	if (logCleanup) {
+		dprintf("nvidia_gsp: freed them in %" B_PRId64 " us\n",
+			system_time() - cleanupStart);
+	}
 
 	// The free hook: no request can still be running on this descriptor.
 	// Objects shared through descriptors or other files live on.
@@ -630,8 +646,24 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 	}
 	CHECK_RET(user_memcpy(&kernelData[0], data, len));
 
+	if (cmd == NV_ESC_RM_ALLOC)
+		fAllocatedInRm.store(true);
+
 	if (rm_ioctl(nullptr, &fDevice->fNvState, &fNvfp.nvfp, cmd, &kernelData[0], len) != NV_OK)
 		return EINVAL;
+
+	// Verbose: a channel stop is what NVK's hang recovery does to a channel
+	// that made no progress (M-42 asked for channel timeouts in the log).
+	if (cmd == NV_ESC_RM_CONTROL && len == sizeof(NVOS54_PARAMETERS)
+		&& nv_haiku_verbose()) {
+		const NVOS54_PARAMETERS *control
+			= reinterpret_cast<const NVOS54_PARAMETERS*>(&kernelData[0]);
+		if (control->cmd == NVA06F_CTRL_CMD_STOP_CHANNEL) {
+			dprintf("nvidia_gsp: team %" B_PRId32 " stopped channel %#" B_PRIx32
+				" (status %#" B_PRIx32 ")\n", team_get_current_team_id(),
+				(uint32)control->hObject, (uint32)control->status);
+		}
+	}
 
 	CHECK_RET(user_memcpy(data, &kernelData[0], len));
 

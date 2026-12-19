@@ -14,9 +14,23 @@ fi
 desktop="$(finddir B_DESKTOP_DIRECTORY 2>/dev/null || echo "$HOME/Desktop")"
 log="$desktop/quasar-install-$(date +%Y%m%d-%H%M%S).txt"
 mkdir -p "$desktop"
+# A copy through Windows or a USB stick drops the executable bits.
+# Restore them here; on a FAT stick they cannot be kept, and the tests then
+# run from copies (tools/renga-test.sh).
+restore_bits() {
+	if chmod +x "$kit"/*.sh "$kit"/tools/*.sh "$kit"/bin/* 2>/dev/null \
+			&& [ -x "$kit/tools/renga-test.sh" ]; then
+		echo "Restored the kit's executable bits (a USB copy drops them)."
+	else
+		echo "This folder does not keep executable bits (a USB stick?): the"
+		echo "test programs run from copies. Copying the kit to the Home"
+		echo "folder first is better."
+	fi
+}
 
 main() {
 	echo "Quasar test kit $(head -1 "$kit/KIT-VERSION")"
+	restore_bits
 	local setupPkg driverPkg
 	setupPkg="$(ls "$kit"/packages/quasar_setup-*.hpkg 2>/dev/null | head -1)"
 	driverPkg="$(ls "$kit"/packages/quasar-*.hpkg 2>/dev/null | head -1)"

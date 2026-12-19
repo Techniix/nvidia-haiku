@@ -457,7 +457,15 @@ maintainer, so the hardware run comes first.
    programs run from copies (the copy through Windows and USB dropped
    their executable bits, so the first run skipped every probe),
    `vk-process-phases` and `vk-external-share` last, after the report.
-   Kit v3 adds the `fork()` fix (known problem 2a).
+   Kit v3 adds the `fork()` fix (known problem 2a). M-42 (Renga's
+   QUASAR.md, 2026-12-19, highest priority) is done on Quasar's side
+   (RENGA-REQUESTS' M-42 note; RENGA-STATUS rows 5a and 5b). Kit v4 adds
+   a skip list, `--only`, `--risky` (the tests that froze), `--soak
+   <minutes>`, synced progress, a live kernel log, and the driver's WPR2
+   check with a function-level reset, plus its logging. Addenda 9-11: the
+   PC also reset under Windows, so draw no conclusion from the second
+   reset until the maintainer's power-off check. R-31 asks Renga for a
+   shutdown hook.
 1. The maintainer runs the M-37 test kit
    (`C:\Quasar\kit\quasar-kit-20261219-3204db68b9\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report

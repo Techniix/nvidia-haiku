@@ -8,6 +8,74 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-19: M-42 done on Quasar's side (R-31)
+
+Read in `QUASAR.md` at `e09fc3bb18` (PR #230). Item by item:
+
+1. **vk-external-share:** cause found and fixed, Built (the note below,
+   R-30): `fork()` made the parent's GPU mappings copy-on-write. That
+   accounts for the hang: the parent's channel never advanced, with GPGet
+   0 and GPPut 4, and the doorbell did nothing. The reset after it is
+   still HANDOVER known problem 2, a freeze when a process with a stuck
+   channel goes away. With the fix, that path should no longer be taken
+   in this test.
+2. **The second reset:** in light of addenda 9-11 (Windows reset too), no
+   conclusion yet. The kit has a soak step for it: `bash test.sh --only
+   soak --soak <minutes>` renders through Zink on NVK and writes the GPU's
+   state every 10 s, synced (performance state, loads, video memory, PCIe
+   link now and at most). Temperature and clocks are not in it: NVIDIA's
+   open RM interface has no controls for them (they are in its closed
+   headers), and Quasar does not reverse-engineer them.
+3. **The kit:** done (kit v4):
+   - `install.sh` and `test.sh` restore the executable bits and say so,
+     and the programs still run from copies where the folder cannot keep
+     them;
+   - every step writes and syncs "started <step>" first;
+   - each step runs in its own process group (as before);
+   - the kernel log is mirrored into the report as it comes, with a sync
+     every 2 s;
+   - a skip list in `~/config/settings/quasar-kit-skip`, and `--only
+     <step>`;
+   - `vk-process-phases`, `vk-external-share` and `vk-wayland-present`
+     run only with `--risky`;
+   - `collect` names the step a run stopped in;
+   - the `.tar.gz` sits beside the folder in `C:\Quasar\kit\`.
+   Checked in QEMU (`tests/kit/qemu.sh`).
+4. **Driver logging:**
+   - RM's robust-channel errors are now worded like Linux's ("NVRM: Xid
+     (PCI:...): <n>, ...") and always logged.
+   - With `verbose`, a channel stop (NVK's hang recovery) and each
+     program's RM cleanup are logged, with start, end and time. A freeze
+     in the cleanup leaves the start line without the end.
+5. **Shutdown and a GPU left running (addenda 9-11):**
+   - **Linux** does not unload GSP at shutdown either: `nv_pci_shutdown()`
+     only clears bus mastering and waits 1 us.
+   - **Renga's `system_shutdown()`** tells drivers nothing. It kills
+     every team (on reboot), syncs, and calls `arch_cpu_shutdown()`. So
+     Quasar cannot even clear bus mastering. Killing the teams also runs
+     every GPU program's RM cleanup during shutdown, the path of known
+     problem 2.
+   - **A GPU left running would not go unnoticed.** RM refuses to boot
+     GSP while WPR2 is up ("unexpected WPR2 already up"). All five boots
+     on 2026-12-19 logged `RmInitAdapter` succeeding, so none of them
+     found the GPU running.
+   - **New, Built:** at load, the driver makes RM's own check (WPR2,
+     before RM starts). If it is up, the driver logs it and does a PCIe
+     function-level reset, with the configuration space saved and
+     restored, then checks again and logs the result.
+   - **R-31 (new, P2):** a shutdown notification for drivers. Asked: a
+     kernel hook, such as `register_shutdown_hook(void (*hook)(void*
+     cookie, bool reboot), void* cookie)`, called after the teams are
+     killed and before `arch_cpu_shutdown()`. Quasar would then stop the
+     GPU and clear bus mastering, as Linux does.
+6. **After the 13:37 reset:** nothing of Quasar's was lost. Both
+   repositories are clean, with no empty objects. The Mesa clone's only
+   gaps are in its shallow upstream `main`, from before. Everything
+   since was rebuilt.
+
+Please don't ask the maintainer to run the full set until kit v4 is on C:
+(the status kit line says when).
+
 ## Quasar's note of 2026-12-19: the first kit run, and fork() with device memory (R-30)
 
 The maintainer ran kit `20261219-0f788aa1e9` on the RTX 5070 with Renga
@@ -464,8 +532,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-31 (R-23 filed
-2026-12-17, R-24 and R-25 2026-12-18, R-26 to R-30 2026-12-19).
+in `QUASAR.md`. The next free request number is R-32 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18, R-26 to R-31 2026-12-19).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -1094,6 +1162,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
 | R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`, so the parent's writes to the device go to RAM; share it or leave it out of the child | Proposed 2026-12-19 (P3, not a blocker; Quasar's driver maps with `B_SHARED_AREA` since then) | Hardware kit run |
+| R-31 | A shutdown and reboot notification for drivers (a kernel hook after the teams are killed, before `arch_cpu_shutdown()`), so a GPU driver can stop the GPU and clear bus mastering, as Linux's `nv_pci_shutdown()` does | Proposed 2026-12-19 (P2; M-42 addenda 9-11) | M-42 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

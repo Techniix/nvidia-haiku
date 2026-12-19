@@ -194,8 +194,17 @@ NV_STATUS NV_API_CALL nv_log_error(
 
 	vsnprintf(nv_error_string, MAX_ERROR_STRING, format, ap);
 	nv_error_string[MAX_ERROR_STRING - 1] = 0;
-	dprintf("[!] nvidia_gsp: RM error %#" B_PRIx32 ": %s\n", error_number,
-		nv_error_string);
+	// Worded as on Linux ("NVRM: Xid (PCI:...): <n>, ..."), so the tools
+	// that look for Xid lines find them; RM's robust-channel errors
+	// (channel timeouts, faults) all come through here.
+	if (nv == nullptr) {
+		dprintf("[!] NVRM: Xid: %" B_PRIu32 ", %s\n", error_number,
+			nv_error_string);
+	} else {
+		dprintf("[!] NVRM: Xid (PCI:%04x:%02x:%02x): %" B_PRIu32 ", %s\n",
+			nv->pci_info.domain, nv->pci_info.bus, nv->pci_info.slot,
+			error_number, nv_error_string);
+	}
 
 	return NV_OK;
 }

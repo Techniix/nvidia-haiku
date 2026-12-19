@@ -11,6 +11,7 @@
 #       Reboot afterwards.
 #
 #   tools/renga-test.sh run [--obs /path/to/obs/bin] [--skip-tests] [--video]
+#                           [--only <step>]... [--risky] [--soak <minutes>]
 #       After the reboot: collect system state, run the GPU tests and the OBS
 #       reproduction. The report goes on the Desktop:
 #       quasar-report-<date>.txt (the summary, versions and the output of
@@ -20,6 +21,19 @@
 #       experimental Vulkan Video, NVK_EXPERIMENTAL=video) with FFmpeg. Kept
 #       separate because a GPU decoder fault can hang the machine; run it
 #       last, after the rest of the session is in the report.
+#       --only <step> runs only that step (and its variants, <step>.*);
+#       repeat it for more. Steps named in ~/config/settings/quasar-kit-skip
+#       (one per line, # comments) are skipped. --risky also runs the steps
+#       that have hung or frozen the machine (vk-process-phases,
+#       vk-external-share, vk-wayland-present), last, after the report.
+#       --soak <minutes> renders through Zink on NVK for that long, after
+#       the other tests, with the GPU's state written to soak.txt every
+#       10 s (time, uptime, performance state, loads, video memory, PCI
+#       Express link), synced: after a reset, its last line says how long
+#       the machine ran and in what state (M-42).
+#       Every step writes "started <step>" to progress.txt first, and the
+#       kernel log is mirrored into the report as the run goes, with a
+#       sync every 2 s: a reset at the 2026-12-19 run cost a whole report.
 #
 #   tools/renga-test.sh collect
 #       Only collect logs and state (after a freeze and reboot, for example).
@@ -52,6 +66,9 @@ if [ -f "$base/KIT-VERSION" ]; then
 	kitBin="$base/bin"
 fi
 settingsFile="$HOME/config/settings/kernel/drivers/nvidia_gsp"
+skipFile="$HOME/config/settings/quasar-kit-skip"
+onlySteps=""
+mirrorPids=""
 
 say() { echo "==> $*"; }
 
@@ -105,9 +122,20 @@ with_timeout() {
 step() {
 	local name=$1 limit=$2 skip=${SKIP_STATUS:-} note3=${STATUS3_NOTE:-}
 	shift 2
+	local why
+	if why="$(step_unwanted "$name")"; then
+		[ -n "$why" ] && echo "SKIPPED  $name ($why)" >>"$report/summary.txt"
+		return 0
+	fi
 	say "$name"
+	# On disk before the step starts: after a reset, the last "started"
+	# line names the step that was running.
+	echo "started  $name $(date +%H:%M:%S)" >>"$report/progress.txt"
+	sync
 	with_timeout "$limit" "$report/$name.txt" "$@"
 	local status=$?
+	echo "ended    $name $(date +%H:%M:%S) (exit $status)" >>"$report/progress.txt"
+	sync
 	if [ -n "$skip" ] && [ "$status" = "$skip" ]; then
 		echo "SKIPPED  $name (exit $status: nothing to check; see $name.txt)" >>"$report/summary.txt"
 		return 0
@@ -119,6 +147,53 @@ step() {
 		*)   echo "FAIL($status) $name" >>"$report/summary.txt" ;;
 	esac
 	return $status
+}
+
+# step_unwanted <name>: true when the step is not to run this time. Prints
+# why for the summary, or nothing for a step left out by --only. A name
+# matches itself and its variants (vk-binary-wait-reuse matches
+# vk-binary-wait-reuse.immediate).
+step_matches() {
+	[ "$1" = "$2" ] || [ "${1#"$2".}" != "$1" ]
+}
+step_unwanted() {
+	local name=$1 o line
+	if [ -n "$onlySteps" ]; then
+		local wanted=0
+		for o in $onlySteps; do
+			step_matches "$name" "$o" && wanted=1
+		done
+		[ $wanted = 0 ] && return 0
+	fi
+	if [ -f "$skipFile" ]; then
+		while read -r line || [ -n "$line" ]; do
+			line="${line%%#*}"
+			line="${line//[[:space:]]/}"
+			[ -n "$line" ] || continue
+			if step_matches "$name" "$line"; then
+				echo "in the skip list $skipFile"
+				return 0
+			fi
+		done <"$skipFile"
+	fi
+	return 1
+}
+
+# The kernel log, mirrored into the report while the run goes on, and a
+# sync every 2 s, so a reset keeps what happened up to it.
+start_mirror() {
+	if [ -f /var/log/syslog ]; then
+		tail -n 0 -F /var/log/syslog >>"$report/kernel-live.txt" 2>/dev/null &
+		mirrorPids="$!"
+	fi
+	( while sleep 2; do sync; done ) &
+	mirrorPids="$mirrorPids $!"
+	trap stop_mirror EXIT
+}
+stop_mirror() {
+	[ -n "$mirrorPids" ] && kill $mirrorPids 2>/dev/null
+	mirrorPids=""
+	sync
 }
 
 # capture <name> <command...>: record output, never counted as a test.
@@ -244,6 +319,33 @@ pack_report() {
 	echo
 	echo "The report is on the Desktop: $name.txt (send this one),"
 	echo "and every log in $name.tar.gz."
+}
+
+# After a freeze: the newest earlier run's folder (its progress, summary
+# and mirrored kernel log, all synced as it went) goes into this report,
+# with the step that was running when it stopped.
+collect_previous_run() {
+	local d prev=""
+	for d in "$HOME"/quasar-report-*/; do
+		d="${d%/}"
+		[ "$d" = "$report" ] && continue
+		[ -f "$d/progress.txt" ] && prev="$d"
+	done
+	[ -n "$prev" ] || return 0
+	mkdir -p "$report/previous-run"
+	cp "$prev"/progress.txt "$prev"/summary.txt "$prev"/kernel-live.txt \
+		"$report/previous-run/" 2>/dev/null
+	local last
+	last="$(awk '$1 == "started" { s[$2] = 1; order[++n] = $2 }
+		$1 == "ended" { delete s[$2] }
+		END { for (i = n; i > 0; i--) if (order[i] in s) { print order[i]; exit } }' \
+		"$prev/progress.txt")"
+	if [ -n "$last" ]; then
+		echo "NOTE     the previous run ($(basename "$prev")) stopped during $last" >>"$report/summary.txt"
+		cp "$prev/$last.txt" "$report/previous-run/" 2>/dev/null
+	else
+		echo "NOTE     the previous run ($(basename "$prev")) ended every step it started" >>"$report/summary.txt"
+	fi
 }
 
 do_build() {
@@ -458,7 +560,7 @@ run_last_risky() {
 	# Which step stops the GPU, each with its own 3 s limit; NVK's hang
 	# recovery off, so a stuck channel is only torn down at the exit
 	# (tests/vk-process-phases.c). FAIL(2) names the phase.
-	if [ -x "$t/vk-process-phases" ]; then
+	if [ -x "$t/vk-process-phases" ] && ! step_unwanted vk-process-phases >/dev/null; then
 		: >"$report/vk-process-phases.txt"
 		tail -f "$report/vk-process-phases.txt" &
 		tailPid=$!
@@ -470,27 +572,102 @@ run_last_risky() {
 		echo "vk-process-phases: the machine did not freeze" >>"$report/summary.txt"
 		pack_report
 	fi
-	: >"$report/vk-external-share.txt"
-	tail -f "$report/vk-external-share.txt" &
-	tailPid=$!
-	NVK_NVRM_DEBUG=1 STATUS3_NOTE="external memory descriptors not offered" \
-		step vk-external-share 120 "$t/vk-external-share"
-	kill "$tailPid" 2>/dev/null
-	echo "vk-external-share: the machine did not freeze" >>"$report/summary.txt"
-	pack_report
+	if ! step_unwanted vk-external-share >/dev/null; then
+		: >"$report/vk-external-share.txt"
+		tail -f "$report/vk-external-share.txt" &
+		tailPid=$!
+		NVK_NVRM_DEBUG=1 STATUS3_NOTE="external memory descriptors not offered" \
+			step vk-external-share 120 "$t/vk-external-share"
+		kill "$tailPid" 2>/dev/null
+		echo "vk-external-share: the machine did not freeze" >>"$report/summary.txt"
+		pack_report
+	fi
+	# A Wayland window from NVK through Renga's compositor (wl_shm
+	# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display or
+	# no NVK presentation support; FAIL(2) a hang.
+	if [ -x "$t/vk-wayland-present" ] && ! step_unwanted vk-wayland-present >/dev/null; then
+		# QUASAR_FRAMETIMES: Mesa's frame-time summary every 120
+		# presents, for the zero-copy before/after comparison.
+		XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/boot/system/var/run/user/$(id -u)}" \
+			QUASAR_FRAMETIMES=120 \
+			STATUS3_NOTE="no Wayland display, no NVK device or no presentation support; see the output" \
+			step vk-wayland-present 120 "$t/vk-wayland-present"
+		echo "vk-wayland-present: the machine did not freeze" >>"$report/summary.txt"
+		pack_report
+	fi
+}
+
+# run_soak <minutes> <test bin>: a long render, with the GPU's state every
+# 10 s in soak.txt, each line synced. The open RM interface has no
+# temperature or clock controls (they are in NVIDIA's closed headers), so
+# the lines have what gpu-report reads: performance state, loads, video
+# memory and the PCI Express link.
+run_soak() {
+	local minutes=$1 t=$2 seconds renderPid start now line
+	case "$minutes" in
+		''|*[!0-9]*) echo "FAIL     soak (--soak needs whole minutes, not '$minutes')" >>"$report/summary.txt"; return 1 ;;
+	esac
+	step_unwanted soak >/dev/null && return 0
+	if [ ! -x "$t/egl-surfaceless-threads" ]; then
+		echo "FAIL     soak (egl-surfaceless-threads not in the test programs)" >>"$report/summary.txt"
+		return 1
+	fi
+	seconds=$((minutes * 60))
+	say "soak: rendering for $minutes minutes"
+	echo "started  soak $(date +%H:%M:%S) ($minutes minutes)" >>"$report/progress.txt"
+	sync
+	"$t/egl-surfaceless-threads" --seconds "$seconds" >"$report/soak-render.txt" 2>&1 &
+	renderPid=$!
+	start=$(date +%s)
+	{
+		echo "soak: $minutes minutes of egl-surfaceless-threads (Zink on NVK)"
+		echo "time      run(s)  uptime          GPU state"
+	} >"$report/soak.txt"
+	while kill -0 "$renderPid" 2>/dev/null; do
+		now=$(date +%s)
+		line="$(date +%H:%M:%S)  $((now - start))"
+		line="$line  $(uptime 2>/dev/null | sed 's/^.*up *//; s/,.*$//')"
+		if [ -x "$t/gpu-report" ]; then
+			line="$line  $("$t/gpu-report" 2>&1 | grep -E '^  (video memory|load|performance state|PCI Express link|error):' \
+				| sed 's/^  //; s/  */ /g' | tr '\n' ';')"
+		fi
+		echo "$line" >>"$report/soak.txt"
+		sync
+		sleep 10
+	done
+	wait "$renderPid"
+	local status=$?
+	echo "ended    soak $(date +%H:%M:%S) (exit $status)" >>"$report/progress.txt"
+	if [ $status = 0 ]; then
+		echo "PASS     soak ($minutes minutes, no reset)" >>"$report/summary.txt"
+	else
+		echo "FAIL($status) soak (the render stopped; see soak-render.txt)" >>"$report/summary.txt"
+	fi
+	sync
+	return $status
 }
 
 do_run() {
-	local obsDir="" skipTests=0 video=0 lastRiskyTests=""
+	local obsDir="" skipTests=0 video=0 lastRiskyTests="" risky=0 soakMinutes="" soakBin=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--obs) obsDir="$2"; shift 2 ;;
 			--skip-tests) skipTests=1; shift ;;
 			--video) video=1; shift ;;
+			--risky) risky=1; shift ;;
+			--soak)
+				[ $# -ge 2 ] || { echo "--soak needs minutes" >&2; exit 2; }
+				soakMinutes="$2"; shift 2 ;;
+			--only)
+				[ $# -ge 2 ] || { echo "--only needs a step name" >&2; exit 2; }
+				onlySteps="$onlySteps $2"; shift 2 ;;
 			*) echo "unknown option: $1" >&2; exit 2 ;;
 		esac
 	done
 	collect_state
+	start_mirror
+	[ -n "$onlySteps" ] && echo "NOTE     only these steps:$onlySteps" >>"$report/summary.txt"
+	[ -f "$skipFile" ] && echo "NOTE     skip list: $(grep -v '^[[:space:]]*#' "$skipFile" | tr -s '[:space:]' ' ')" >>"$report/summary.txt"
 
 	# A kit copied through Windows or a USB stick (FAT) arrives without
 	# executable bits, and on a FAT stick they cannot be set: the programs
@@ -558,19 +735,14 @@ do_run() {
 			# (Wine WoW64's use). FAIL(3): the extension is not offered.
 			NVK_NVRM_DEBUG=1 STATUS3_NOTE="VK_EXT_map_memory_placed or its features not offered" \
 				step vk-map-placed 120 "$t/vk-map-placed"
-			# vk-external-share runs last (run_last_risky): on the RTX 5070
-			# it hung and the machine froze, twice (2026-12-19).
-			lastRiskyTests="$t"
-			# A Wayland window from NVK through Renga's compositor (wl_shm
-			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
-			# or no NVK presentation support; FAIL(2) a hang.
-			if [ -x "$t/vk-wayland-present" ]; then
-				# QUASAR_FRAMETIMES: Mesa's frame-time summary every 120
-				# presents, for the zero-copy before/after comparison.
-				XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/boot/system/var/run/user/$(id -u)}" \
-					QUASAR_FRAMETIMES=120 \
-					STATUS3_NOTE="no Wayland display, no NVK device or no presentation support; see the output" \
-					step vk-wayland-present 120 "$t/vk-wayland-present"
+			# The steps that hung or froze the machine run only with
+			# --risky, last (run_last_risky): vk-external-share froze the
+			# RTX 5070 machine twice on 2026-12-19 (M-42).
+			soakBin="$t"
+			if [ $risky = 1 ]; then
+				lastRiskyTests="$t"
+			else
+				echo "NOT RUN  vk-process-phases, vk-external-share, vk-wayland-present (risky: bash test.sh --risky)" >>"$report/summary.txt"
 			fi
 			probe_matrix egl-threads 120 "$t/egl-surfaceless-threads" --seconds 45
 			probe_matrix egl-threads.30fps 90 "$t/egl-surfaceless-threads" --seconds 20 --fps 30
@@ -793,6 +965,17 @@ do_run() {
 	note_driver_lines "$report/after/syslog.driver.txt"
 	pack_report
 
+	# The soak, when asked for: after the report, before the risky tests,
+	# so its time to a reset is not cut short by them.
+	if [ -n "$soakMinutes" ]; then
+		if [ -n "$soakBin" ]; then
+			run_soak "$soakMinutes" "$soakBin"
+		else
+			echo "FAIL     soak (the test programs are not ready)" >>"$report/summary.txt"
+		fi
+		pack_report
+	fi
+
 	# Then the tests that froze the machine before, with the report
 	# already on the Desktop.
 	[ -n "$lastRiskyTests" ] && run_last_risky "$lastRiskyTests"
@@ -887,8 +1070,9 @@ case "$cmd" in
 			[ -f "$report/$f.driver.txt" ] && note_driver_lines "$report/$f.driver.txt" "$f"
 		done
 		[ -f "$report/summary.txt" ] || echo "NOTE     no diagnostic driver lines in the collected logs" >>"$report/summary.txt"
+		collect_previous_run
 		pack_report ;;
 	*)
-		sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
 		exit 2 ;;
 esac

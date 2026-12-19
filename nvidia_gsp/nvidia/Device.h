@@ -35,6 +35,8 @@ private:
 	static int32 InterruptHandler(void* arg);
 	int32 InterruptHandlerInt();
 
+	bool GspLeftRunning();
+	status_t FunctionLevelReset();
 	status_t Start();
 	status_t Stop();
 

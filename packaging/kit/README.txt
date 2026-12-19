@@ -35,13 +35,22 @@ Steps
        bash test.sh
    It takes about ten minutes. Do not use the machine meanwhile. If OBS
    is installed, the script asks you to do a few things in OBS at the end.
-   The last test (vk-external-share) froze the machine on 2026-12-19. It
-   runs after the report is written. If the screen stops changing for a
-   minute, take a photo of it and wait two more minutes (Renga may
-   restart by itself and keep a crash report). Then restart and run the
-   "collect" command from step 5.
-   For GPU video decode as well, run "bash test.sh --video" instead. It
-   can hang the machine, so it runs last, after the report is written.
+   The tests that froze the machine on 2026-12-19 do not run unless you
+   ask for them (only when Quasar asks):
+       bash test.sh --risky       also those tests, after the report
+       bash test.sh --video       also GPU video decode, after the report
+       bash test.sh --only futex-basic   one test only (repeat --only
+                                         for more)
+       bash test.sh --only soak --soak 30   30 minutes of rendering,
+                                         with the GPU's state every 10 s
+   To skip a test, put its name on a line of its own in the file
+   ~/config/settings/quasar-kit-skip.
+   If the machine resets or the screen stops changing for a minute,
+   take a photo of it and
+   wait two more minutes (Renga may restart by itself and keep a crash
+   report). Then restart and run the "collect" command from step 5. The
+   kit writes each test's name to disk before it starts, so the report
+   shows where it stopped.
 
 5. Find the report.
    It is on the Desktop:
