@@ -443,6 +443,52 @@ static void TestSyncobjPoints()
 #endif
 
 
+#ifdef NV_PRESENT_V2
+// The modeset descriptor breaks (the GPU is gone): a pipe whose writer is
+// closed reports POLLHUP without POLLIN. UNVERIFIED that Quasar's kernel
+// reports a lost GPU this way; this checks what NvPresent does then.
+static void TestDeviceLost()
+{
+	const uint32 a = ImportBuffer();
+	gpu_flip_params params = FlipParams(30);
+	CHECK(sPresent->flip(0, 0, a, &params) == B_OK, "flip a before the loss");
+	CompleteFlip();
+	ExpectEvent(B_GPU_EVENT_FLIP_COMPLETE, 30, 0, "a completed");
+
+	int ends[2];
+	CHECK(pipe(ends) == 0, "pipe");
+	{
+		std::lock_guard<std::recursive_mutex> lock(sKernel.lock);
+		CHECK(dup2(ends[0], sKernel.kmsEventFd) >= 0, "dup2 over the modeset fd");
+	}
+	__real_close(ends[0]);
+	__real_close(ends[1]);
+	// The event thread is in poll() on the old descriptor, which replacing
+	// it does not wake (on hardware the kernel wakes it). A vblank request
+	// wakes the thread, and its next poll() sees the broken descriptor.
+	sPresent->request_vblank(0, false);
+
+	gpu_present_event event = NextEvent();
+	CHECK(event.type == B_GPU_EVENT_DEVICE_LOST, "event type %u, not device lost",
+		event.type);
+	params = FlipParams(31);
+	CHECK(sPresent->flip(0, 0, a, &params) != B_OK, "a flip after the loss worked");
+	gpu_buffer_desc desc {};
+	desc.handle_type = B_GPU_BUFFER_FD;
+	desc.handle = MakeBuffer(1920, 1080);
+	desc.width = 1920;
+	desc.height = 1080;
+	desc.bytes_per_row = 1920 * 4;
+	desc.format = B_RGB32;
+	uint32 id = 0;
+	CHECK(sPresent->import_buffer(&desc, &id) != B_OK,
+		"an import after the loss worked");
+	close(desc.handle);
+	CHECK(sPresent->release_buffer(a) == B_OK, "release_buffer after the loss");
+}
+#endif
+
+
 int main()
 {
 	FakeKernel &k = sKernel;
@@ -471,6 +517,9 @@ int main()
 	TestFlips();
 #ifdef NV_PRESENT_SYNCOBJ
 	TestSyncobjPoints();
+#endif
+#ifdef NV_PRESENT_V2
+	TestDeviceLost();
 #endif
 
 	h.uninit();
