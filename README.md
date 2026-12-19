@@ -87,7 +87,9 @@ quasar-setup detect                  # the NVIDIA cards and whether Quasar suppo
 quasar-setup scan                    # what earlier drivers left behind
 quasar-setup install quasar-....hpkg # backs up the leftovers, installs, undoes it all on failure
 quasar-setup verify                  # driver, firmware, accelerant, NVK, GL through Zink, a render test
-quasar-setup repair | remove         # remove leaves no files of Quasar's behind
+quasar-setup repair                  # reinstalls the installed package
+quasar-setup remove                  # uninstalls; keeps settings and backups unless
+                                     # given --settings / --backups, and lists them
 ```
 
 It checks the card against the GPUs NVIDIA's open kernel modules support before installing, and `verify --after-restart` is strict. What it does and why: [docs/QUASAR-SETUP.md](docs/QUASAR-SETUP.md).
