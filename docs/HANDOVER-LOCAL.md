@@ -388,6 +388,14 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    RC error and no pending acquire; ringing the doorbell again does nothing
    (2026-11-20). The next run's push_sync dump should show the push buffer
    that hangs.
+   **Probably the `fork()` bug (2a), fixed since 3204db68b9:** same
+   signature, one fence short, no RC error, the doorbell does nothing,
+   and a freeze on close. OBS starts subprocesses with `posix_spawn()`
+   plus file actions (`libobs/util/pipe-posix.c`, e.g. `obs-ffmpeg-mux`
+   when recording starts), and Haiku's `posix_spawn()` forks when given
+   file actions (OBS's own `gl-haiku.c` says so). Read in OBS's `renga`
+   branch at `d85e4a6`. Confirm with an OBS run on kit v4: no hang after
+   a recording starts, and no freeze on close.
 2. **Freeze when a process with a hung channel exits** (closing OBS froze
    the machine). Kernel/RM teardown; hang recovery must not take
    app_server down. Read from the code (2026-12-18): Haiku removes a dead

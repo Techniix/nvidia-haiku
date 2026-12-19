@@ -123,6 +123,11 @@ is Built and goes into kit v3.
   - **Asked:** in `vm_copy_area()`, treat a `CACHE_TYPE_DEVICE` source
     as shared (or leave it out of the child), never copy-on-write; at
     least, no panic at exit.
+  - The OBS hang on the RTX 5070 (2026-11-20) and its freeze on close
+    have the same signature. OBS starts `obs-ffmpeg-mux` with
+    `posix_spawn()` plus file actions, which forks on Haiku. So Renga's
+    own OBS port meets this through any driver that maps device memory
+    without the flag.
 
 ## Quasar's note of 2026-12-19: the hardware test kit (M-37)
 
