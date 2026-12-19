@@ -228,6 +228,9 @@ do_build() {
 	step host-accelerant-cursor 300 "$base/tests/accelerant-cursor/run.sh"
 	step host-frametimes 300 "$base/tests/frametimes/run.sh"
 	step host-graphics-prefs 300 "$base/tests/graphics-prefs/run.sh"
+	step host-quasar-setup 300 "$base/tests/quasar-setup/run.sh"
+	step host-drm-render-node 300 "$base/tests/drm-render-node/run.sh"
+	step host-vblank-sequence 300 "$base/tests/vblank-sequence/run.sh"
 
 	say "Making the package"
 	local pkgArgs=()
@@ -525,6 +528,34 @@ do_run() {
 		fi
 	else
 		echo "SKIPPED  gpu-report (no compiler or no installed SDK)" >>"$report/summary.txt"
+	fi
+
+	# The GPU's DRM render node (GPU item step 2): what libdrm and Renguin
+	# ask of /dev/dri/renderD128. Missing node: FAIL(2).
+	if have c++; then
+		local nodeBin="$report/drm-node-probe"
+		if c++ -std=c++17 -I"$base/nvidia_gsp/nvidia" -o "$nodeBin" \
+				"$base/tests/drm-render-node/drm-node-probe.cpp" \
+				"$base/nvidia_gsp/nvidia/DrmRenderNode.cpp" \
+				>"$report/drm-node-probe-build.txt" 2>&1; then
+			step drm-node-probe 30 "$nodeBin" /dev/dri/renderD128
+			rm -f "$nodeBin"
+		else
+			echo "FAIL     drm-node-probe (build; see drm-node-probe-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  drm-node-probe (no compiler)" >>"$report/summary.txt"
+	fi
+
+	# Quasar Setup's verification of the installed driver, strict (this run
+	# comes after the restart): package, GPU, firmware, devices, this
+	# boot's driver errors, the accelerant, NVK, GL through Zink on NVK and
+	# a render test. Exit 1: a check failed (named in the output).
+	if [ -x "$inst/bin/quasar-setup" ]; then
+		STATUS3_NOTE="quasar is not installed" \
+			step quasar-setup-verify 120 "$inst/bin/quasar-setup" verify --after-restart
+	else
+		echo "SKIPPED  quasar-setup-verify (not built)" >>"$report/summary.txt"
 	fi
 
 	# OBS: its own driver probe first, then the real program.
