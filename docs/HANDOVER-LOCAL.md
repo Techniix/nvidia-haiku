@@ -399,24 +399,53 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
 
 ## Next steps, in order
 
-1. Build and run on image `2026.12.14-batch18` or newer, as above. Read
-   the report: `futex-basic` first; then NVK beside Renga's Mesa and Zink
-   (`vulkaninfo`, `vk-binary-wait-reuse`, `egl-surfaceless-threads`); then
-   the OBS push_sync dump. Report anything that breaks on the batch 18
-   image in `RENGA-REQUESTS.md`.
-2. If `futex-basic` passes: mark R-3 "Landed, tested" and the futex row of
-   `RENGA-STATUS.md` "Tested on the RTX 5070" with date and revision,
-   with the before/after numbers.
-3. OBS hang: analyse the push_sync dump; then hang recovery (recover a
-   stuck channel without taking down app_server) and the freeze on exit.
-4. Read Renga's reply to the gpu-stack answers in `QUASAR.md`; adjust.
-5. R-18 GPU fences (kernel) and NVK's use of syncobjs.
-6. Zero-copy presentation: measure frame times first, then do it with
-   batch 20.
-7. Eglantine Vulkan completeness: `vulkaninfo` on hardware;
-   `VK_EXT_external_memory_host` waits on R-5.
-8. Display: hot-plug via the event descriptor, VRR, high refresh, MST,
-   HDMI/DP audio (ask Renga about HDA), per-output cursor.
-9. Power, monitoring, the Graphics panel GUI, quiet logs.
-10. Hardware video for the Media Kit, OBS and Sunshine (NVK H.264 decode
-    first; encode is open); capture (R-2).
+Updated 2026-12-19 from `RENGA-STATUS.md`'s M-27 checklist. Everything
+below that needs no hardware is either Built or waiting on Renga or the
+maintainer, so the hardware run comes first.
+
+**On the RTX 5070 (the maintainer's run):**
+
+1. Build and run on image `2026.12.14-batch18` or newer, with
+   `tools/renga-test.sh`, as in "Building and testing". Read the report
+   in this order:
+   - `futex-basic`;
+   - NVK beside Renga's Mesa and Zink (`vulkaninfo`,
+     `vk-binary-wait-reuse`, `egl-surfaceless-threads`);
+   - the new steps: `drm-node-probe` and `quasar-setup-verify`;
+   - the OBS push_sync dump.
+   Report anything that breaks on the batch 18 image in
+   `RENGA-REQUESTS.md`.
+2. If `futex-basic` passes:
+   - mark R-3 "Landed, tested";
+   - mark the futex row of `RENGA-STATUS.md` "Tested on the RTX 5070",
+     with the date, the revision and the before/after numbers.
+3. The checks listed above under "Done in the local session", each
+   recorded in `RENGA-STATUS.md` as Tested or with its failure:
+   - the retrace switch and `retrace-probe`, and the compositor pacing
+     line;
+   - Quasar Setup (detect, scan, verify; the full install path);
+   - the render node;
+   - event sequences;
+   - GPU fences;
+   - hang recovery;
+   - video decode.
+4. OBS hang:
+   - analyse the push_sync dump;
+   - check hang recovery (a stuck channel recovered without taking down
+     app_server) and the freeze on exit.
+
+**Waiting on Renga or the maintainer (read `QUASAR.md` each hour):**
+
+5. GpuPresent v2 in `NvPresent` (release and discard events, mailbox,
+   device lost, sync object points): after R-26.
+6. Zero-copy presentation (row 7): with Renga's GPU item steps 3 and on,
+   which bring `GpuSurface` and v2 presentation.
+7. Quasar Setup's rollback and its Renga Doctor report: after R-27.
+8. Linux programs rendering on the GPU: R-28 (`mmap()` on a device), then
+   an RM back end for NVK in the Linux root.
+9. Display: VRR switch (R-7), HDMI/DP audio (R-23); MST needs a hub on
+   the hardware.
+10. Monitoring interface (R-13) and its Graphics page.
+11. `VK_EXT_external_memory_host` (R-5); capture (R-2).
+12. Answers to Q-M1 to Q-M5 (end of `RENGA-STATUS.md`). The working
+    answers are being followed meanwhile.
