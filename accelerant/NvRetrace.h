@@ -18,13 +18,15 @@
  * NvPresent uses them. A thread here waits on that descriptor and releases
  * the semaphore once per waiter at each vblank.
  *
- * Idle cost: a repeating request wakes the thread at every vblank, 60 to 240
- * times a second. So the request is made only while someone waits: without
- * one, the thread looks at the semaphore's waiters every kIdlePoll and makes
- * no request; it drops the request once nobody has waited for kIdleAfter. A
- * wait that starts while there is no request ends by its own timeout, as on
- * a driver without the semaphore; the frame pacer then copies at once, so
- * the first frames of an animation after an idle moment can tear.
+ * Cost: the request stays for as long as the semaphore exists, so the
+ * thread wakes at every vblank, 60 to 240 times a second, for two system
+ * calls, as Haiku's other drivers take a vblank interrupt. Making the
+ * request only while someone waits would need a look for waiters every
+ * few milliseconds to keep the first wait after an idle moment within a
+ * frame: Renga's frame pacer waits up to two frames (at least 50 ms)
+ * before it copies anyway, and a request made 100 ms late put that delay
+ * on the first keystroke after idle. The semaphore exists only with the
+ * vertical_retrace setting on.
  */
 
 #include <atomic>
@@ -56,8 +58,9 @@ public:
 
 	sem_id Semaphore() const { return fSem; }
 
-	static const bigtime_t kIdlePoll = 100000;
-	static const bigtime_t kIdleAfter = 1000000;
+	// How long the thread sleeps at most, and how often a refused request
+	// is tried again.
+	static const bigtime_t kPoll = 100000;
 	// With waiters and a request but no vblank for this long (a mode set
 	// may have dropped NVKMS's request, UNVERIFIED), the request is made
 	// again.

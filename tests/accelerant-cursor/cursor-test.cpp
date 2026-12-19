@@ -2348,7 +2348,8 @@ static void TestDdcPerOutput()
 
 // The retrace semaphore (NvRetrace.h): a wait ends at the next vblank, a
 // vblank with nobody waiting leaves nothing behind, and the repeating
-// vblank request exists only while someone waits.
+// vblank request is there from the start, so the first wait after an idle
+// moment ends at a vblank too.
 static void TestRetrace()
 {
 	pid_t pid = fork();
@@ -2374,16 +2375,16 @@ static void TestRetrace()
 		CHECK(sem >= 0, "retrace semaphore %" B_PRId32, sem);
 		CHECK(getSem() == sem, "a second call made another semaphore");
 
-		// Nobody waits: no vblank request, so no wakeup per frame.
-		usleep(250000);
-		CHECK(k.notifyVblankCalls == 0 && k.VblankRequests() == 0,
-			"vblank requested with nobody waiting");
+		// The request is made at once, nobody waiting.
+		for (int i = 0; i < 100 && k.VblankRequests() == 0; i++)
+			usleep(1000);
+		CHECK(k.VblankRequests() == 1, "%zu vblank requests after the semaphore was made",
+			k.VblankRequests());
 
 		// A wait without vblanks ends by its timeout and leaves the count
-		// at 0; meanwhile the waiter was seen and a request made.
+		// at 0.
 		status_t status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 300000);
 		CHECK(status == B_TIMED_OUT, "wait without a vblank: %#x", (unsigned)status);
-		CHECK(k.notifyVblankCalls >= 1, "no vblank request while a thread waited");
 		int32 count = -1;
 		CHECK(get_sem_count(sem, &count) == B_OK && count == 0, "count %" B_PRId32
 			" after a timed-out wait", count);
@@ -2430,10 +2431,21 @@ static void TestRetrace()
 		CHECK(acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 0) == B_WOULD_BLOCK,
 			"a wait did not wait");
 
-		// Idle again: the request goes after NvRetrace::kIdleAfter.
-		for (int i = 0; i < 300 && k.VblankRequests() != 0; i++)
-			usleep(10000);
-		CHECK(k.VblankRequests() == 0, "vblank request kept with nobody waiting");
+		// After a second with nobody waiting, a wait still ends at the next
+		// vblank, not by its timeout: the request stayed.
+		usleep(1200000);
+		CHECK(k.VblankRequests() == 1, "%zu vblank requests after an idle second",
+			k.VblankRequests());
+		std::thread late([&k] {
+			usleep(5000);
+			k.FireVblank();
+		});
+		start = system_time();
+		status = acquire_sem_etc(sem, 1, B_RELATIVE_TIMEOUT, 50000);
+		waited = system_time() - start;
+		late.join();
+		CHECK(status == B_OK, "first wait after idle: %#x after %" B_PRId64 " us",
+			(unsigned)status, waited);
 
 		h.uninit();
 		close(devFd);

@@ -28,9 +28,8 @@
 
 
 static const int kWaits = 120;
-// The accelerant makes its vblank request only once a thread waits, and
-// looks for waiters every 100 ms (NvRetrace::kIdlePoll); a wait before
-// that ends by its timeout.
+// A retrace comes every few milliseconds; a wait that times out means a
+// vblank was lost or the request is being made again (NvRetrace.cpp).
 static const bigtime_t kTimeout = 100000;
 static const int kMaxTimeouts = 5;
 

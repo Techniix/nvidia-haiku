@@ -92,16 +92,28 @@ void
 NvRetrace::Thread()
 {
 	int vblankFd = -1;
-	bigtime_t lastWaiter = 0;
 	bigtime_t lastVblank = 0;
+	bigtime_t lastArm = 0;
 	bool armFailed = false;
 
 	while (!fQuit) {
+		const bigtime_t start = system_time();
+		if (vblankFd < 0 && (lastArm == 0 || start - lastArm >= kPoll)) {
+			vblankFd = Arm();
+			lastArm = lastVblank = start;
+			if (vblankFd < 0 && !armFailed) {
+				debug_printf("[!] nvidia_gsp: retrace: NVKMS refused vblank "
+					"events on head %" B_PRIu32 "; retrace waits time out\n",
+					(uint32)fContext.head);
+			}
+			armFailed = vblankFd < 0;
+		}
+
 		pollfd fds[2] = {
 			{fWakeFd, POLLIN, 0},
 			{vblankFd, POLLIN, 0},
 		};
-		const int timeoutMs = (int)(kIdlePoll / 1000);
+		const int timeoutMs = (int)(kPoll / 1000);
 		if (poll(fds, vblankFd >= 0 ? 2 : 1, timeoutMs) < 0) {
 			if (errno == EINTR)
 				continue;
@@ -121,7 +133,7 @@ NvRetrace::Thread()
 			nv_haiku_kms_unicast_events taken {};
 			if (ioctl(vblankFd, NV_HAIKU_KMS_TAKE_UNICAST_EVENTS, &taken,
 					sizeof(taken)) != 0) {
-				// The descriptor is broken: request again when needed.
+				// The descriptor is broken: request again.
 				close(vblankFd);
 				vblankFd = -1;
 			} else
@@ -138,33 +150,16 @@ NvRetrace::Thread()
 			acquire_sem_etc(fSem, count, B_RELATIVE_TIMEOUT, 0);
 			count = 0;
 		}
-		if (count < 0)
-			lastWaiter = now;
-
 		if (vblank) {
 			lastVblank = now;
 			if (count < 0)
 				release_sem_etc(fSem, -count, B_DO_NOT_RESCHEDULE);
 		}
 
-		if (vblankFd >= 0) {
-			if (now - lastWaiter >= kIdleAfter) {
-				close(vblankFd);
-				vblankFd = -1;
-			} else if (count < 0 && now - lastVblank >= kRearmAfter) {
-				close(vblankFd);
-				vblankFd = -1;
-			}
-		}
-		if (vblankFd < 0 && count < 0) {
-			vblankFd = Arm();
-			lastVblank = now;
-			if (vblankFd < 0 && !armFailed) {
-				debug_printf("[!] nvidia_gsp: retrace: NVKMS refused vblank "
-					"events on head %" B_PRIu32 "; retrace waits time out\n",
-					(uint32)fContext.head);
-			}
-			armFailed = vblankFd < 0;
+		if (vblankFd >= 0 && count < 0 && now - lastVblank >= kRearmAfter) {
+			// Someone waits and no vblank came: the request may be gone.
+			close(vblankFd);
+			vblankFd = -1;
 		}
 	}
 

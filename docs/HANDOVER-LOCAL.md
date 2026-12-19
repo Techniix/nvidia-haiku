@@ -229,8 +229,9 @@ QEMU could check is in each commit. On the next hardware run,
     (`_TIMER` with it off; Renga's `front_copy_test` reads them). The
     syslog has
     "vertical retrace semaphore enabled", and no "NVKMS refused vblank
-    events" line. The vblank requests come and go with the desktop's
-    activity (none while it is idle).
+    events" line. With the switch on, app_server's team has a thread that
+    wakes at every vblank; the first keystroke after an idle moment must
+    show at once.
     `renga-test.sh run` has a `retrace-probe` step
     (`tests/retrace-probe`): SKIPPED while the switch is off; with it on
     and the desktop restarted, it waits on `BScreen::WaitForRetrace` 120

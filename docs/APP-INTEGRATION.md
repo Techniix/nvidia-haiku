@@ -87,10 +87,8 @@ software.
   desktop start), the wait ends at the next vblank of the first display
   (`accelerant/NvRetrace.cpp`, Built 2026-12-18, not run on the RTX 5070).
   Without it, `WaitForRetrace` returns an error at once, as with any driver
-  that has no retrace semaphore; programs should then time themselves. A
-  wait shortly after the desktop was idle can end by its timeout instead
-  of at the retrace (`docs/RENGA-STATUS.md`, Display). No application
-  change.
+  that has no retrace semaphore; programs should then time themselves.
+  No application change.
 
 ## All Vulkan and Zink applications: GPU hangs
 

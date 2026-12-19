@@ -20,12 +20,13 @@ request; nothing in it waits on Renga.
   preferences, `vertical_retrace`; `accelerant/NvRetrace.cpp`). Released at
   each vblank once per waiting thread, as Haiku's drivers do, so a wait
   ends at the next retrace and nothing is stored up.
-- It comes from NVKMS's vblank notification, not an interrupt. A
-  repeating request exists only while someone waits, and stops after 1 s
-  without a waiter. A wait that starts after an idle moment can therefore
-  end by its timeout rather than at a retrace, which the pacer takes as
-  "copy now": the first frame or few after idle may tear. That is the same
-  as today's timer.
+- It comes from NVKMS's vblank notification, not an interrupt: one
+  repeating request for as long as the semaphore exists, read by a thread
+  in app_server's team that wakes at every vblank. A first version made the
+  request only while someone waited, looking for waiters every 100 ms.
+  With `ad9ee04664` the pacer waits up to two frames, at least 50 ms,
+  before it copies anyway, so that version put up to 50 ms on the first
+  frame after an idle moment. It was changed the same day.
 - **Several displays:** there is one semaphore, the classic display's
   head (output 0), so `MultiOutput`'s copies to the other outputs are timed
   against output 0's retrace. Outputs with other refresh rates or phases
