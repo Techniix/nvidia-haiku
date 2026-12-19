@@ -8,6 +8,9 @@
  *   quasar-setup install [--yes] [--no-gpu-check] <quasar-*.hpkg>
  *                            install it and retire what it replaces, with
  *                            a backup; undone if a step fails
+ *   quasar-setup verify [--after-restart]
+ *                            is Quasar installed and working; the report is
+ *                            saved in ~/config/settings/quasar
  *
  * install, verify, repair and remove follow (docs/QUASAR-SETUP.md, "Order of
  * work"). Exit codes, as proposed to Renga in R-27:
@@ -31,6 +34,7 @@
 
 #include "GpuDetect.h"
 #include "Installer.h"
+#include "Verifier.h"
 #include "LeftoverScan.h"
 
 
@@ -44,26 +48,10 @@ enum {
 };
 
 
-static std::string
-CommandOutput(const char *command)
-{
-	std::string output;
-	FILE *pipe = popen(command, "r");
-	if (pipe == nullptr)
-		return output;
-	char buffer[4096];
-	size_t length;
-	while ((length = fread(buffer, 1, sizeof(buffer), pipe)) > 0)
-		output.append(buffer, length);
-	pclose(pipe);
-	return output;
-}
-
-
 static int
 Detect()
 {
-	std::string tree = CommandOutput("/bin/listdev -d 2>/dev/null");
+	std::string tree = ReadDeviceTree();
 	if (tree.empty()) {
 		fprintf(stderr, "quasar-setup: listdev printed nothing\n");
 		return kExitFailed;
@@ -188,6 +176,24 @@ Install(const std::string &packageArgument, bool assumeYes, bool checkGpu)
 }
 
 
+static int
+VerifyCommand(bool afterRestart)
+{
+	HaikuProbe probe;
+	VerifyReport report = Verify(probe, afterRestart, time(nullptr));
+	fputs(report.text.c_str(), stdout);
+	std::error_code error;
+	std::filesystem::path folder = "/boot/home/config/settings/quasar";
+	std::filesystem::create_directories(folder, error);
+	std::filesystem::path file = folder / (afterRestart
+		? "verify-after-restart.txt" : "verify.txt");
+	std::ofstream out(file, std::ios::trunc);
+	if (out << report.text)
+		printf("Saved: %s\n", file.c_str());
+	return report.exitCode;
+}
+
+
 static void
 Usage(FILE *to)
 {
@@ -197,6 +203,7 @@ Usage(FILE *to)
 		"usage: quasar-setup detect\n"
 		"       quasar-setup scan [--root <folder>]\n"
 		"       quasar-setup install [--yes] [--no-gpu-check] <quasar-*.hpkg>\n"
+		"       quasar-setup verify [--after-restart]\n"
 		"\n"
 		"  detect   list the NVIDIA GPUs and whether Quasar supports them\n"
 		"  scan     list what earlier drivers left and what Setup would do\n"
@@ -204,9 +211,13 @@ Usage(FILE *to)
 		"  install  install the package into the home packages and retire\n"
 		"           what it replaces (backup in ~/quasar-backups); undone if\n"
 		"           a step fails\n"
+		"  verify   check that Quasar is installed and working; the report\n"
+		"           goes to ~/config/settings/quasar (exit 1: not working)\n"
 		"\n"
 		"Exit codes: 0 done, 1 failed, 2 no supported GPU, 3 Quasar not\n"
 		"installed, 4 refused, 64 wrong usage.\n"
+		"\n"
+		"For tests, QUASAR_SETUP_LISTDEV=<file> replaces \"listdev -d\".\n"
 		"\n"
 		"NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is\n"
 		"an independent project, not affiliated with or endorsed by NVIDIA.\n");
@@ -224,6 +235,11 @@ main(int argc, char **argv)
 		if (argc == 4 && strcmp(argv[2], "--root") == 0)
 			return Scan(argv[3]);
 	}
+	if (argc == 2 && strcmp(argv[1], "verify") == 0)
+		return VerifyCommand(false);
+	if (argc == 3 && strcmp(argv[1], "verify") == 0
+			&& strcmp(argv[2], "--after-restart") == 0)
+		return VerifyCommand(true);
 	if (argc >= 3 && strcmp(argv[1], "install") == 0) {
 		bool assumeYes = false, checkGpu = true;
 		const char *package = nullptr;

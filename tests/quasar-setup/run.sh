@@ -1,7 +1,8 @@
 #!/bin/sh
 # Host tests of Quasar Setup's core (QuasarSetup/): the supported list,
 # generated from NVIDIA's README, GPU detection from listdev output, and
-# the leftover scan and the installer on fake folder trees.
+# the leftover scan and the installer on fake folder trees, and the
+# verification with a fake system.
 #
 #   tests/quasar-setup/run.sh
 #
@@ -27,3 +28,7 @@ $CXX -std=c++17 -Wall -Wextra -O1 -g ${SANITIZE:-} -I"$repo/QuasarSetup" \
 	-o "$out/install-test" "$here/install-test.cpp" \
 	"$repo/QuasarSetup/Installer.cpp" "$repo/QuasarSetup/LeftoverScan.cpp"
 "$out/install-test"
+$CXX -std=c++17 -Wall -Wextra -O1 -g ${SANITIZE:-} -I"$repo/QuasarSetup" -I"$out" \
+	-o "$out/verify-test" "$here/verify-test.cpp" "$repo/QuasarSetup/Verifier.cpp" \
+	"$repo/QuasarSetup/GpuDetect.cpp" "$repo/QuasarSetup/LeftoverScan.cpp"
+"$out/verify-test"
