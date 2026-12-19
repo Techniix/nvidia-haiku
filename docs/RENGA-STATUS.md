@@ -332,3 +332,28 @@ only MIT and GPL v2. RM needs firmware of exactly its own release.
   published (RengaPorts, Renga Depot) until this is answered. Quasar
   Setup's About shows the open modules' licences and names the firmware's
   origin without stating its terms.
+
+**Q-M6 (2026-12-19): the name of the Renga Vulkan view surface.** Mesa's
+Renga WSI can now present into a `BView` through Renga's `GpuSurface`
+(Mesa `f9b87a08`). For now the view reaches Mesa in a private struct
+chained to the swapchain (`0x52474103`). Applications and the RengaWsi
+layer can only use it once it is a Vulkan surface extension
+(`vkCreate…SurfaceKHR/EXT` taking a `BView`). A surface type is known to
+the Vulkan loader, so the extension needs a registered name and
+structure types, and a loader change in Renga's `vulkan_loader`.
+Renga's `gpu-stack.md` decision 2 says the name is agreed with X547
+(VideoStreamsWsi's author) and then registered with Khronos. Talking to
+X547 and to Khronos is for the maintainer.
+- Options:
+  - (a) the maintainer asks X547 for one name for Haiku and Renga
+    (for instance `VK_HAIKU_view_surface`), then registers it;
+  - (b) a Renga-only name (`VK_RENGA_view_surface`), registered by the
+    maintainer, without waiting for X547;
+  - (c) no extension yet: the private struct stays, used by
+    `tests/renga-surface` and by programs that opt in.
+- Recommendation: (a). One name lets programs written for Haiku run on
+  Renga unchanged, and X547's VideoStreamsWsi is what Haiku programs use
+  today.
+- Working answer: (c). Nothing outside Quasar's tests depends on the
+  struct, so moving to (a) or (b) later breaks nothing. Quasar writes
+  the extension's Mesa and loader parts once the name is decided.
