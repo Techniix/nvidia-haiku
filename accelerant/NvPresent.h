@@ -39,20 +39,7 @@
 
 #include <add-ons/graphics/GpuPresent.h>
 
-
-// The 64-bit count after \a previous whose low 32 bits are \a counter: RM's
-// vblank counter is 32 bits and wraps (after 2 years at 60 Hz, 4 months at
-// 360 Hz); events must never see the sequence go back.
-constexpr uint64
-ExtendVblankSequence(uint64 previous, uint32 counter)
-{
-	uint64 extended = (previous & ~(uint64)0xffffffff) | counter;
-	return extended < previous ? extended + ((uint64)1 << 32) : extended;
-}
-static_assert(ExtendVblankSequence(0, 5) == 5);
-static_assert(ExtendVblankSequence(5, 5) == 5);
-static_assert(ExtendVblankSequence(0xfffffffe, 1) == 0x100000001);
-static_assert(ExtendVblankSequence(0x100000001, 3) == 0x100000003);
+#include "VblankSequence.h"
 
 
 class NvPresent {
@@ -186,11 +173,12 @@ private:
 
 	// The events' sequence: the head's vblank counter in RM
 	// (NV0073_CTRL_CMD_SYSTEM_GET_VBLANK_COUNTER on an NV04_DISPLAY_COMMON
-	// object of our own; see Sequence()), widened to 64 bits. Without the
-	// object, events carry 0, as before.
+	// object of our own), widened to 64 bits and repaired across idle
+	// stretches (VblankSequence.h). Without the object, events carry 0, as
+	// before.
 	NvRmObject fDispCommon;
 	bool fHaveDispCommon = false;
-	std::vector<uint64> fSequence;		// per head, the last one, fLock
+	std::vector<VblankSequence> fSequence;	// per head, fLock
 	std::thread fThread;
 	std::atomic<bool> fQuit {false};
 };

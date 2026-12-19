@@ -61,7 +61,7 @@ static inline status_t ToStatus(const std::system_error &ex)
 NvPresent::NvPresent(const Context &context):
 	fContext(context),
 	fRepeatVblank(context.headCount, false),
-	fSequence(context.headCount, 0)
+	fSequence(context.headCount)
 {
 	try {
 		fDispCommon = fContext.rmDev->Device().Alloc(NV04_DISPLAY_COMMON,
@@ -1038,15 +1038,10 @@ NvPresent::DrainKmsEvents()
 
 
 // The vblank count of a hardware head for an event's sequence, read when
-// the event is made. RM counts vblank interrupts (on a GSP GPU the firmware
-// keeps the count in memory it shares with RM), and asking keeps the
-// interrupt on for the next 300 vblanks (VBLANK_INFO_GATHER_KEEPALIVE_
-// SECONDS). So while frames or vblank requests come at least that often the
-// sequence counts every vblank; after a longer idle stretch it goes on from
-// where counting stopped, behind the vblanks that really went by, but never
-// back. Linux's DRM core repairs such gaps for nvidia-drm from timestamps;
-// that is not done here. The head is NVKMS's, which is RM's head except
-// with two heads on one output (8K), not used yet. fLock held.
+// the event is made: RM's counter, made 64 bits wide and repaired across
+// idle stretches, in which RM stops counting (VblankSequence.h). The head
+// is NVKMS's, which is RM's head except with two heads on one output (8K),
+// not used yet. fLock held.
 uint64
 NvPresent::Sequence(uint32 head)
 {
@@ -1059,11 +1054,10 @@ NvPresent::Sequence(uint32 head)
 		fDispCommon.Control(NV0073_CTRL_CMD_SYSTEM_GET_VBLANK_COUNTER,
 			&params, sizeof(params));
 	} catch (const std::system_error &) {
-		return fSequence[head];	// unchanged: never backwards
+		return fSequence[head].Last();	// unchanged: never backwards
 	}
-	fSequence[head] = ExtendVblankSequence(fSequence[head],
-		params.verticalBlankCounter);
-	return fSequence[head];
+	return fSequence[head].Advance(params.verticalBlankCounter,
+		system_time());
 }
 
 
