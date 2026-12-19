@@ -2,6 +2,9 @@
  * quasar-setup: Quasar Setup's command line (docs/QUASAR-SETUP.md, M-36).
  *
  *   quasar-setup detect      the NVIDIA GPUs and whether Quasar supports them
+ *   quasar-setup scan [--root <folder>]
+ *                            what earlier drivers left, and what Setup does
+ *                            with each (nothing is changed)
  *
  * install, verify, repair and remove follow (docs/QUASAR-SETUP.md, "Order of
  * work"). Exit codes, as proposed to Renga in R-27:
@@ -20,6 +23,7 @@
 #include <string>
 
 #include "GpuDetect.h"
+#include "LeftoverScan.h"
 
 
 enum {
@@ -76,6 +80,24 @@ Detect()
 }
 
 
+static int
+Scan(const char *root)
+{
+	std::vector<Leftover> found = ScanForLeftovers(root);
+	if (found.empty()) {
+		printf("Nothing found: no earlier driver, no Quasar.\n");
+		return kExitNotInstalled;
+	}
+	bool installed = false;
+	for (const Leftover &l : found) {
+		printf("%-22s %s\n    %s; %s\n", LeftoverKindName(l.kind),
+			l.path.c_str(), l.detail.c_str(), LeftoverActionName(l.action));
+		installed |= l.kind == LeftoverKind::InstalledQuasar;
+	}
+	return installed ? kExitOk : kExitNotInstalled;
+}
+
+
 static void
 Usage(FILE *to)
 {
@@ -83,8 +105,11 @@ Usage(FILE *to)
 		"Quasar Setup, for Quasar, graphics driver for NVIDIA GPUs.\n"
 		"\n"
 		"usage: quasar-setup detect\n"
+		"       quasar-setup scan [--root <folder>]\n"
 		"\n"
 		"  detect   list the NVIDIA GPUs and whether Quasar supports them\n"
+		"  scan     list what earlier drivers left and what Setup would do\n"
+		"           with each; changes nothing (exit 3: Quasar not installed)\n"
 		"\n"
 		"Exit codes: 0 done, 1 failed, 2 no supported GPU, 3 Quasar not\n"
 		"installed, 4 refused, 64 wrong usage.\n"
@@ -99,6 +124,12 @@ main(int argc, char **argv)
 {
 	if (argc == 2 && strcmp(argv[1], "detect") == 0)
 		return Detect();
+	if (argc >= 2 && strcmp(argv[1], "scan") == 0) {
+		if (argc == 2)
+			return Scan("/");
+		if (argc == 4 && strcmp(argv[2], "--root") == 0)
+			return Scan(argv[3]);
+	}
 	if (argc == 2 && (strcmp(argv[1], "--help") == 0
 			|| strcmp(argv[1], "-h") == 0)) {
 		Usage(stdout);
