@@ -158,10 +158,16 @@ R-28.
       `B_GPU_PRESENT_RELEASE_EVENTS`;
     - mailbox flips;
     - `DEVICE_LOST`.
-  - Not offered:
-    - `copy_buffer()` answers `B_NOT_SUPPORTED` (R-26);
-    - flips with sync object descriptors are refused while caps lack
-      `B_GPU_PRESENT_SYNCOBJ`.
+  - Sync object points, caps `B_GPU_PRESENT_SYNCOBJ` when `/dev/syncobj`
+    opens:
+    - the acquire point becomes an eventfd through
+      `DRM_IOCTL_SYNCOBJ_EVENTFD`, and the flip waits on it as on a
+      `wait_fd`; the handle is destroyed right after registering;
+    - the release point is signalled (`SYNCOBJ_SIGNAL` for point 0,
+      `TIMELINE_SIGNAL` otherwise) when the buffer is released, and
+      also when the flip is discarded, refused or the device is lost, so
+      no client waits forever.
+  - Not offered: `copy_buffer()` answers `B_NOT_SUPPORTED` (R-26).
 
   Points for Renga's reading:
   - **Mailbox behind a submitted flip.** NVKMS cannot take a submitted
@@ -173,6 +179,14 @@ R-28.
     the shown buffer gets `BUFFER_RELEASED`.
   - **A flip whose `wait_fd` errors.** It is still flipped, as in v1.
     `DISCARDED` is sent only when NVKMS refuses the flip.
+  - **The eventfd registration keeps the sync object.** Quasar reads it
+    as on Linux (`drm_syncobj_eventfd_ioctl` takes a reference), so the
+    handle can be destroyed right after. Please confirm this for Renga's
+    module, or say if Quasar should keep the handle until the eventfd
+    fires.
+  - **The same buffer flipped again.** The earlier flip's release point
+    is signalled when the newer flip is shown: the newer flip's release
+    now covers the buffer.
 
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)

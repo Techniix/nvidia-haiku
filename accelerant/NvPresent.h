@@ -47,6 +47,11 @@
 // none of it exists and the table says version 1.
 #if B_GPU_PRESENT_VERSION >= 2
 #define NV_PRESENT_V2 1
+// Sync object points in flips (B_GPU_PRESENT_SYNCOBJ), through Renga's
+// syncobj module on /dev/syncobj.
+#if __has_include(<drm/drm_syncobj.h>)
+#define NV_PRESENT_SYNCOBJ 1
+#endif
 #endif
 
 
@@ -109,6 +114,13 @@ private:
 		uint64 size = 0;
 	};
 
+	// A flip's release point: signalled when its buffer is released or the
+	// flip is discarded. handle 0: none.
+	struct ReleasePoint {
+		uint32 handle = 0;	// on fSyncobjFd
+		uint64 point = 0;	// 0: the binary fence
+	};
+
 	struct PlaneState {
 		uint32 shown = 0;		// buffer id on screen, 0 = none
 		uint32 pending = 0;		// buffer id of a flip not yet complete
@@ -126,6 +138,9 @@ private:
 		uint32 pendingSemaphores[2] = {};
 		uint32 shownSemaphores[2] = {};
 		uint64 shownUserData = 0;	// of the flip that showed shown
+		ReleasePoint pendingRelease;
+		ReleasePoint shownRelease;
+		ReleasePoint nextRelease;
 		// Version 2 mailbox: a flip waiting behind one NVKMS already has.
 		// A later mailbox flip replaces it (B_GPU_EVENT_DISCARDED); it
 		// becomes pending when the pending flip completes. next = 0: none.
@@ -164,6 +179,9 @@ private:
 	void DiscardNext(uint32 head, uint32 plane, PlaneState &state);
 	void StartNext(uint32 head, uint32 plane, PlaneState &state);
 	void DeviceLost(status_t error);				// fLock held
+	status_t AcquireFd(int syncobj, uint64 point, int *_fd);	// fLock held
+	status_t TakeRelease(int syncobj, uint64 point, ReleasePoint &release);
+	void SignalRelease(ReleasePoint &release);		// fLock held
 	uint64 Sequence(uint32 head);					// fLock held
 	status_t ArmVblank(uint32 head, bool repeat);	// fLock held
 
@@ -184,6 +202,7 @@ private:
 	bool fHaveNotifiers = false;
 	bool fEventsDeclared = false;
 	bool fDeviceLost = false;	// fLock; every flip fails from then on
+	int fSyncobjFd = -1;		// /dev/syncobj, -1 when it isn't there
 
 	// Event delivery.
 	int fSignalFd = -1;		// eventfd returned by event_fd()

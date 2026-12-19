@@ -25,6 +25,9 @@ extern "C" {
 #include "nvkms-sync.h"
 }
 #include "nvkms-haiku.h"	// NVIDIA_MODESET_DEVICE_NAME
+#ifdef NV_PRESENT_SYNCOBJ
+#include <drm/drm_syncobj.h>	// Renga's syncobj module, Linux's layout
+#endif
 #include "class/cl0073.h"	// NV04_DISPLAY_COMMON
 #include "ctrl/ctrl0073/ctrl0073system.h"	// GET_VBLANK_COUNTER
 
@@ -90,6 +93,14 @@ NvPresent::NvPresent(const Context &context):
 	fEventsDeclared = fContext.kms->Control(NVKMS_IOCTL_DECLARE_EVENT_INTEREST,
 		&params, sizeof(params)) >= 0;
 
+#ifdef NV_PRESENT_SYNCOBJ
+	// Flips' sync object points go through Renga's syncobj module. Without
+	// it caps don't say B_GPU_PRESENT_SYNCOBJ.
+	fSyncobjFd = open("/dev/syncobj", O_RDWR | O_CLOEXEC);
+	if (fSyncobjFd < 0)
+		debug_printf("[!] NvPresent: no /dev/syncobj (%s)\n", strerror(errno));
+#endif
+
 	fSignalFd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 	fWakeFd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 	if (fSignalFd < 0 || fWakeFd < 0) {
@@ -123,6 +134,9 @@ NvPresent::~NvPresent()
 		close(fSignalFd);
 	if (fWakeFd >= 0)
 		close(fWakeFd);
+	// Closing it drops the handles of release points still held.
+	if (fSyncobjFd >= 0)
+		close(fSyncobjFd);
 
 	// Surfaces unregister themselves (NvKmsSurface). Planes showing an
 	// imported buffer are left as they are: the accelerant is going away,
@@ -274,9 +288,12 @@ NvPresent::GetCaps(uint32 head, gpu_present_caps *caps)
 		caps->flags |= B_GPU_PRESENT_SEMAPHORES;
 #ifdef NV_PRESENT_V2
 	// Version 2: release and discard events and mailbox flips. Not
-	// B_GPU_PRESENT_COPY (copy_buffer() needs R-26 or R-5) and not
-	// B_GPU_PRESENT_SYNCOBJ (sync object points: not yet).
+	// B_GPU_PRESENT_COPY: copy_buffer() needs R-26 or R-5.
 	caps->flags |= B_GPU_PRESENT_RELEASE_EVENTS;
+#endif
+#ifdef NV_PRESENT_SYNCOBJ
+	if (fSyncobjFd >= 0)
+		caps->flags |= B_GPU_PRESENT_SYNCOBJ;
 #endif
 	for (uint32 layer = 1; layer < caps->planes_per_head; layer++) {
 		if (info.layerCaps[layer].supportsWindowMode) {
@@ -502,6 +519,11 @@ NvPresent::PromoteFlip(uint32 head, uint32 plane, PlaneState &state)
 #endif
 		DropBufferUse(state.shown);
 	}
+	// The earlier flip's release point: its buffer has left the screen, or
+	// (the same buffer flipped again) is now the newer flip's to release.
+	SignalRelease(state.shownRelease);
+	state.shownRelease = state.pendingRelease;
+	state.pendingRelease = {};
 	state.shown = state.pending;
 	state.shownUserData = state.pendingUserData;
 	state.pending = 0;
@@ -561,6 +583,7 @@ NvPresent::DiscardPending(uint32 head, uint32 plane, PlaneState &state)
 	DropBufferUse(state.pending);
 	state.pending = 0;
 	DropSemaphores(state.pendingSemaphores);
+	SignalRelease(state.pendingRelease);
 }
 
 
@@ -584,6 +607,7 @@ NvPresent::DiscardNext(uint32 head, uint32 plane, PlaneState &state)
 	DropBufferUse(state.next);
 	state.next = 0;
 	DropSemaphores(state.nextSemaphores);
+	SignalRelease(state.nextRelease);
 }
 
 
@@ -602,6 +626,8 @@ NvPresent::StartNext(uint32 head, uint32 plane, PlaneState &state)
 		state.nextSemaphores[i] = 0;
 	}
 	state.next = 0;
+	state.pendingRelease = state.nextRelease;
+	state.nextRelease = {};
 	gpu_flip_params params = state.nextParams;
 	if (state.nextWaitFd >= 0) {
 		state.waitFd = state.nextWaitFd;
@@ -642,6 +668,10 @@ NvPresent::DeviceLost(status_t error)
 			close(state.waitFd);
 		if (state.nextWaitFd >= 0)
 			close(state.nextWaitFd);
+		// Nothing will read these buffers again.
+		SignalRelease(state.shownRelease);
+		SignalRelease(state.pendingRelease);
+		SignalRelease(state.nextRelease);
 		state = PlaneState {};
 	}
 	// The buffers stay registered (unregistering them now would talk to a
@@ -651,6 +681,113 @@ NvPresent::DeviceLost(status_t error)
 		it.second.useCount = 0;
 	if (fSignalFd >= 0)
 		Signal();
+}
+
+
+// A descriptor readable once `point` of the sync object `syncobj` (a
+// descriptor of the caller's) has signalled: an eventfd the syncobj module
+// writes (DRM_IOCTL_SYNCOBJ_EVENTFD), which the flip then waits on like a
+// wait_fd. Point 0 is the binary fence. A point without a fence yet is
+// waited for until one is attached and signals, as on Linux. fLock held.
+status_t
+NvPresent::AcquireFd(int syncobj, uint64 point, int *_fd)
+{
+#ifdef NV_PRESENT_SYNCOBJ
+	if (fSyncobjFd < 0)
+		return B_NOT_SUPPORTED;
+	drm_syncobj_handle handle {};
+	handle.fd = syncobj;
+	if (ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle,
+			sizeof(handle)) != 0)
+		return errno;
+	int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+	status_t status = fd >= 0 ? B_OK : errno;
+	if (status == B_OK) {
+		drm_syncobj_eventfd wait {};
+		wait.handle = handle.handle;
+		wait.point = point;
+		wait.fd = fd;
+		if (ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_EVENTFD, &wait,
+				sizeof(wait)) != 0) {
+			status = errno;
+			close(fd);
+		}
+	}
+	// The registration holds the sync object, as on Linux (UNVERIFIED in
+	// Renga's module: its test registers and destroys the same way).
+	drm_syncobj_destroy destroy {};
+	destroy.handle = handle.handle;
+	ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_DESTROY, &destroy, sizeof(destroy));
+	if (status == B_OK)
+		*_fd = fd;
+	return status;
+#else
+	(void)syncobj;
+	(void)point;
+	(void)_fd;
+	return B_NOT_SUPPORTED;
+#endif
+}
+
+
+// Keep a handle to a flip's release sync object until SignalRelease().
+status_t
+NvPresent::TakeRelease(int syncobj, uint64 point, ReleasePoint &release)
+{
+#ifdef NV_PRESENT_SYNCOBJ
+	if (fSyncobjFd < 0)
+		return B_NOT_SUPPORTED;
+	drm_syncobj_handle handle {};
+	handle.fd = syncobj;
+	if (ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE, &handle,
+			sizeof(handle)) != 0)
+		return errno;
+	release.handle = handle.handle;
+	release.point = point;
+	return B_OK;
+#else
+	(void)syncobj;
+	(void)point;
+	(void)release;
+	return B_NOT_SUPPORTED;
+#endif
+}
+
+
+// Signal a flip's release point (its buffer is no longer read, or the flip
+// was never shown) and drop the handle. fLock held.
+void
+NvPresent::SignalRelease(ReleasePoint &release)
+{
+#ifdef NV_PRESENT_SYNCOBJ
+	if (release.handle == 0)
+		return;
+	uint32_t handle = release.handle;
+	uint64_t point = release.point;
+	int result;
+	if (point == 0) {
+		drm_syncobj_array signal {};
+		signal.handles = (uint64_t)(uintptr_t)&handle;
+		signal.count_handles = 1;
+		result = ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_SIGNAL, &signal,
+			sizeof(signal));
+	} else {
+		drm_syncobj_timeline_array signal {};
+		signal.handles = (uint64_t)(uintptr_t)&handle;
+		signal.points = (uint64_t)(uintptr_t)&point;
+		signal.count_handles = 1;
+		result = ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL, &signal,
+			sizeof(signal));
+	}
+	if (result != 0) {
+		debug_printf("[!] NvPresent: release point %" B_PRIu64 " not "
+			"signalled (%s)\n", point, strerror(errno));
+	}
+	drm_syncobj_destroy destroy {};
+	destroy.handle = handle;
+	ioctl(fSyncobjFd, DRM_IOCTL_SYNCOBJ_DESTROY, &destroy, sizeof(destroy));
+#endif
+	release = {};
 }
 
 
@@ -775,8 +912,15 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 	uint32 knownFlags = B_GPU_FLIP_VSYNC | B_GPU_FLIP_ASYNC | B_GPU_FLIP_VRR;
 #ifdef NV_PRESENT_V2
 	knownFlags |= B_GPU_FLIP_MAILBOX;
-	// Sync object points are not offered (no B_GPU_PRESENT_SYNCOBJ yet).
-	if (params->acquire_syncobj != -1 || params->release_syncobj != -1)
+	if (params->acquire_syncobj < -1 || params->release_syncobj < -1)
+		return B_BAD_VALUE;
+	// Sync object points only when caps say B_GPU_PRESENT_SYNCOBJ.
+	if ((params->acquire_syncobj >= 0 || params->release_syncobj >= 0)
+		&& fSyncobjFd < 0)
+		return B_BAD_VALUE;
+	// One way of waiting (GpuPresent.h).
+	if (params->acquire_syncobj >= 0
+		&& (params->wait_fd >= 0 || params->acquire.buffer >= 0))
 		return B_BAD_VALUE;
 #endif
 	if ((params->flags & ~knownFlags) != 0
@@ -815,7 +959,44 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 #ifdef NV_PRESENT_V2
 	mailbox = (params->flags & B_GPU_FLIP_MAILBOX) != 0;
 #endif
-	if (state->pending != 0 && mailbox) {
+	if (state->pending != 0 && !mailbox)
+		return B_BUSY;	// one flip in flight per plane, as with KMS
+
+	// What the flip waits for, as a descriptor of ours: the caller's
+	// wait_fd duplicated (ours stays valid however the caller uses its
+	// own), or (version 2) an eventfd for the acquire point. And the
+	// release point's handle.
+	int waitFd = -1;
+	ReleasePoint release;
+	if (params->wait_fd >= 0) {
+		waitFd = fcntl(params->wait_fd, F_DUPFD_CLOEXEC, 0);
+		if (waitFd < 0)
+			return errno;
+	}
+#ifdef NV_PRESENT_V2
+	if (params->acquire_syncobj >= 0) {
+		status_t status = AcquireFd(params->acquire_syncobj,
+			params->acquire_point, &waitFd);
+		if (status != B_OK)
+			return status;
+	}
+	if (params->release_syncobj >= 0) {
+		status_t status = TakeRelease(params->release_syncobj,
+			params->release_point, release);
+		if (status != B_OK) {
+			if (waitFd >= 0)
+				close(waitFd);
+			return status;
+		}
+	}
+#endif
+	if (waitFd >= 0 && !fThread.joinable()) {
+		close(waitFd);
+		SignalRelease(release);
+		return B_NO_INIT;
+	}
+
+	if (state->pending != 0) {
 		if (state->waitFd >= 0) {
 			// Still waiting for rendering, so not with NVKMS: replace it.
 			DiscardPending(head, plane, *state);
@@ -823,46 +1004,33 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 		} else {
 			// NVKMS has it and cannot take it back: this one waits behind
 			// it, replacing any flip already waiting there.
-			int fd = -1;
-			if (params->wait_fd >= 0) {
-				fd = fcntl(params->wait_fd, F_DUPFD_CLOEXEC, 0);
-				if (fd < 0)
-					return errno;
-			}
 			DiscardNext(head, plane, *state);
 			it->second.useCount++;
 			state->next = id;
 			state->nextUserData = params->user_data;
 			state->nextParams = *params;
 			state->nextParams.wait_fd = -1;
-			state->nextWaitFd = fd;
+			state->nextWaitFd = waitFd;
+			state->nextRelease = release;
 			TakeSemaphores(state->nextSemaphores, *params);
 			Signal();	// for the DISCARDED event, if there was one
 			return B_OK;
 		}
 	}
-	if (state->pending != 0)
-		return B_BUSY;	// one flip in flight per plane, as with KMS
-
-	if (params->wait_fd >= 0) {
+	if (waitFd >= 0) {
 		// Wait for rendering in the helper thread, not here: app_server
-		// calls flip() from its own event loop and must not block. Our
-		// duplicate keeps the descriptor valid however the caller uses its
-		// own. NVKMS cannot wait on a descriptor itself (its flips take
-		// semaphores in GPU memory, not files), so the flip goes to NVKMS
-		// once the descriptor is readable. That costs one helper-thread
-		// wakeup of latency, and is the open point "flips waiting on
-		// wait_fd" of R-1: to be measured on the RTX 5070.
-		if (!fThread.joinable())
-			return B_NO_INIT;
-		int fd = fcntl(params->wait_fd, F_DUPFD_CLOEXEC, 0);
-		if (fd < 0)
-			return errno;
+		// calls flip() from its own event loop and must not block. NVKMS
+		// cannot wait on a descriptor itself (its flips take semaphores in
+		// GPU memory, not files), so the flip goes to NVKMS once the
+		// descriptor is readable. That costs one helper-thread wakeup of
+		// latency, and is the open point "flips waiting on wait_fd" of
+		// R-1: to be measured on the RTX 5070.
 		it->second.useCount++;
 		state->pending = id;
 		state->pendingUserData = params->user_data;
+		state->pendingRelease = release;
 		TakeSemaphores(state->pendingSemaphores, *params);
-		state->waitFd = fd;
+		state->waitFd = waitFd;
 		state->waitParams = *params;
 		state->waitParams.wait_fd = -1;
 		Wake();
@@ -872,12 +1040,16 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 	it->second.useCount++;
 	state->pending = id;
 	state->pendingUserData = params->user_data;
+	state->pendingRelease = release;
 	TakeSemaphores(state->pendingSemaphores, *params);
 	status_t status = StartFlip(head, plane, *state, *params);
-	if (status != B_OK) {
+	if (status != B_OK && state->pending == id) {
+		// Refused: the caller gets the error; its release point is
+		// signalled so nothing waits on it.
 		state->pending = 0;
 		DropBufferUse(id);
 		DropSemaphores(state->pendingSemaphores);
+		SignalRelease(state->pendingRelease);
 	}
 	return status;
 }
@@ -958,6 +1130,7 @@ NvPresent::DisablePlane(uint32 head, uint32 plane)
 #endif
 		DropBufferUse(state->shown);
 	}
+	SignalRelease(state->shownRelease);
 	state->shown = 0;
 	DropSemaphores(state->shownSemaphores);
 	Signal();
