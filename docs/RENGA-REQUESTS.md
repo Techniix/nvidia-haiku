@@ -151,6 +151,28 @@ R-28.
   - `gpu_surface_present()` takes no `wait_fd` here; the WSI waits for the
     blit itself, in its present thread, so the application's thread never
     waits.
+- **GpuPresent v2 in Quasar's accelerant (2026-12-19), for step 3b and
+  later.**
+  - Built against `GpuPresent.h` v2 (`11faf6279d`):
+    - release events: `BUFFER_RELEASED` and `DISCARDED`, with caps
+      `B_GPU_PRESENT_RELEASE_EVENTS`;
+    - mailbox flips;
+    - `DEVICE_LOST`.
+  - Not offered:
+    - `copy_buffer()` answers `B_NOT_SUPPORTED` (R-26);
+    - flips with sync object descriptors are refused while caps lack
+      `B_GPU_PRESENT_SYNCOBJ`.
+
+  Points for Renga's reading:
+  - **Mailbox behind a submitted flip.** NVKMS cannot take a submitted
+    flip back. A mailbox flip that arrives while one is with NVKMS waits
+    in one slot behind it, which later mailbox flips replace (each
+    replaced one gets `DISCARDED`). It goes out when the submitted flip
+    completes.
+  - **Disabling a plane.** The flips not yet shown get `DISCARDED`, and
+    the shown buffer gets `BUFFER_RELEASED`.
+  - **A flip whose `wait_fd` errors.** It is still flipped, as in v1.
+    `DISCARDED` is sent only when NVKMS refuses the flip.
 
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)

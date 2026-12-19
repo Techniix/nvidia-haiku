@@ -114,6 +114,8 @@ NvPresent::~NvPresent()
 	for (auto &it : fPlanes) {
 		if (it.second.waitFd >= 0)
 			close(it.second.waitFd);
+		if (it.second.nextWaitFd >= 0)
+			close(it.second.nextWaitFd);
 	}
 	for (const PendingVblank &pending : fPendingVblanks)
 		close(pending.fd);
@@ -270,6 +272,12 @@ NvPresent::GetCaps(uint32 head, gpu_present_caps *caps)
 	// notifiers, so they are there whenever the notifiers are.
 	if (fHaveNotifiers)
 		caps->flags |= B_GPU_PRESENT_SEMAPHORES;
+#ifdef NV_PRESENT_V2
+	// Version 2: release and discard events and mailbox flips. Not
+	// B_GPU_PRESENT_COPY (copy_buffer() needs R-26 or R-5) and not
+	// B_GPU_PRESENT_SYNCOBJ (sync object points: not yet).
+	caps->flags |= B_GPU_PRESENT_RELEASE_EVENTS;
+#endif
 	for (uint32 layer = 1; layer < caps->planes_per_head; layer++) {
 		if (info.layerCaps[layer].supportsWindowMode) {
 			caps->flags |= B_GPU_PRESENT_SCALING;
@@ -288,6 +296,11 @@ NvPresent::ImportBuffer(const gpu_buffer_desc *desc, uint32 *_id)
 		|| desc->width == 0 || desc->height == 0
 		|| desc->width > 0xffff || desc->height > 0xffff)
 		return B_BAD_VALUE;
+	{
+		std::lock_guard<std::mutex> lock(fLock);
+		if (fDeviceLost)
+			return B_DEV_NOT_READY;
+	}
 	if (desc->format == B_NO_COLOR_SPACE)
 		return ImportSemaphoreBuffer(desc, _id);
 
@@ -448,15 +461,15 @@ NvPresent::CheckSemaphore(const gpu_semaphore &semaphore) const
 
 // Keep a flip's semaphore buffers while the display may use them. fLock held.
 void
-NvPresent::TakeSemaphores(PlaneState &state, const gpu_flip_params &params)
+NvPresent::TakeSemaphores(uint32 (&ids)[2], const gpu_flip_params &params)
 {
 	const gpu_semaphore *semaphores[2] = { &params.acquire, &params.release };
 	for (int i = 0; i < 2; i++) {
-		state.pendingSemaphores[i] = 0;
+		ids[i] = 0;
 		if (semaphores[i]->buffer >= 0) {
 			uint32 id = (uint32)semaphores[i]->buffer;
 			fBuffers[id].useCount++;
-			state.pendingSemaphores[i] = id;
+			ids[i] = id;
 		}
 	}
 }
@@ -474,19 +487,170 @@ NvPresent::DropSemaphores(uint32 (&ids)[2])
 
 
 // The pending flip is on screen: its buffer and semaphores become the shown
-// ones, and the previous ones are no longer read. fLock held.
+// ones, and the previous ones are no longer read (version 2:
+// B_GPU_EVENT_BUFFER_RELEASED). A mailbox flip waiting behind it goes next.
+// The caller has queued the flip's B_GPU_EVENT_FLIP_COMPLETE. fLock held.
 void
-NvPresent::PromoteFlip(PlaneState &state)
+NvPresent::PromoteFlip(uint32 head, uint32 plane, PlaneState &state)
 {
-	if (state.shown != 0)
+	if (state.shown != 0) {
+#ifdef NV_PRESENT_V2
+		if (state.shown != state.pending) {
+			PushBufferEvent(B_GPU_EVENT_BUFFER_RELEASED, head, plane,
+				state.shown, state.shownUserData);
+		}
+#endif
 		DropBufferUse(state.shown);
+	}
 	state.shown = state.pending;
+	state.shownUserData = state.pendingUserData;
 	state.pending = 0;
 	DropSemaphores(state.shownSemaphores);
 	for (int i = 0; i < 2; i++) {
 		state.shownSemaphores[i] = state.pendingSemaphores[i];
 		state.pendingSemaphores[i] = 0;
 	}
+	StartNext(head, plane, state);
+}
+
+
+// An event about one buffer of a plane: version 2's BUFFER_RELEASED and
+// DISCARDED. fLock held; the caller signals.
+void
+NvPresent::PushBufferEvent(uint32 type, uint32 head, uint32 plane,
+	uint32 buffer, uint64 userData)
+{
+	gpu_present_event event {};
+	event.type = type;
+	event.head = fContext.outputOf(head);
+	event.plane = plane;
+	event.user_data = userData;
+	event.time = system_time();
+	event.sequence = Sequence(head);
+#ifdef NV_PRESENT_V2
+	event.buffer = buffer;
+#else
+	(void)buffer;
+#endif
+	fEvents.push_back(event);
+}
+
+
+// Drop the pending flip before it is shown: one still waiting for its
+// wait_fd, or (DisablePlane) one NVKMS has. Version 2 reports it
+// discarded; version 1 drops it silently, as before. fLock held.
+void
+NvPresent::DiscardPending(uint32 head, uint32 plane, PlaneState &state)
+{
+	if (state.pending == 0)
+		return;
+	if (state.waitFd >= 0) {
+		// The helper thread may be polling it; it re-checks the plane under
+		// fLock before using what it polled.
+		close(state.waitFd);
+		state.waitFd = -1;
+		Wake();
+	}
+#ifdef NV_PRESENT_V2
+	PushBufferEvent(B_GPU_EVENT_DISCARDED, head, plane, state.pending,
+		state.pendingUserData);
+#else
+	(void)head;
+	(void)plane;
+#endif
+	DropBufferUse(state.pending);
+	state.pending = 0;
+	DropSemaphores(state.pendingSemaphores);
+}
+
+
+// Drop the mailbox flip waiting behind the pending one. fLock held.
+void
+NvPresent::DiscardNext(uint32 head, uint32 plane, PlaneState &state)
+{
+	if (state.next == 0)
+		return;
+	if (state.nextWaitFd >= 0) {
+		close(state.nextWaitFd);	// never polled: only waitFd is
+		state.nextWaitFd = -1;
+	}
+#ifdef NV_PRESENT_V2
+	PushBufferEvent(B_GPU_EVENT_DISCARDED, head, plane, state.next,
+		state.nextUserData);
+#else
+	(void)head;
+	(void)plane;
+#endif
+	DropBufferUse(state.next);
+	state.next = 0;
+	DropSemaphores(state.nextSemaphores);
+}
+
+
+// The pending flip completed: the mailbox flip behind it becomes pending,
+// waiting for its wait_fd in the helper thread or going to NVKMS now. One
+// that NVKMS refuses is discarded. fLock held.
+void
+NvPresent::StartNext(uint32 head, uint32 plane, PlaneState &state)
+{
+	if (state.next == 0 || state.pending != 0)
+		return;
+	state.pending = state.next;
+	state.pendingUserData = state.nextUserData;
+	for (int i = 0; i < 2; i++) {
+		state.pendingSemaphores[i] = state.nextSemaphores[i];
+		state.nextSemaphores[i] = 0;
+	}
+	state.next = 0;
+	gpu_flip_params params = state.nextParams;
+	if (state.nextWaitFd >= 0) {
+		state.waitFd = state.nextWaitFd;
+		state.nextWaitFd = -1;
+		state.waitParams = params;
+		Wake();
+		return;
+	}
+	if (StartFlip(head, plane, state, params) != B_OK) {
+		debug_printf("[!] NvPresent: mailbox flip on head %" B_PRIu32
+			" plane %" B_PRIu32 " failed\n", head, plane);
+		DiscardPending(head, plane, state);
+	}
+}
+
+
+// The GPU is gone: every flip, pending or waiting, is discarded and every
+// buffer id stops being valid (version 2: B_GPU_EVENT_DEVICE_LOST).
+// UNVERIFIED on hardware: what Quasar's kernel reports on the modeset
+// descriptor when RM loses the GPU. fLock held.
+void
+NvPresent::DeviceLost(status_t error)
+{
+	if (fDeviceLost)
+		return;
+	fDeviceLost = true;
+	debug_printf("[!] NvPresent: device lost (%s)\n", strerror(error));
+#ifdef NV_PRESENT_V2
+	gpu_present_event event {};
+	event.type = B_GPU_EVENT_DEVICE_LOST;
+	event.time = system_time();
+	event.error = error;
+	fEvents.push_back(event);
+#endif
+	for (auto &it : fPlanes) {
+		PlaneState &state = it.second;
+		if (state.waitFd >= 0)
+			close(state.waitFd);
+		if (state.nextWaitFd >= 0)
+			close(state.nextWaitFd);
+		state = PlaneState {};
+	}
+	// The buffers stay registered (unregistering them now would talk to a
+	// device that is gone); none is in use any more, so release_buffer()
+	// frees each, and the destructor the rest.
+	for (auto &it : fBuffers)
+		it.second.useCount = 0;
+	if (fSignalFd >= 0)
+		Signal();
 }
 
 
@@ -608,8 +772,14 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 {
 	if (params == nullptr || params->wait_fd < -1)
 		return B_BAD_VALUE;
-	if ((params->flags & ~(B_GPU_FLIP_VSYNC | B_GPU_FLIP_ASYNC
-			| B_GPU_FLIP_VRR)) != 0
+	uint32 knownFlags = B_GPU_FLIP_VSYNC | B_GPU_FLIP_ASYNC | B_GPU_FLIP_VRR;
+#ifdef NV_PRESENT_V2
+	knownFlags |= B_GPU_FLIP_MAILBOX;
+	// Sync object points are not offered (no B_GPU_PRESENT_SYNCOBJ yet).
+	if (params->acquire_syncobj != -1 || params->release_syncobj != -1)
+		return B_BAD_VALUE;
+#endif
+	if ((params->flags & ~knownFlags) != 0
 		|| ((params->flags & B_GPU_FLIP_VSYNC) != 0
 			&& (params->flags & B_GPU_FLIP_ASYNC) != 0))
 		return B_BAD_VALUE;
@@ -625,6 +795,8 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 		return B_BAD_VALUE;	// one way of waiting, not both (GpuPresent.h)
 
 	std::lock_guard<std::mutex> lock(fLock);
+	if (fDeviceLost)
+		return B_DEV_NOT_READY;
 	PlaneState *state = Plane(head, plane);
 	if (state == nullptr)
 		return B_BAD_VALUE;
@@ -639,6 +811,36 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 		&& params->acquire.buffer != params->release.buffer
 		&& !fContext.kmsDev->Info().supportsIndependentAcqRelSemaphore)
 		return B_BAD_VALUE;
+	bool mailbox = false;
+#ifdef NV_PRESENT_V2
+	mailbox = (params->flags & B_GPU_FLIP_MAILBOX) != 0;
+#endif
+	if (state->pending != 0 && mailbox) {
+		if (state->waitFd >= 0) {
+			// Still waiting for rendering, so not with NVKMS: replace it.
+			DiscardPending(head, plane, *state);
+			Signal();
+		} else {
+			// NVKMS has it and cannot take it back: this one waits behind
+			// it, replacing any flip already waiting there.
+			int fd = -1;
+			if (params->wait_fd >= 0) {
+				fd = fcntl(params->wait_fd, F_DUPFD_CLOEXEC, 0);
+				if (fd < 0)
+					return errno;
+			}
+			DiscardNext(head, plane, *state);
+			it->second.useCount++;
+			state->next = id;
+			state->nextUserData = params->user_data;
+			state->nextParams = *params;
+			state->nextParams.wait_fd = -1;
+			state->nextWaitFd = fd;
+			TakeSemaphores(state->nextSemaphores, *params);
+			Signal();	// for the DISCARDED event, if there was one
+			return B_OK;
+		}
+	}
 	if (state->pending != 0)
 		return B_BUSY;	// one flip in flight per plane, as with KMS
 
@@ -659,7 +861,7 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 		it->second.useCount++;
 		state->pending = id;
 		state->pendingUserData = params->user_data;
-		TakeSemaphores(*state, *params);
+		TakeSemaphores(state->pendingSemaphores, *params);
 		state->waitFd = fd;
 		state->waitParams = *params;
 		state->waitParams.wait_fd = -1;
@@ -670,7 +872,7 @@ NvPresent::Flip(uint32 head, uint32 plane, uint32 id,
 	it->second.useCount++;
 	state->pending = id;
 	state->pendingUserData = params->user_data;
-	TakeSemaphores(*state, *params);
+	TakeSemaphores(state->pendingSemaphores, *params);
 	status_t status = StartFlip(head, plane, *state, *params);
 	if (status != B_OK) {
 		state->pending = 0;
@@ -724,7 +926,7 @@ NvPresent::CompleteFlipNow(uint32 head, uint32 plane, PlaneState &state,
 	event.time = system_time();
 	event.sequence = Sequence(head);
 	fEvents.push_back(event);
-	PromoteFlip(state);
+	PromoteFlip(head, plane, state);
 	if (fSignalFd >= 0)
 		Signal();
 }
@@ -737,15 +939,6 @@ NvPresent::DisablePlane(uint32 head, uint32 plane)
 	PlaneState *state = Plane(head, plane);
 	if (state == nullptr || plane == NVKMS_MAIN_LAYER)
 		return B_BAD_VALUE;	// the main layer always shows a framebuffer
-	if (state->waitFd >= 0) {
-		// A flip still waiting for rendering is dropped without an event:
-		// the caller disabled the plane, so nothing will be shown. The
-		// helper thread may be polling this descriptor; it re-checks the
-		// plane under fLock before using what it polled.
-		close(state->waitFd);
-		state->waitFd = -1;
-		Wake();
-	}
 	status_t status = SubmitFlip(head, plane, 0, nullptr, false, 0);
 	if (status != B_OK)
 		return status;
@@ -753,14 +946,21 @@ NvPresent::DisablePlane(uint32 head, uint32 plane)
 	// the old buffer until then; NVKMS keeps a reference to the registered
 	// surface while it is in use, so unregistering now is safe.
 	// UNVERIFIED on hardware.
-	if (state->shown != 0)
+	// Flips not shown yet are dropped (version 2: DISCARDED; version 1
+	// without an event, as the caller disabled the plane); a completion
+	// NVKMS still reports for one finds no pending flip and is ignored.
+	DiscardNext(head, plane, *state);
+	DiscardPending(head, plane, *state);
+	if (state->shown != 0) {
+#ifdef NV_PRESENT_V2
+		PushBufferEvent(B_GPU_EVENT_BUFFER_RELEASED, head, plane,
+			state->shown, state->shownUserData);
+#endif
 		DropBufferUse(state->shown);
-	if (state->pending != 0)
-		DropBufferUse(state->pending);
+	}
 	state->shown = 0;
-	state->pending = 0;
 	DropSemaphores(state->shownSemaphores);
-	DropSemaphores(state->pendingSemaphores);
+	Signal();
 	return B_OK;
 }
 
@@ -890,6 +1090,13 @@ NvPresent::EventThread()
 
 		bool signal = false;
 		std::lock_guard<std::mutex> lock(fLock);
+		if ((fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) != 0
+			&& (fds[0].revents & POLLIN) == 0) {
+			// The modeset descriptor broke: the GPU is gone. Stop here,
+			// since polling it again would only spin.
+			DeviceLost(B_DEV_NOT_READY);
+			return;
+		}
 		if ((fds[0].revents & POLLIN) != 0) {
 			size_t before = fEvents.size();
 			DrainKmsEvents();
@@ -965,6 +1172,13 @@ NvPresent::EventThread()
 				debug_printf("[!] NvPresent: deferred flip on head %" B_PRIu32
 					" plane %" B_PRIu32 " failed\n", waiting[i].head,
 					waiting[i].plane);
+#ifdef NV_PRESENT_V2
+				// Version 2 has an event for a flip that was never shown.
+				DiscardPending(waiting[i].head, waiting[i].plane, *state);
+				StartNext(waiting[i].head, waiting[i].plane, *state);
+				signal = true;
+				continue;
+#endif
 				gpu_present_event done {};
 				done.type = B_GPU_EVENT_FLIP_COMPLETE;
 				done.head = fContext.outputOf(waiting[i].head);
@@ -1032,7 +1246,7 @@ NvPresent::DrainKmsEvents()
 		done.sequence = Sequence(head);
 		fEvents.push_back(done);
 
-		PromoteFlip(*state);
+		PromoteFlip(head, plane, *state);
 	}
 }
 
@@ -1204,6 +1418,18 @@ hook_export_scanout(uint32 head, gpu_buffer_desc *desc)
 }
 
 
+#ifdef NV_PRESENT_V2
+// The GPU writes into an area of app_server's only with R-5's pinning; R-26
+// asks for a target the driver allocates. Until then caps never say
+// B_GPU_PRESENT_COPY.
+static status_t
+hook_copy_buffer(uint32, uint32, const gpu_copy_params *)
+{
+	return B_NOT_SUPPORTED;
+}
+#endif
+
+
 const gpu_present_hooks *
 NvPresent::Hooks()
 {
@@ -1221,6 +1447,9 @@ NvPresent::Hooks()
 		.event_fd = hook_event_fd,
 		.next_event = hook_next_event,
 		.export_scanout = hook_export_scanout,
+#ifdef NV_PRESENT_V2
+		.copy_buffer = hook_copy_buffer,
+#endif
 	};
 	return &sHooks;
 }

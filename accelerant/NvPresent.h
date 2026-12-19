@@ -42,6 +42,14 @@
 #include "VblankSequence.h"
 
 
+// GpuPresent version 2 (Renga's GPU item step 1): release and discard
+// events, mailbox flips, device lost. Built against a version 1 header,
+// none of it exists and the table says version 1.
+#if B_GPU_PRESENT_VERSION >= 2
+#define NV_PRESENT_V2 1
+#endif
+
+
 class NvPresent {
 public:
 	// What the presenter needs from the accelerant. scanoutMemory returns
@@ -117,6 +125,15 @@ private:
 		// so it lives until the flip after it completes. 0 = none.
 		uint32 pendingSemaphores[2] = {};
 		uint32 shownSemaphores[2] = {};
+		uint64 shownUserData = 0;	// of the flip that showed shown
+		// Version 2 mailbox: a flip waiting behind one NVKMS already has.
+		// A later mailbox flip replaces it (B_GPU_EVENT_DISCARDED); it
+		// becomes pending when the pending flip completes. next = 0: none.
+		uint32 next = 0;
+		uint64 nextUserData = 0;
+		gpu_flip_params nextParams {};
+		int nextWaitFd = -1;		// our duplicate of its wait_fd
+		uint32 nextSemaphores[2] = {};
 	};
 
 	void SetUpNotifiers();
@@ -137,9 +154,16 @@ private:
 		uint64 userData);	// fLock held
 	status_t ImportSemaphoreBuffer(const gpu_buffer_desc *desc, uint32 *_id);
 	status_t CheckSemaphore(const gpu_semaphore &semaphore) const;	// fLock held
-	void TakeSemaphores(PlaneState &state, const gpu_flip_params &params);
+	void TakeSemaphores(uint32 (&ids)[2], const gpu_flip_params &params);
 	void DropSemaphores(uint32 (&ids)[2]);			// fLock held
-	void PromoteFlip(PlaneState &state);			// fLock held
+	void PromoteFlip(uint32 head, uint32 plane, PlaneState &state);
+		// fLock held
+	void PushBufferEvent(uint32 type, uint32 head, uint32 plane,
+		uint32 buffer, uint64 userData);			// fLock held
+	void DiscardPending(uint32 head, uint32 plane, PlaneState &state);
+	void DiscardNext(uint32 head, uint32 plane, PlaneState &state);
+	void StartNext(uint32 head, uint32 plane, PlaneState &state);
+	void DeviceLost(status_t error);				// fLock held
 	uint64 Sequence(uint32 head);					// fLock held
 	status_t ArmVblank(uint32 head, bool repeat);	// fLock held
 
@@ -159,6 +183,7 @@ private:
 	enum NvKmsNIsoFormat fNotifierFormat {};
 	bool fHaveNotifiers = false;
 	bool fEventsDeclared = false;
+	bool fDeviceLost = false;	// fLock; every flip fails from then on
 
 	// Event delivery.
 	int fSignalFd = -1;		// eventfd returned by event_fd()
