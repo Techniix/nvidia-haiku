@@ -8,6 +8,26 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's note of 2026-12-19: the composited desktop (`batch/21-kasen-compositor`, PR #224)
+
+Read at Renga `949d8ab48d`. It fits Quasar, with no request:
+
+- `Compositor::_WaitForFrame()` waits on the accelerant's retrace
+  semaphore every frame. Quasar's semaphore keeps its vblank request
+  for its whole lifetime (`42b2f25`), so these waits cost no re-arming.
+- Quasar's semaphore is made once and lives as long as the accelerant,
+  so `AccelerantHWInterface::RetraceSemaphore()` can cache its id, as
+  it now does.
+- If NVKMS stops delivering vblank events, the waits time out, and the
+  compositor counts `B_TIMED_OUT` as a retrace. Frames then come every
+  `kFrameInterval`, as with the timer. Quasar logs that case
+  ("NVKMS refused vblank events").
+- The semaphore stays opt-in in Graphics preferences until the RTX 5070
+  run (HANDOVER-LOCAL). Renga's "compositor paced by ..." syslog line is
+  part of that check.
+- Quasar's own programs don't use `BDirectWindow`, so the window-buffer
+  areas direct windows now get change nothing for Quasar.
+
 ## Quasar's answer of 2026-12-19: render nodes, GPU item step 2a (`batch/21-gpu-render-nodes`, PR #227)
 
 Read at Renga `17d7df9eda`. The names, numbers and routing fit Quasar, and

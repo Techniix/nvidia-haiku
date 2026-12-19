@@ -239,6 +239,14 @@ QEMU could check is in each commit. On the next hardware run,
     (within 10 %) with at most 5 waits timed out. So for this check, run
     once more after turning the switch on. In the build VM only the skip
     was run (QEMU's driver has no retrace semaphore).
+  - Renga's composited desktop (Kasen phase 2, `batch/21-kasen-compositor`,
+    PR #224, not merged on 2026-12-19) waits on the same semaphore once
+    per frame, through `WaitForRetrace()`. It builds the frame, waits for
+    the retrace and copies; without the semaphore it paces by a timer. On
+    an image with that batch, the syslog says "app_server: compositor
+    paced by the vertical retrace" with the switch on, and "... by a
+    timer" with it off. Whether the switch should default to on is decided
+    after this run.
 
 ## Open requests to Renga
 
