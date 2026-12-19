@@ -80,6 +80,17 @@ software.
   (`NvMultiHead::SetGamma`, any ramp size), but there is no public call
   for it until Renga adds one to `MultiHead.h` (R-11, batch 20).
   Applications have nothing to change before then.
+- **Vertical retrace** (`BScreen::WaitForRetrace`, which games, emulators
+  and `BWindowScreen` programs use to time their drawing; Renga's
+  tear-free desktop drawing, M-30): with "Sync drawing to the screen's
+  refresh (experimental)" on in the Graphics preferences (from the next
+  desktop start), the wait ends at the next vblank of the first display
+  (`accelerant/NvRetrace.cpp`, Built 2026-12-18, not run on the RTX 5070).
+  Without it, `WaitForRetrace` returns an error at once, as with any driver
+  that has no retrace semaphore; programs should then time themselves. A
+  wait shortly after the desktop was idle can end by its timeout instead
+  of at the retrace (`docs/RENGA-STATUS.md`, Display). No application
+  change.
 
 ## All Vulkan and Zink applications: GPU hangs
 
