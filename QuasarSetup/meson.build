@@ -28,6 +28,17 @@ executable('quasar-setup',
 	install_dir: 'bin',
 )
 
+# quasar-gl-check: GL through Zink on NVK and a render test, for verify.
+# It goes in the quasar package, which brings Mesa (tools/make-package.sh);
+# libEGL is loaded at run time, so it builds without EGL headers.
+add_languages('c', native: false)
+executable('quasar-gl-check',
+	'quasar-gl-check.c',
+	dependencies: meson.get_compiler('c').find_library('dl', required: false),
+	install: true,
+	install_dir: 'bin',
+)
+
 # The window, "Quasar Setup" (apps). It runs quasar-setup for anything that
 # changes the system, and shares the core for what it shows.
 cpp = meson.get_compiler('cpp')

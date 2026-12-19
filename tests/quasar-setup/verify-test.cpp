@@ -50,6 +50,12 @@ GpuNode(int id)
 
 
 // A working system with an RTX 5070, booted before the package came.
+// quasar-gl-check on the RTX 5070, as Zink names it.
+static const char *kGlOnNvk = "renderer: zink Vulkan 1.4(NVIDIA GeForce RTX "
+	"5070 (NVK GB205))\nversion: 4.6 (Core Profile) Mesa 26.3.0\n"
+	"render: ok\n";
+
+
 class FakeSystem : public SystemProbe {
 public:
 	FakeSystem()
@@ -67,7 +73,8 @@ public:
 			"nvidia_gsp.accelerant\n";
 		outputs["vulkaninfo --summary"]
 			= "GPU0:\n\tdriverName = NVK\n\tdeviceName = NVIDIA GeForce RTX 5070\n";
-		commands = {"vulkaninfo"};
+		outputs["quasar-gl-check"] = kGlOnNvk;
+		commands = {"vulkaninfo", "quasar-gl-check"};
 		tree = GpuNode(0x2f04);
 	}
 
@@ -125,7 +132,8 @@ main()
 		CHECK(r.exitCode == 0, "working system: exit %d, %s", r.exitCode,
 			States(r).c_str());
 		CHECK(States(r) == "package=PASS;GPU=PASS;firmware=PASS;"
-			"kernel driver=PASS;driver errors=PASS;accelerant=PASS;Vulkan=PASS;",
+			"kernel driver=PASS;driver errors=PASS;accelerant=PASS;Vulkan=PASS;"
+			"GL (Zink)=PASS;render test=PASS;",
 			"%s", States(r).c_str());
 		CHECK(r.text.find("Result: working (exit 0)") != std::string::npos
 			&& r.text.find("NVIDIA GeForce RTX 5070 at 0000:01:00.0")
@@ -160,11 +168,13 @@ main()
 		system.outputs["listimage app_server"]
 			= " 1 0 0 0 0 /boot/system/add-ons/accelerants/vesa.accelerant\n";
 		system.outputs["vulkaninfo --summary"] = "";
+		system.outputs["quasar-gl-check"] = "render: no EGL display\n";
 		VerifyReport r = Verify(system, false, now);
 		CHECK(r.exitCode == 0 && States(r) == "package=PASS;GPU=PASS;"
 			"firmware=PASS;kernel driver=AFTER RESTART;"
 			"driver errors=AFTER RESTART;accelerant=AFTER RESTART;"
-			"Vulkan=AFTER RESTART;", "before restart: exit %d, %s",
+			"Vulkan=AFTER RESTART;GL (Zink)=AFTER RESTART;"
+			"render test=AFTER RESTART;", "before restart: exit %d, %s",
 			r.exitCode, States(r).c_str());
 		// The verifier after the restart is strict.
 		r = Verify(system, true, now);
@@ -213,6 +223,53 @@ main()
 		CHECK(r.exitCode == 1 && r.checks[2].state == CheckState::Fail
 			&& r.checks.back().state == CheckState::Skipped,
 			"missing firmware: exit %d, %s", r.exitCode, States(r).c_str());
+	}
+
+	{
+		// OpenGL on another driver (llvmpipe) fails the GL check; the render
+		// test can still pass there.
+		FakeSystem system;
+		system.outputs["quasar-gl-check"] = "renderer: llvmpipe (LLVM 21.1.8, "
+			"256 bits)\nversion: 4.5 (Core Profile) Mesa 26.3.0\nrender: ok\n";
+		VerifyReport r = Verify(system, false, now);
+		CHECK(r.exitCode == 1 && r.checks[7].name == "GL (Zink)"
+			&& r.checks[7].state == CheckState::Fail
+			&& r.checks[7].detail == "OpenGL does not run on NVK: llvmpipe "
+				"(LLVM 21.1.8, 256 bits)"
+			&& r.checks[8].state == CheckState::Pass,
+			"llvmpipe: exit %d, %s", r.exitCode, States(r).c_str());
+	}
+	{
+		// Wrong pixels on NVK, and a check that hung (the watchdog's line).
+		FakeSystem system;
+		system.outputs["quasar-gl-check"] = std::string(kGlOnNvk).substr(0,
+			std::string(kGlOnNvk).find("render: "))
+			+ "render: wrong pixels: triangle 0,0,255 (want 255,0,0), "
+			"background 0,0,255 (want 0,0,255)\n";
+		VerifyReport r = Verify(system, false, now);
+		CHECK(r.exitCode == 1 && r.checks[7].state == CheckState::Pass
+			&& r.checks[8].state == CheckState::Fail
+			&& r.checks[8].detail.find("wrong pixels: triangle 0,0,255") == 0,
+			"wrong pixels: %s", States(r).c_str());
+		system.outputs["quasar-gl-check"] = "render: no answer within 20 s\n";
+		r = Verify(system, true, now);
+		CHECK(r.checks[7].state == CheckState::Fail
+			&& r.checks[7].detail == "no OpenGL: no answer within 20 s"
+			&& r.checks[8].detail == "no answer within 20 s",
+			"watchdog: %s / %s", r.checks[7].detail.c_str(),
+			r.checks[8].detail.c_str());
+		system.outputs["quasar-gl-check"] = "";
+		r = Verify(system, true, now);
+		CHECK(r.checks[8].detail == "quasar-gl-check gave no answer",
+			"no output: %s", r.checks[8].detail.c_str());
+	}
+	{
+		GlCheck gl = ParseGlCheck("renderer: a: b\nversion: 4.6\nrender: ok");
+		CHECK(gl.renderer == "a: b" && gl.version == "4.6" && gl.render == "ok",
+			"parse: %s|%s|%s", gl.renderer.c_str(), gl.version.c_str(),
+			gl.render.c_str());
+		gl = ParseGlCheck("noise\nrender: wrong\n");
+		CHECK(gl.renderer.empty() && gl.render == "wrong", "parse partial");
 	}
 
 	if (sFailures != 0) {

@@ -179,6 +179,11 @@ if [ -e "$src/add-ons/media/video_accelerators/nvk.so" ]; then
 	note "Media Kit video back end (nvk)"
 fi
 
+# quasar-gl-check, OpenGL through Zink on NVK and a render test, which
+# Quasar Setup's verify runs: here, with the driver and Mesa, not in
+# quasar_setup.
+put "$src/bin/quasar-gl-check" bin/quasar-gl-check
+
 # ModesetTool, the upstream driver's mode-setting test, for setting modes
 # by hand while testing: installed, but not in the Deskbar's menu. It sets
 # a mode without asking to keep it (a mode the monitor cannot show leaves

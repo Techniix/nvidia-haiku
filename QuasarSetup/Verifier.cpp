@@ -10,6 +10,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -298,6 +299,30 @@ Verify(SystemProbe &probe, bool afterRestart, time_t now)
 				"vulkaninfo lists NVK",
 				"vulkaninfo does not list NVK on the NVIDIA GPU");
 		}
+
+		// 8. OpenGL runs through Zink on NVK, and 9. draws what it should.
+		// quasar-gl-check comes with the quasar package (it needs Mesa,
+		// which Setup does not) and runs as its own process with a
+		// watchdog, so a hung GPU cannot hang Setup.
+		if (!probe.HasCommand("quasar-gl-check")) {
+			add("GL (Zink)", CheckState::Skipped,
+				"quasar-gl-check is not installed (quasar packages before "
+				"2026-12-19)");
+		} else {
+			GlCheck gl = ParseGlCheck(probe.Output("quasar-gl-check"));
+			bool onNvk = Contains(gl.renderer, "zink")
+				&& Contains(gl.renderer, "NVK");
+			driverCheck("GL (Zink)", onNvk,
+				gl.renderer + ", " + gl.version,
+				gl.renderer.empty()
+					? "no OpenGL: " + (gl.render.empty() ? std::string(
+						"quasar-gl-check gave no answer") : gl.render)
+					: "OpenGL does not run on NVK: " + gl.renderer);
+			driverCheck("render test", gl.render == "ok",
+				"a triangle drawn and read back",
+				gl.render.empty() ? "quasar-gl-check gave no answer"
+					: gl.render);
+		}
 	}
 
 	bool failed = false;
@@ -323,6 +348,30 @@ Verify(SystemProbe &probe, bool afterRestart, time_t now)
 		+ std::to_string(report.exitCode) + ")\n";
 	report.text = text;
 	return report;
+}
+
+
+GlCheck
+ParseGlCheck(const std::string &output)
+{
+	GlCheck check;
+	size_t start = 0;
+	while (start < output.size()) {
+		size_t end = output.find('\n', start);
+		if (end == std::string::npos)
+			end = output.size();
+		std::string line = output.substr(start, end - start);
+		start = end + 1;
+		auto value = [&](const char *key, std::string &into) {
+			size_t length = strlen(key);
+			if (line.compare(0, length, key) == 0)
+				into = line.substr(length);
+		};
+		value("renderer: ", check.renderer);
+		value("version: ", check.version);
+		value("render: ", check.render);
+	}
+	return check;
 }
 
 

@@ -65,6 +65,17 @@ struct CheckResult {
 };
 
 
+// quasar-gl-check's answer: its "renderer: ", "version: " and "render: "
+// lines, empty when missing.
+struct GlCheck {
+	std::string renderer;
+	std::string version;
+	std::string render;
+};
+
+GlCheck ParseGlCheck(const std::string &output);
+
+
 struct VerifyReport {
 	std::vector<CheckResult>	checks;
 	int			exitCode = 0;	// R-27's codes: 0, 1, 2 no GPU, 3 not installed
