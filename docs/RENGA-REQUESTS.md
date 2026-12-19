@@ -242,6 +242,16 @@ R-28.
 
   Not run on the GPU.
 
+- **Step 3c, scanout per output** (PR #230, `5614df344b`): app_server
+  passes the output number as the head, one owner per head, and never
+  flips mirrored outputs. Quasar's table already maps outputs to hardware
+  heads and keeps flip state per head. Events carry the output number.
+  Host-tested since 2026-12-19 with two outputs (see RENGA-STATUS row 14).
+  An output that is off, or has no head, gets `B_BAD_VALUE`. A mode set
+  that moves an output to another hardware head while app_server flips on
+  it would leave its old head's flips behind; app_server should end
+  scanout (`disable_plane()`) before changing modes, as it does before
+  composition. Please confirm that it does.
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
 

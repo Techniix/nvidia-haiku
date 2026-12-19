@@ -149,7 +149,12 @@ struct FakeKernel {
 		bool tearing;
 	};
 	std::vector<LayerFlip> layerFlips;
-	NvKmsSurfaceHandle layerShown[NVKMS_MAX_LAYERS_PER_HEAD] = {};
+	// Present mode has two hardware heads (Renga's per-output scanout).
+	static constexpr NvU32 kPresentHeads = 2;
+	NvKmsSurfaceHandle layerShown[kPresentHeads][NVKMS_MAX_LAYERS_PER_HEAD] = {};
+	// Heads other than 0: the frame buffer their last mode set showed,
+	// 0 while off.
+	NvKmsSurfaceHandle headFrameBuffer[kPresentHeads] = {};
 	// /dev/syncobj: the test's sync object descriptors (their ids), the
 	// handles NvPresent holds, the eventfds it registered, the points it
 	// signalled.
@@ -567,8 +572,9 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			p->reply.dispHandles[0] = 1;
 			p->reply.maxCursorSize = 256;
 			if (presentMode) {
-				p->reply.numHeads = 1;
-				p->reply.numLayers[0] = 2;
+				p->reply.numHeads = kPresentHeads;
+				for (NvU32 h = 0; h < kPresentHeads; h++)
+					p->reply.numLayers[h] = 2;
 				p->reply.validNIsoFormatMask
 					= 1 << NVKMS_NISO_FORMAT_FOUR_WORD_NVDISPLAY;
 				p->reply.maxWidthInPixels = 8192;
@@ -731,6 +737,29 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 		}
 		case NVKMS_IOCTL_SET_MODE: {
 			auto p = (NvKmsSetModeParams*)arg;
+			if (presentMode) {
+				// Heads other than 0 (an output of NvMultiHead): a frame
+				// buffer, or off with no dpys; their layers start empty.
+				const NvU32 mask = p->request.disp[0].requestedHeadsBitMask;
+				for (NvU32 h = 1; h < kPresentHeads; h++) {
+					if ((mask & (1U << h)) == 0)
+						continue;
+					auto &other = p->request.disp[0].head[h];
+					NvKmsSurfaceHandle fb = 0;
+					if (!nvDpyIdListIsEmpty(other.dpyIdList)) {
+						fb = other.flip.layer[NVKMS_MAIN_LAYER].surface.handle[0];
+						if (surfaces.count(fb) == 0) {
+							errno = EINVAL;
+							return -1;
+						}
+					}
+					headFrameBuffer[h] = fb;
+					for (auto &shown : layerShown[h])
+						shown = 0;
+				}
+				if ((mask & 1) == 0)
+					return 0;
+			}
 			auto &head = p->request.disp[0].head[0];
 			NvKmsSurfaceHandle fb = head.flip.layer[NVKMS_MAIN_LAYER].surface.handle[0];
 			if (surfaces.count(fb) == 0) {
@@ -802,7 +831,8 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			if (presentMode) {
 				// NvPresent's flips: one head, layers with surfaces.
 				if (p->request.numFlipHeads != 1 || !p->request.commit
-						|| one->head != 0) {
+						|| one->head >= kPresentHeads
+						|| (one->head != 0 && headFrameBuffer[one->head] == 0)) {
 					errno = EINVAL;
 					return -1;
 				}
@@ -822,8 +852,8 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 						layer.completionNotifier.val.surface.offsetInWords,
 						(bool)layer.tearing};
 					layerFlips.push_back(f);
-					layerShown[l] = handle;
-					if (l == NVKMS_MAIN_LAYER)
+					layerShown[one->head][l] = handle;
+					if (l == NVKMS_MAIN_LAYER && one->head == 0)
 						scanout = handle;
 				}
 				return 0;

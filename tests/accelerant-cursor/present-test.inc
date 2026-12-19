@@ -74,20 +74,36 @@ static size_t FlipCount()
 	return sKernel.layerFlips.size();
 }
 
-static NvKmsSurfaceHandle Shown(uint32 layer = NVKMS_MAIN_LAYER)
+static size_t FlipCount(uint32 head)
 {
 	std::lock_guard<std::recursive_mutex> lock(sKernel.lock);
-	// The main layer's is also what a mode set shows.
-	return layer == NVKMS_MAIN_LAYER ? sKernel.scanout : sKernel.layerShown[layer];
+	size_t count = 0;
+	for (const auto &f : sKernel.layerFlips)
+		count += f.head == head;
+	return count;
 }
 
-// The display finished the last flip on (head 0, layer).
-static void CompleteFlip(uint32 layer = NVKMS_MAIN_LAYER)
+// What a hardware head's layer shows; the main layer's is also what a
+// mode set shows.
+static NvKmsSurfaceHandle Shown(uint32 layer = NVKMS_MAIN_LAYER, uint32 head = 0)
+{
+	FakeKernel &k = sKernel;
+	std::lock_guard<std::recursive_mutex> lock(k.lock);
+	if (layer != NVKMS_MAIN_LAYER)
+		return k.layerShown[head][layer];
+	if (head == 0)
+		return k.scanout;
+	return k.layerShown[head][layer] != 0 ? k.layerShown[head][layer]
+		: k.headFrameBuffer[head];
+}
+
+// The display finished the last flip on (hardware head, layer).
+static void CompleteFlip(uint32 layer = NVKMS_MAIN_LAYER, uint32 head = 0)
 {
 	FakeKernel &k = sKernel;
 	std::lock_guard<std::recursive_mutex> lock(k.lock);
 	for (auto it = k.layerFlips.rbegin(); it != k.layerFlips.rend(); ++it) {
-		if (it->layer != layer || !it->notifier)
+		if (it->head != head || it->layer != layer || !it->notifier)
 			continue;
 		const Surface &notifier = k.surfaces[it->notifierSurface];
 		uint8 *base = k.objects[notifier.hMemory].backing.data();
@@ -101,14 +117,15 @@ static void CompleteFlip(uint32 layer = NVKMS_MAIN_LAYER)
 			_FINISHED, words[NV_DISP_NOTIFIER__0]);
 		NvKmsEvent event {};
 		event.eventType = NVKMS_EVENT_TYPE_FLIP_OCCURRED;
-		event.u.flipOccurred.head = 0;
+		event.u.flipOccurred.head = head;
 		event.u.flipOccurred.layer = layer;
 		k.kmsEvents.push_back(event);
 		if (k.kmsEventFd >= 0)
 			eventfd_write(k.kmsEventFd, 1);
 		return;
 	}
-	CHECK(false, "no flip with a notifier on layer %u to complete", layer);
+	CHECK(false, "no flip with a notifier on head %u layer %u to complete",
+		head, layer);
 }
 
 // The next event within `timeout`, or type 0.
@@ -140,6 +157,24 @@ static void ExpectEvent(uint32 type, uint64 userData, uint32 buffer,
 #endif
 	CHECK(ok, "%s: event type %u user_data %llu (want type %u user_data %llu)",
 		what, event.type, (unsigned long long)event.user_data, type,
+		(unsigned long long)userData);
+}
+
+static void ExpectEventOn(uint32 head, uint32 type, uint64 userData,
+	uint32 buffer, const char *what)
+{
+	gpu_present_event event = NextEvent();
+	bool ok = event.type == type && event.user_data == userData
+		&& event.head == head;
+#ifdef NV_PRESENT_V2
+	if (type == B_GPU_EVENT_BUFFER_RELEASED || type == B_GPU_EVENT_DISCARDED)
+		ok = ok && event.buffer == buffer;
+#else
+	(void)buffer;
+#endif
+	CHECK(ok, "%s: event head %u type %u user_data %llu (want head %u type %u"
+		" user_data %llu)", what, event.head, event.type,
+		(unsigned long long)event.user_data, head, type,
 		(unsigned long long)userData);
 }
 
@@ -443,6 +478,81 @@ static void TestSyncobjPoints()
 #endif
 
 
+// Renga's step 3c: app_server flips each output's own surface, with the
+// output number as the head; one output's flips, completions and
+// disable_plane() must leave the other's alone.
+static void TestTwoOutputs()
+{
+	auto mh = (const multi_head_hooks*)get_accelerant_hook(B_MULTI_HEAD_HOOKS,
+		nullptr);
+	CHECK(mh != nullptr && mh->count_outputs() == 2, "two outputs");
+	if (mh == nullptr || mh->count_outputs() != 2)
+		return;
+	display_mode modes[8];
+	CHECK(mh->mode_count(1) >= 1 && mh->mode_count(1) <= 8
+		&& mh->get_mode_list(1, modes) == B_OK, "output 1's modes");
+	CHECK(mh->set_output_mode(1, &modes[0]) == B_OK, "output 1 on");
+	const NvKmsSurfaceHandle fb1 = Shown(NVKMS_MAIN_LAYER, 1);
+	CHECK(fb1 != 0, "output 1 shows no frame buffer");
+	const NvKmsSurfaceHandle fb0 = Shown(NVKMS_MAIN_LAYER, 0);
+
+	gpu_present_caps caps {};
+	CHECK(sPresent->get_caps(1, &caps) == B_OK, "caps of output 1");
+	CHECK(sPresent->get_caps(2, &caps) == B_BAD_VALUE, "caps of output 2");
+
+	const uint32 a = ImportBuffer(), b = ImportBuffer(), c = ImportBuffer();
+	gpu_flip_params params = FlipParams(50);
+	CHECK(sPresent->flip(0, 0, a, &params) == B_OK, "flip a on output 0");
+	params = FlipParams(51);
+	CHECK(sPresent->flip(1, 0, b, &params) == B_OK,
+		"flip b on output 1 behind output 0's flip");
+	CHECK(FlipCount(1) == 1, "output 1's flip not on hardware head 1");
+	params = FlipParams(52);
+	CHECK(sPresent->flip(2, 0, c, &params) == B_BAD_VALUE, "flip on output 2");
+
+	// Head 1 finishes first; its event names output 1 and head 0's flip
+	// stays pending.
+	CompleteFlip(NVKMS_MAIN_LAYER, 1);
+	ExpectEventOn(1, B_GPU_EVENT_FLIP_COMPLETE, 51, 0, "b completed");
+	ExpectNoEvent("output 0's flip completed with output 1's");
+	params = FlipParams(53);
+	CHECK(sPresent->flip(0, 0, c, &params) == B_BUSY,
+		"output 0 took a second flip while its first was pending");
+	CompleteFlip(NVKMS_MAIN_LAYER, 0);
+	ExpectEventOn(0, B_GPU_EVENT_FLIP_COMPLETE, 50, 0, "a completed");
+	CHECK(Shown(NVKMS_MAIN_LAYER, 0) != fb0 && Shown(NVKMS_MAIN_LAYER, 1) != fb1
+		&& Shown(NVKMS_MAIN_LAYER, 0) != Shown(NVKMS_MAIN_LAYER, 1),
+		"a and b not each on their own output");
+
+	// Output 1 back to its frame buffer; output 0 keeps a.
+	const NvKmsSurfaceHandle shown0 = Shown(NVKMS_MAIN_LAYER, 0);
+	const size_t flips0 = FlipCount(0);
+	CHECK(sPresent->disable_plane(1, 0) == B_OK, "disable_plane on output 1");
+	CHECK(Shown(NVKMS_MAIN_LAYER, 1) == fb1, "output 1 not back on its frame buffer");
+	CHECK(Shown(NVKMS_MAIN_LAYER, 0) == shown0 && FlipCount(0) == flips0,
+		"disable_plane on output 1 touched output 0");
+#ifdef NV_PRESENT_V2
+	ExpectEventOn(1, B_GPU_EVENT_BUFFER_RELEASED, 51, b, "b released");
+#endif
+	ExpectNoEvent("an event for output 0 after output 1's disable_plane");
+
+	// Output 1 off: no head, and output 0 untouched.
+	CHECK(mh->set_output_mode(1, nullptr) == B_OK, "output 1 off");
+	params = FlipParams(54);
+	CHECK(sPresent->flip(1, 0, b, &params) == B_BAD_VALUE, "flip on an output that is off");
+	CHECK(Shown(NVKMS_MAIN_LAYER, 0) == shown0, "output 1 off changed output 0");
+
+	CHECK(sPresent->disable_plane(0, 0) == B_OK, "disable_plane on output 0");
+	CHECK(Shown(NVKMS_MAIN_LAYER, 0) == fb0, "output 0 not back on its frame buffer");
+#ifdef NV_PRESENT_V2
+	ExpectEventOn(0, B_GPU_EVENT_BUFFER_RELEASED, 50, a, "a released");
+#endif
+	for (uint32 id : {a, b, c})
+		CHECK(sPresent->release_buffer(id) == B_OK, "release %u", id);
+	ExpectNoEvent("after the two-output test");
+}
+
+
 #ifdef NV_PRESENT_V2
 // The modeset descriptor breaks (the GPU is gone): a pipe whose writer is
 // closed reports POLLHUP without POLLIN. UNVERIFIED that Quasar's kernel
@@ -493,6 +603,10 @@ int main()
 {
 	FakeKernel &k = sKernel;
 	k.presentMode = true;
+	// A second display (output 1) for TestTwoOutputs().
+	k.mst = true;
+	k.mstDpys = {0x10};
+	k.mstAddress[0x10] = "1.1";
 	Hooks h;
 	h.Load();
 	int devFd = open("/dev/null", O_RDWR);
@@ -518,6 +632,7 @@ int main()
 #ifdef NV_PRESENT_SYNCOBJ
 	TestSyncobjPoints();
 #endif
+	TestTwoOutputs();
 #ifdef NV_PRESENT_V2
 	TestDeviceLost();
 #endif
