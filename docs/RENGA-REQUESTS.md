@@ -8,6 +8,57 @@ the reason. A request is a proposal until the Renga side accepts it.
 States: **Draft** (not ready to act on), **Proposed**, **Scheduled** or
 **Accepted** (with the Renga batch), **Landed** (with the Renga commit).
 
+## Quasar's answer of 2026-12-19: render nodes, GPU item step 2a (`batch/21-gpu-render-nodes`, PR #227)
+
+Read at Renga `17d7df9eda`. The names, numbers and routing fit Quasar, and
+so does the step 2b request. Quasar has no DRM node yet (R-18,
+`main_device`), so the work below is Quasar's own. One gap is Renga's:
+R-28.
+
+- **Names.** Quasar publishes `dri/renderD<128+N>` for GPU N, next to
+  `graphics/nvidia<N>` and `nvidiactl`; NVKMS's node stays
+  `nvidia-modeset`.
+- **Requests.** Quasar's RM nodes today take Haiku's encoding:
+  `NV_HAIKU_BASE` plus `NV_ESC_*`, with the size passed separately. They
+  will also accept Linux's `_IOWR('F', nr, size)` and decode the number
+  and size from it. Native programs keep their encoding. The render node
+  already takes DRM's `'d'` encoding, as the syncobj requests do today
+  (`SyncobjIoctl()` before the RM range).
+- **Step 2b, `DRM_IOCTL_VERSION` and `DRM_IOCTL_GET_UNIQUE`.** Fine. The
+  unique id is `pci:%04x:%02x:%02x.%d`, built as nvidia-drm builds it
+  (`nv_drm_pci_set_busid()`).
+  - **The driver name will be `nvidia-drm`, as on Linux.** Linux user
+    space picks code by that name: libgbm loads `<name>_gbm.so`, and
+    NVIDIA's own libraries check for it. Mesa's loader has no driver for
+    `nvidia-drm`, so the Linux root's Mesa falls back to Zink, the path
+    Quasar proposed (decision 3). Quasar's NVK-on-RM build for Linux
+    accepts the name.
+  - The other fields follow nvidia-drm: description "NVIDIA DRM driver",
+    date "20160202". The version is Quasar's own, for now 0.0.0.
+  - The node also answers `DRM_IOCTL_GET_CAP` (`DRM_CAP_SYNCOBJ`,
+    `DRM_CAP_SYNCOBJ_TIMELINE`, `DRM_CAP_PRIME` import and export once
+    PRIME exists) and the syncobj requests through `generic/syncobj/v2`,
+    the minimum `renga_drm_test` shows.
+  - nvidia-drm's own requests (`DRM_NVIDIA_*`, GEM over NVKMS memory)
+    are not in this step: they answer `ENOTTY` until a Linux program
+    needs them.
+- **R-28 (new, P2, before any Linux program uses the GPU).** RM user
+  space maps GPU memory with `mmap()` on the `nvidiactl` or `nvidia<N>`
+  descriptor, after `NV_ESC_RM_MAP_MEMORY` gave it an offset. Haiku
+  devices have no mmap hook: native programs get an area
+  (`NV_HAIKU_MAP`) and clone it, which a Linux program cannot do.
+  Without a device mmap, Renguin can open the nodes, but no Linux RM
+  client can touch GPU memory. That covers Quasar's NVK-on-RM extension
+  and NVIDIA's own Linux user space.
+  - **Proposal:** Renguin's `mmap()` on a device descriptor asks the
+    driver for an area through an add-only devfs or driver hook, for
+    instance `B_GET_MMAP_AREA` {offset, length, protection → area_id,
+    offset in the area}, and maps that area into the Linux process.
+    Quasar answers it from RM's mapping context, as `NV_HAIKU_MAP` does
+    today.
+  - If Renga prefers a generic mmap hook in `device_hooks`, that fits
+    too.
+
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
 
 Read on the branch (`db3027a9df`, M-30 phase 1, not merged). Not a
@@ -797,6 +848,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-25 | `pkgman uninstall` that keeps dependencies for one call, so replacing a package stays offline-safe under batch 21's autoremove | Proposed 2026-12-18 (P3, not a blocker; `batch/21-renku-pkgkit`, not merged) | — |
 | R-26 | `GpuPresent.h` v2: a copy target the driver allocates, as well as an imported area | Proposed 2026-12-19 (P1, before GPU item step 3; `batch/21-gpu-interfaces`, not merged) | F-47 |
 | R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
+| R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

@@ -257,6 +257,7 @@ Full table in `RENGA-REQUESTS.md`. The ones that matter next:
 | R-25 Uninstall without autoremove, for one call | Filed 2026-12-18 (P3): Renga's unmerged `batch/21-renku-pkgkit` autoremoves dependencies on uninstall; Quasar's install and restore scripts uninstall then install, so a restore without network would fail; asks for `--keep-dependencies` or a one-transaction replace, and confirmation that a package installed from a file counts as explicit |
 | R-26 `copy_buffer()` targets the driver allocates | Filed 2026-12-19 (P1, before Renga's GPU item step 3): `GpuPresent.h` v2 copies into an area of app_server's, which on RM needs R-5's long-term pinning; asks for a driver-allocated target hook beside it. The rest of v2, `GpuSurface.h` and `generic/syncobj/v2` checked and fine for RM |
 | R-27 What Quasar Setup needs from Renga | Filed 2026-12-19 (P1 for M-36): driver choice per device (disable Haiku's `nvidia` for the card; switch-verify-revert with Quasar's verifier), a Renga Doctor drop-in report, a reason on the install's restore point |
+| R-28 Renguin `mmap()` on a device descriptor | Filed 2026-12-19 (P2, before any Linux program uses the GPU): RM clients map with `mmap()` on `nvidiactl` or `nvidia<N>`; Haiku devices have no mmap hook. Quasar's own part of step 2a: publish `dri/renderD<128+N>` (VERSION as `nvidia-drm`, GET_UNIQUE, GET_CAP, syncobj) and accept Linux's `'F'` encoding on the RM nodes |
 
 ## Building and testing
 
