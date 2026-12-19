@@ -14,6 +14,13 @@
 #
 #   tools/make-package.sh [--revision N] [--output DIR]
 #   tools/make-package.sh --stage DIR
+#   tools/make-package.sh --setup [--revision N] [--output DIR]
+#
+# --setup builds quasar_setup-<version>-x86_64.hpkg instead: Quasar Setup
+# (docs/QUASAR-SETUP.md), the window and the quasar-setup command, which
+# install, verify, repair and remove the quasar package. It has the
+# driver's version, as the recipe's subpackage does (Setup's supported list
+# is that release's); Setup's own version is in its About window.
 #
 # --stage copies the package's files into DIR (created if needed; files
 # already there are kept) instead of creating the package, and prints the
@@ -30,6 +37,7 @@
 set -euo pipefail
 
 revision=1
+setupPackage=0
 outDir=""
 stageOut=""
 while [ $# -gt 0 ]; do
@@ -37,7 +45,8 @@ while [ $# -gt 0 ]; do
 		--revision) revision="$2"; shift 2 ;;
 		--output) outDir="$2"; shift 2 ;;
 		--stage) stageOut="$2"; shift 2 ;;
-		-h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		--setup) setupPackage=1; shift ;;
+		-h|--help) sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "unknown option: $1 (try --help)" >&2; exit 2 ;;
 	esac
 done
@@ -61,7 +70,12 @@ else
 fi
 [ -n "$version" ] || die "can't tell the NVIDIA version"
 fw="$here/firmware/$version"
-for f in gsp_ga10x.bin gsp_tu10x.bin; do [ -s "$fw/$f" ] || die "missing $fw/$f"; done
+driverVersion="$version"
+if [ $setupPackage = 1 ]; then
+	name=quasar_setup
+else
+	for f in gsp_ga10x.bin gsp_tu10x.bin; do [ -s "$fw/$f" ] || die "missing $fw/$f"; done
+fi
 [ -d "$src" ] || die "no build at $src (run Build.sh)"
 [ -n "$stageOut" ] || command -v "$packageTool" >/dev/null || die "'$packageTool' not found (it is part of Haiku)"
 
@@ -78,6 +92,22 @@ link() {  # link <target> <link path relative to the package root>
 }
 
 echo "Packaging $name $version-$revision from $src"
+
+if [ $setupPackage = 1 ]; then
+# --- quasar_setup ---------------------------------------------------------
+put "$src/bin/quasar-setup" bin/quasar-setup
+put "$src/apps/Quasar Setup" "apps/Quasar Setup"
+if command -v mimeset >/dev/null 2>&1; then
+	mimeset -f "$stage/apps/Quasar Setup"
+fi
+link "../../../../apps/Quasar Setup" "data/deskbar/menu/Applications/Quasar Setup"
+for catalog in "$src"/data/locale/catalogs/x-vnd.Quasar-Setup/*.catalog; do
+	[ -e "$catalog" ] || continue
+	put "$catalog" "data/locale/catalogs/x-vnd.Quasar-Setup/$(basename "$catalog")"
+done
+note "quasar-setup, Quasar Setup (for the quasar package $driverVersion)"
+else
+# --- quasar ---------------------------------------------------------------
 
 # Kernel side and accelerant.
 put "$src/add-ons/kernel/drivers/bin/nvidia_gsp" add-ons/kernel/drivers/bin/nvidia_gsp
@@ -158,6 +188,7 @@ fi
 if [ -e "$src/apps/Nebula/ModesetTool" ]; then
 	put "$src/apps/Nebula/ModesetTool" apps/Quasar/ModesetTool
 fi
+fi	# quasar
 
 # No OpenGL here: Renga's mesa package provides it (Zink on NVK through the
 # Vulkan loader, R-20). A libEGL_mesa or Mesa library left in $src by an old
@@ -166,14 +197,28 @@ fi
 # Strip debug information from every Haiku ELF file (not symbols, which the
 # kernel and dynamic loader need). The GSP firmware is ELF too, but for the
 # GPU's own processor, and must stay byte-for-byte as NVIDIA ships it.
+# strip rewrites the ELF part and drops the resources Haiku appends to it
+# (signature, version, icon, name): a program's are copied back from the
+# unstripped file with xres, and its attributes made again from them.
 stripped=0
+resourcesKept=0
+unstripped="$(mktemp "${TMPDIR:-/tmp}/quasar-unstripped.XXXX")"
 while IFS= read -r -d '' f; do
 	if head -c 4 "$f" | grep -q $'\x7fELF'; then
+		cp "$f" "$unstripped"
 		"$strip" --strip-debug "$f"
 		stripped=$((stripped + 1))
+		if command -v xres >/dev/null 2>&1 \
+				&& [ "$(listres "$unstripped" 2>/dev/null | awk '/bytes total/ {print $1}')" != 0 ] \
+				&& listres "$unstripped" >/dev/null 2>&1; then
+			xres -o "$f" "$unstripped"
+			command -v mimeset >/dev/null 2>&1 && mimeset -f "$f"
+			resourcesKept=$((resourcesKept + 1))
+		fi
 	fi
 done < <(find "$stage" -path "$stage/data/firmware" -prune -o -type f -print0)
-note "stripped debug info from $stripped files"
+rm -f "$unstripped"
+note "stripped debug info from $stripped files (resources kept in $resourcesKept)"
 
 # requires: every shared library the package's binaries name (NEEDED) that
 # the package does not carry itself, plus the libraries that are opened at
@@ -211,7 +256,9 @@ done
 # Opened at run time: the Vulkan loader loads NVK and the window-system
 # layer. OpenGL on NVIDIA is Renga's Zink, from its mesa package 26.3.0 or
 # newer (R-20).
-requires+=("lib:libvulkan" "mesa >= 26.3.0")
+if [ $setupPackage = 0 ]; then
+	requires+=("lib:libvulkan" "mesa >= 26.3.0")
+fi
 mapfile -t requires < <(printf '%s\n' "${requires[@]}" | sort -u)
 note "requires: ${requires[*]}"
 # Only the package's own name: every library it carries is its own (NVK, the
@@ -228,13 +275,41 @@ if [ -n "$stageOut" ]; then
 	exit 0
 fi
 
+notice="NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is an independent project, not affiliated with or endorsed by NVIDIA."
+if [ $setupPackage = 1 ]; then
+cat > "$stage/.PackageInfo" <<-EOF
+	name			$name
+	version			$version-$revision
+	architecture	$arch
+	summary			"Quasar Setup: installs, verifies, repairs and removes Quasar"
+	description		"Quasar Setup installs Quasar, graphics driver for NVIDIA GPUs, after checking the graphics card against the GPUs that NVIDIA's open kernel modules $driverVersion support. It moves what earlier drivers left into a backup, installs the quasar package, verifies the driver now and after the restart, and repairs or removes it, leaving no files behind. A window (Applications) and the quasar-setup command. $notice"
+	packager		"Techniix <Techniix@users.noreply.github.com>"
+	vendor			"Techniix"
+	copyrights		{
+		"2026 Quasar contributors"
+	}
+	licenses		{
+		"MIT"
+	}
+	urls			{
+		"https://github.com/Techniix/nvidia-haiku"
+	}
+	provides		{
+$(for p in "${provides[@]}"; do printf '\t\t%s\n' "$p"; done)
+		cmd:quasar_setup
+	}
+	requires		{
+$(for r in "${requires[@]}"; do printf '\t\t%s\n' "$r"; done)
+	}
+EOF
+else
 copyright="2024-2026 X547 (nvidia-haiku)"
 cat > "$stage/.PackageInfo" <<-EOF
 	name			$name
 	version			$version-$revision
 	architecture	$arch
-	summary			"NVIDIA GPU driver for Renga: kernel driver, accelerant and NVK Vulkan"
-	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070."
+	summary			"Quasar, graphics driver for NVIDIA GPUs"
+	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070. Install it with Quasar Setup (quasar_setup). $notice"
 	packager		"Techniix <Techniix@users.noreply.github.com>"
 	vendor			"Techniix"
 	copyrights		{
@@ -259,10 +334,15 @@ $(for r in "${requires[@]}"; do printf '\t\t%s\n' "$r"; done)
 		nebula
 	}
 EOF
+fi
 
 pkg="$outDir/$name-$version-$revision-$arch.hpkg"
 rm -f "$pkg"
 (cd "$stage" && "$packageTool" create -q "$pkg")
 echo
 echo "Created $pkg ($(du -h "$pkg" | cut -f1))"
-echo "Install it with tools/install-package.sh $pkg"
+if [ $setupPackage = 1 ]; then
+	echo "Install it with pkgman install $pkg, then run Quasar Setup"
+else
+	echo "Install it with quasar-setup install $pkg (or tools/install-package.sh)"
+fi

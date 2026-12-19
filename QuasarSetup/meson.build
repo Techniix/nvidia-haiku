@@ -66,3 +66,20 @@ custom_target('QuasarSetup-resources',
 meson.add_install_script('sh', '-c',
 	'"$1" -f "$MESON_INSTALL_DESTDIR_PREFIX/apps/Quasar Setup"', 'sh',
 	mimeset)
+
+# Translations: QuasarSetup/locales/<language>.catkeys, made from en.catkeys
+# (tools/update-catkeys.sh QuasarSetup), compiled where Haiku looks for the
+# application's catalogs. List a language here when its file is added.
+catalog_signature = 'x-vnd.Quasar-Setup'
+catalog_languages = get_option('catalog_languages')
+linkcatkeys = find_program('linkcatkeys', required: catalog_languages.length() > 0)
+foreach language : catalog_languages
+	custom_target(language + '.catalog',
+		input: 'locales' / language + '.catkeys',
+		output: language + '.catalog',
+		command: [linkcatkeys, '-o', '@OUTPUT@', '-s', catalog_signature,
+			'-l', language, '@INPUT@'],
+		install: true,
+		install_dir: 'data/locale/catalogs' / catalog_signature,
+	)
+endforeach

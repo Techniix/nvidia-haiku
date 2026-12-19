@@ -93,5 +93,17 @@ host-tested. The real verification goes into the RTX 5070 run
    the Graphics button launching Setup. Setup's own catalog
    (`en.catkeys`) comes with the packaging step.
 5. Packaging: `quasar_setup` beside `quasar` in `tools/make-package.sh`
-   and the RengaPorts recipe.
+   and the RengaPorts recipe. **`tools/make-package.sh --setup` Built 2026-12-19**:
+   `quasar_setup-<driver version>` with `bin/quasar-setup`, `apps/Quasar
+   Setup`, its Deskbar entry (Applications) and catalogs; MIT; requires
+   only haiku and the C++ runtime. Both packages carry the trademark
+   notice, and the quasar package's summary is now "Quasar, graphics
+   driver for NVIDIA GPUs". Packaging found that `strip` dropped every
+   program's resources (Setup's and the Graphics preferences' icon,
+   version and name in the window); they are now copied back after
+   stripping. QEMU Tested: the package installed in the build VM puts
+   `quasar-setup` on the PATH and Setup in the Deskbar, the window shows
+   its icon and About its version, and `tests/quasar-setup/qemu.sh` passes
+   with the packaged command (24 checks). The recipe's subpackage follows
+   with its next pin.
 6. Rollback and the Renga Doctor report, once R-27 is answered.
