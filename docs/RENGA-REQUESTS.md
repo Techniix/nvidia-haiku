@@ -218,6 +218,20 @@ R-28.
     `import_buffer()` and `flip()` that descriptor itself. Quasar has
     imported and flipped NVK's descriptors since R-1, so full-screen
     Vulkan would need no copy at all, only `copy_buffer()` for windows.
+  - Renga's `gpu-stack.md` at `640dc28d4c` plans the same: the driver
+    half of step 3b, tested with Quasar, flips `B_GPU_BUFFER_FD` buffers
+    directly where the display can and composites the rest through
+    `copy_buffer()` into an area. The flips work with Quasar today. The
+    composited half needs R-26, or R-5 for app_server's areas.
+  - Step 3c lists `B_GPU_EVENT_DEVICE_LOST`. Quasar already sends it when
+    the modeset descriptor breaks, and it is host-tested.
+  - **Who signals release points.** `gpu-stack.md` says app_server keeps
+    signalling them when the accelerant has no `B_GPU_PRESENT_SYNCOBJ`.
+    Quasar's table offers it (when `/dev/syncobj` opens) and signals the
+    `release_syncobj` point it is given. Please confirm that app_server
+    then passes the point to `flip()` and does not signal it as well:
+    signalling twice would release a buffer the display may still be
+    reading.
 
   Checks:
   - crosscheck with ce/main's headers and with `GpuPresent.h` from
