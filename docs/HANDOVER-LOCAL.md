@@ -400,6 +400,27 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    if the freeze recurs without that line, the cause is elsewhere (RM's
    own channel teardown with the GPU hung; the rc timer from `c7df4f9` is
    also new since the freeze).
+2a. **`vk-external-share` hangs, then the machine freezes** (RTX 5070,
+   2026-12-19, kit `20261219-0f788aa1e9` on Renga `bf96ad32`; twice,
+   reports `quasar-report-20261219-125639` and `-131312` in
+   `C:\Quasar\reports\quasar-runs3-20261219.zip`). The child imports the
+   parent's semaphore, signals it from its queue (done) and exits. The
+   parent's wait on it then never completes:
+   - NVK's stall report shows the parent's exec channel at fence 1 of 2;
+   - its acquire on the shared page's payload reads 1 from the CPU, so it
+     is satisfied there;
+   - ringing the doorbell again does not help.
+   The machine froze at about 10 s, when NVK's hang recovery or the
+   test's own timeout ends the process. Nothing after 8 s reached the
+   disk, and no crash report was kept. Known problem 2 (a freeze when a
+   process with a hung channel exits) reproduced by a small test.
+   Two explanations fit:
+   - (a) the parent's channel does not see the other process's signal;
+   - (b) the child's exit (its RM client torn down) leaves the parent's
+     channel unscheduled.
+   `tests/vk-process-phases.c` tells them apart in one run: phases A, E,
+   B, C, D, each with a 3 s limit, hang recovery off. Kit v2 runs it, and
+   then `vk-external-share`, after the report is written.
 3. **Unverified:** whether NVIDIA's version-matched Linux user space would
    run under Renguin on `/dev/nvidiactl` and `/dev/nvidia<N>`. A design
    idea in the gpu-stack answers only.
@@ -427,6 +448,12 @@ maintainer, so the hardware run comes first.
 
 **On the RTX 5070 (the maintainer's run):**
 
+0. First kit run done 2026-12-19 (RENGA-STATUS: the driver boots and
+   verifies, GL through Zink and five GPU tests pass, `vk-external-share`
+   hangs and freezes the machine; known problem 2a). Kit v2: the test
+   programs run from copies (the copy through Windows and USB dropped
+   their executable bits, so the first run skipped every probe),
+   `vk-process-phases` and `vk-external-share` last, after the report.
 1. The maintainer runs the M-37 test kit
    (`C:\Quasar\kit\quasar-kit-20261219-0f788aa1e9\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report

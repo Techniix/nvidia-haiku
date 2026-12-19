@@ -35,6 +35,11 @@ Steps
        bash test.sh
    It takes about ten minutes. Do not use the machine meanwhile. If OBS
    is installed, the script asks you to do a few things in OBS at the end.
+   The last test (vk-external-share) froze the machine on 2026-12-19. It
+   runs after the report is written. If the screen stops changing for a
+   minute, take a photo of it and wait two more minutes (Renga may
+   restart by itself and keep a crash report). Then restart and run the
+   "collect" command from step 5.
    For GPU video decode as well, run "bash test.sh --video" instead. It
    can hang the machine, so it runs last, after the report is written.
 

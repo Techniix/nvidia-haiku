@@ -438,8 +438,50 @@ drop_probe() {
 	return 0
 }
 
+# Tests that froze the machine on the RTX 5070, run after the report is
+# written. Their output also goes to the terminal as it comes, so a freeze
+# leaves the last lines on the screen (the file may not reach the disk).
+run_last_risky() {
+	local t=$1 tailPid
+	echo
+	echo "------------------------------------------------------------------"
+	echo "The report is on the Desktop. Two more tests: GPU work around a"
+	echo "second program (vk-process-phases, then vk-external-share). On"
+	echo "2026-12-19 the second froze the machine. If the screen stops"
+	echo "changing for a minute:"
+	echo "  1. take a photo of the screen;"
+	echo "  2. wait two more minutes (Renga's debugger may restart the"
+	echo "     machine by itself and keep a crash report);"
+	echo "  3. restart, and run: bash ~/<kit folder>/tools/renga-test.sh collect"
+	echo "------------------------------------------------------------------"
+	sync
+	# Which step stops the GPU, each with its own 3 s limit; NVK's hang
+	# recovery off, so a stuck channel is only torn down at the exit
+	# (tests/vk-process-phases.c). FAIL(2) names the phase.
+	if [ -x "$t/vk-process-phases" ]; then
+		: >"$report/vk-process-phases.txt"
+		tail -f "$report/vk-process-phases.txt" &
+		tailPid=$!
+		NVK_NVRM_DEBUG=1 NVK_NVRM_HANG_TIMEOUT=0 \
+			STATUS3_NOTE="no semaphore descriptors offered" \
+			step vk-process-phases 60 "$t/vk-process-phases"
+		kill "$tailPid" 2>/dev/null
+		grep "^RESULT" "$report/vk-process-phases.txt" | sed 's/^/NOTE     /' >>"$report/summary.txt"
+		echo "vk-process-phases: the machine did not freeze" >>"$report/summary.txt"
+		pack_report
+	fi
+	: >"$report/vk-external-share.txt"
+	tail -f "$report/vk-external-share.txt" &
+	tailPid=$!
+	NVK_NVRM_DEBUG=1 STATUS3_NOTE="external memory descriptors not offered" \
+		step vk-external-share 120 "$t/vk-external-share"
+	kill "$tailPid" 2>/dev/null
+	echo "vk-external-share: the machine did not freeze" >>"$report/summary.txt"
+	pack_report
+}
+
 do_run() {
-	local obsDir="" skipTests=0 video=0
+	local obsDir="" skipTests=0 video=0 lastRiskyTests=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 			--obs) obsDir="$2"; shift 2 ;;
@@ -449,6 +491,20 @@ do_run() {
 		esac
 	done
 	collect_state
+
+	# A kit copied through Windows or a USB stick (FAT) arrives without
+	# executable bits, and on a FAT stick they cannot be set: the programs
+	# run from copies in a temporary folder (the maintainer's first kit
+	# run, 2026-12-19, found every one "not in the kit").
+	if [ -n "$kitBin" ]; then
+		local runBin
+		runBin="$(mktemp -d "${TMPDIR:-/tmp}/quasar-kit-bin.XXXXXX")"
+		if cp "$kitBin"/* "$runBin"/ && chmod +x "$runBin"/*; then
+			kitBin="$runBin"
+		else
+			echo "FAIL     kit-bin (could not copy the kit's bin/ to $runBin)" >>"$report/summary.txt"
+		fi
+	fi
 
 	# Every GPU step (tests, probes, OBS, --video) loads NVK only: with
 	# every Vulkan driver, a run where NVK did not load would pass on
@@ -486,7 +542,9 @@ do_run() {
 			say "Building the GPU tests"
 			with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh" || testsReady=0
 		fi
-		if [ $testsReady = 1 ]; then
+		if [ $testsReady = 0 ] && [ -n "$kitBin" ]; then
+			echo "FAIL     gpu-tests (futex-basic not in the test kit's bin/)" >>"$report/summary.txt"
+		elif [ $testsReady = 1 ]; then
 			# Renga's futex() (R-3), before Quasar's Mesa relies on it.
 			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
@@ -500,10 +558,9 @@ do_run() {
 			# (Wine WoW64's use). FAIL(3): the extension is not offered.
 			NVK_NVRM_DEBUG=1 STATUS3_NOTE="VK_EXT_map_memory_placed or its features not offered" \
 				step vk-map-placed 120 "$t/vk-map-placed"
-			# Memory and a semaphore shared between two processes through
-			# opaque descriptors (RM objects on nvidiactl, not dma-bufs).
-			NVK_NVRM_DEBUG=1 STATUS3_NOTE="external memory descriptors not offered" \
-				step vk-external-share 120 "$t/vk-external-share"
+			# vk-external-share runs last (run_last_risky): on the RTX 5070
+			# it hung and the machine froze, twice (2026-12-19).
+			lastRiskyTests="$t"
 			# A Wayland window from NVK through Renga's compositor (wl_shm
 			# presentation, Mesa e3ddc32d). FAIL(3) means no Wayland display
 			# or no NVK presentation support; FAIL(2) a hang.
@@ -735,6 +792,10 @@ do_run() {
 	report="$report/after" collect_state
 	note_driver_lines "$report/after/syslog.driver.txt"
 	pack_report
+
+	# Then the tests that froze the machine before, with the report
+	# already on the Desktop.
+	[ -n "$lastRiskyTests" ] && run_last_risky "$lastRiskyTests"
 
 	# Last, and only on request: GPU video decode can hang the machine, and
 	# the report above is already packed if it does.

@@ -63,6 +63,8 @@ $CC $CFLAGS -I"$vkInclude" -o "$out/vk-map-placed" "$testsDir/vk-map-placed.c" $
 echo "Building vk-external-share"
 # shellcheck disable=SC2086
 $CC $CFLAGS -I"$vkInclude" -o "$out/vk-external-share" "$testsDir/vk-external-share.c" $vkLib
+echo "Building vk-process-phases"
+$CC $CFLAGS -I"$vkInclude" -o "$out/vk-process-phases" "$testsDir/vk-process-phases.c" $vkLib
 
 # vk-wayland-present needs a Wayland client library (Renga's
 # libwayland-client-renga, through its pkg-config file), wayland-scanner and

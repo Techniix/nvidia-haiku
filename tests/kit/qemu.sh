@@ -57,6 +57,9 @@ ls "$desk" >"$work/desktop-before"
 
 tar -C "$HOME" -xzf "$kitTar"
 cd "$HOME/$name" || exit 1
+# As after a copy through Windows and a USB stick: no executable bits.
+chmod -R a-x "$HOME/$name"
+chmod a+x "$HOME/$name" "$HOME/$name"/*/
 
 bash install.sh >"$work/install-nogpu.txt" 2>&1
 check "install without a GPU is refused" 2 $?
