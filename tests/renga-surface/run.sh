@@ -6,6 +6,10 @@
 #
 #   tests/renga-surface/run.sh [device name part]   e.g. llvmpipe, NVK
 set -e
+if [ "$(uname -s)" != Haiku ]; then
+	echo "renga-surface: Renga only (a window and app_server's GpuSurface)" >&2
+	exit 2
+fi
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 out="$here/build.$(uname -m)"
