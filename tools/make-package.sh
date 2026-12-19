@@ -312,7 +312,7 @@ cat > "$stage/.PackageInfo" <<-EOF
 	version			$version-$revision
 	architecture	$arch
 	summary			"Graphics driver for NVIDIA GPUs"
-	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070. Install it with Quasar Setup (quasar_setup). $notice"
+	description		"Quasar, graphics driver for NVIDIA GPUs: hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070. Install it with Quasar Setup (quasar_setup). $notice"
 	packager		"Techniix <Techniix@users.noreply.github.com>"
 	vendor			"Techniix"
 	copyrights		{
