@@ -173,7 +173,16 @@ report's `frametimes.txt`; those runs are the "before" numbers.
    `tools/make-package.sh`) builds and packages VideoStreamsWsi instead, as a
    fallback while the new path is tested. The submodule stays until the new
    path has passed on hardware.
-5. Zero-copy, when F-47 and F-58 land.
+5. Zero-copy, when F-47 and F-58 land. Started with Renga's GPU item
+   step 3a (`GpuSurface`, area buffers, composited): Mesa `f9b87a08`
+   (`wsi_common_renga_surface.cpp`) presents a headless swapchain into a
+   `BView` chained as `wsi_renga_swapchain_view` (sType `0x52474103`),
+   through `GpuSurface`. Buffers are host memory in an area (drivers with
+   `VK_EXT_external_memory_host`), the mapping's own area, or an area
+   filled with one CPU copy (NVK until R-5). Driver buffers follow with
+   step 3b. Built; `tests/renga-surface` runs it once an image has step
+   3a. The layer still uses the bitmap hook, because applications give it
+   a hook and no view.
 
 ## Risks
 

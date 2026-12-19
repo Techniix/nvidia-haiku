@@ -426,6 +426,8 @@ maintainer, so the hardware run comes first.
    - Quasar Setup (detect, scan, verify; the full install path);
    - the render node;
    - event sequences;
+   - Mesa's `GpuSurface` swapchain (`renga-surface`; SKIPPED until the
+     image has Renga's GPU step 3a);
    - GPU fences;
    - hang recovery;
    - video decode.
@@ -438,8 +440,10 @@ maintainer, so the hardware run comes first.
 
 5. GpuPresent v2 in `NvPresent` (release and discard events, mailbox,
    device lost, sync object points): after R-26.
-6. Zero-copy presentation (row 7): with Renga's GPU item steps 3 and on,
-   which bring `GpuSurface` and v2 presentation.
+6. Presentation (row 7). The step 3a path (Mesa `f9b87a08`,
+   `tests/renga-surface`) is Built. Run it on an image with step 3a.
+   Zero-copy comes with step 3b (driver buffers through `copy_buffer()`,
+   R-26) and with R-5 for NVK.
 7. Quasar Setup's rollback and its Renga Doctor report: after R-27.
 8. Linux programs rendering on the GPU: R-28 (`mmap()` on a device), then
    an RM back end for NVK in the Linux root.

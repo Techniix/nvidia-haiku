@@ -116,6 +116,41 @@ R-28.
     never passes them on. Quasar's RM path accepts Linux's encoding only
     for `NV_ESC_*` requests, so a Linux program, confined or not, gets
     only what NVIDIA's Linux driver gives it.
+- **Step 3a, read at Renga `11faf6279d` (PR #228,
+  `batch/21-gpu-present`, not merged).** `GpuSurface` presents area
+  buffers, composited. It fits, with no request. Quasar wrote the Mesa
+  side against it (Mesa `f9b87a08`, `wsi_common_renga_surface.cpp`):
+  - a headless swapchain with a `BView` chained presents through
+    `GpuSurface`. The struct (`0x52474103`) is private until the Renga
+    surface extension has its name;
+  - each image's blit buffer is imported once as a `B_GPU_BUFFER_AREA`:
+    - host memory in an area of Quasar's when the driver imports host
+      memory (lavapipe);
+    - otherwise the mapping's own area, if it is cloneable and app_server
+      takes it;
+    - otherwise an area filled with one CPU copy. This is NVK's case until
+      R-5, or until step 3b's driver buffers;
+  - `RELEASED` frees an image for acquire, `PRESENTED` completes
+    `vkWaitForPresentKHR`, `RESIZED` gives `VK_SUBOPTIMAL_KHR` and `LOST`
+    gives `VK_ERROR_SURFACE_LOST_KHR`. FIFO sends one present at a time;
+    MAILBOX and IMMEDIATE let app_server discard unshown frames;
+  - `gpu_surface_*` is found with `dlsym`, so NVK still loads on images
+    without step 3a and the swapchain fails cleanly there.
+
+  Built: compiled in the build VM against `GpuSurface.h` and
+  `GpuPresent.h` from `11faf6279d`. Not run: the build VM's image has no
+  step 3a and no Vulkan driver. `tests/renga-surface` (window, 30 FIFO
+  presents, present wait, the pixel on screen, resize) is ready for an
+  image with step 3a: with lavapipe in QEMU, or on NVK in the
+  `renga-surface` step of `renga-test.sh`. Two notes for Renga, neither
+  blocking:
+  - Mesa's QEMU test needs lavapipe. Renga's `mesa` package has no Vulkan
+    driver in the build VM image (no ICD manifest). If the next image
+    offers lavapipe, the step 3a path can be QEMU Tested from Quasar's
+    side as well.
+  - `gpu_surface_present()` takes no `wait_fd` here; the WSI waits for the
+    blit itself, in its present thread, so the application's thread never
+    waits.
 
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)

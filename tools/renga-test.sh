@@ -547,6 +547,29 @@ do_run() {
 		echo "SKIPPED  drm-node-probe (no compiler)" >>"$report/summary.txt"
 	fi
 
+	# Mesa's Renga GpuSurface swapchain on NVK (GPU item step 3a): a window,
+	# FIFO presents, present wait, the frame on screen, a resize. SKIPPED
+	# on images whose app_server has no GpuSurface.
+	if have c++; then
+		local surfaceBin="$report/renga-surface-test" vkLoader=-lvulkan f
+		# Renga's vulkan_loader has no libvulkan.so development link.
+		for f in /boot/system/lib/libvulkan.so.1 \
+				/boot/home/config/non-packaged/lib/libvulkan.so.1; do
+			if [ -e "$f" ]; then vkLoader=$f; break; fi
+		done
+		if c++ -std=c++17 -I"$base/mesa-nvk/include" -o "$surfaceBin" \
+				"$base/tests/renga-surface/renga-surface-test.cpp" -lbe \
+				"$vkLoader" >"$report/renga-surface-build.txt" 2>&1; then
+			SKIP_STATUS=2 STATUS3_NOTE="no NVK device" \
+				step renga-surface 60 "$surfaceBin" NVK
+			rm -f "$surfaceBin"
+		else
+			echo "FAIL     renga-surface (build; see renga-surface-build.txt)" >>"$report/summary.txt"
+		fi
+	else
+		echo "SKIPPED  renga-surface (no compiler)" >>"$report/summary.txt"
+	fi
+
 	# Quasar Setup's verification of the installed driver, strict (this run
 	# comes after the restart): package, GPU, firmware, devices, this
 	# boot's driver errors, the accelerant, NVK, GL through Zink on NVK and
