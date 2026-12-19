@@ -30,14 +30,14 @@ requirements, R-20, futex and the rest) is Built in the build VM, not run on
 the card, and waits for a run on image `2026.12.14-batch18` or newer. Entries marked "Tested on stock Haiku" are
 inherited results on hrev60368, recorded in `docs/event-sync.md`.
 
-**Hardware test kit (M-37): ready 2026-12-19.**
-- **Where:** `C:\Quasar\kit\quasar-kit-20261219-0f788aa1e9\` (WSL `/mnt/c/Quasar/kit/`).
-- **Version:** kit `20261219-0f788aa1e9` (Quasar `0f788aa1e9`, Mesa `7fcdbc00df`, packages `quasar` and `quasar_setup` 570.133.07-1).
+**Hardware test kit (M-37): v3 ready 2026-12-19.**
+- **Where:** `C:\Quasar\kit\quasar-kit-20261219-3204db68b9\` (WSL `/mnt/c/Quasar/kit/`).
+- **Version:** kit `20261219-3204db68b9` (Quasar `3204db68b9`, Mesa `7fcdbc00df`, packages `quasar` and `quasar_setup` 570.133.07-1). New since the first run: the `fork()` fix (row 5a), test programs that run after a copy through Windows, and `vk-process-phases` then `vk-external-share` last, after the report.
 - **Steps:** 7 in its `README.txt`: copy, install, restart, test, the report, uninstall, and uninstalling from a boot with "Disable user add-ons".
 - **Report:** `test.sh` writes `quasar-report-<date>.txt` to the Desktop, with every log in `quasar-report-<date>.tar.gz`. The maintainer puts it in `C:\Quasar\reports\`, which Quasar reads at each hourly check.
 - **Build:** for image `2026.12.16-batch19-audio-preview`, built in the build VM on Renga `e5060875` (`tools/make-kit.sh`).
 - **QEMU Tested** with a stubbed GPU (`tests/kit/qemu.sh`, 26 checks): install refused without a GPU, installed with an RTX 5070 stubbed for Quasar Setup, installed again, the report on the Desktop with every step and Setup's verification, and uninstall leaving no package, command or kit settings.
-- Not run on the RTX 5070.
+- The first kit, `20261219-0f788aa1e9`, ran on the RTX 5070 on 2026-12-19 (the results below). Kit v3 is not run yet.
 
 "Syntax-checked" below means `tools/crosscheck/run.sh`: clang compiles the
 kernel driver, the SDK wrappers and the accelerant with `-fsyntax-only`

@@ -457,8 +457,9 @@ maintainer, so the hardware run comes first.
    programs run from copies (the copy through Windows and USB dropped
    their executable bits, so the first run skipped every probe),
    `vk-process-phases` and `vk-external-share` last, after the report.
+   Kit v3 adds the `fork()` fix (known problem 2a).
 1. The maintainer runs the M-37 test kit
-   (`C:\Quasar\kit\quasar-kit-20261219-0f788aa1e9\`, its README's 7
+   (`C:\Quasar\kit\quasar-kit-20261219-3204db68b9\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
    in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at
    every hourly check. Record what a report shows as Tested on the RTX
