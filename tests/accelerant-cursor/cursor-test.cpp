@@ -70,6 +70,9 @@ extern "C" {
 #include "nv-haiku.h"
 #include "nvkms-haiku.h"
 #include "NvPresent.h"
+#ifdef NV_PRESENT_SYNCOBJ
+#include <drm/drm_syncobj.h>
+#endif
 #include "NvMultiHead.h"
 #include "NvDdc.h"
 
@@ -87,7 +90,7 @@ static int sFailures = 0;
 
 // #pragma mark - fake kernel
 
-enum FdKind { kFdControl, kFdGpu, kFdModeset };
+enum FdKind { kFdControl, kFdGpu, kFdModeset, kFdSyncobj };
 
 struct RmObject {
 	NvHandle parent;
@@ -124,7 +127,40 @@ struct Surface {
 };
 
 struct FakeKernel {
+	// Every ioctl, and the tests' look at the state, under this: NvPresent's
+	// event thread calls NVKMS while a test flips.
+	std::recursive_mutex lock;
 	std::map<int, FdKind> fds;
+
+	// GPU presentation (the present test, -DPRESENT_TEST, with the real
+	// NvPresent): ALLOC_DEVICE reports one head with two layers and the
+	// NVDisplay notifier format; FLIP takes layer flips; modeset
+	// descriptors are eventfds, readable while NVKMS events are queued.
+	bool presentMode = false;
+	int kmsEventFd = -1;		// the descriptor that declared event interest
+	std::deque<NvKmsEvent> kmsEvents;
+	struct LayerFlip {
+		NvU32 head, layer;
+		NvKmsSurfaceHandle surface;
+		bool notifier;
+		NvKmsNIsoFormat notifierFormat;
+		NvKmsSurfaceHandle notifierSurface;
+		NvU16 notifierOffsetInWords;
+		bool tearing;
+	};
+	std::vector<LayerFlip> layerFlips;
+	NvKmsSurfaceHandle layerShown[NVKMS_MAX_LAYERS_PER_HEAD] = {};
+	// /dev/syncobj: the test's sync object descriptors (their ids), the
+	// handles NvPresent holds, the eventfds it registered, the points it
+	// signalled.
+	std::map<int, int> syncobjFiles;
+	std::map<NvU32, int> syncobjHandles;
+	NvU32 nextSyncobjHandle = 1;
+	struct SyncobjWait { int id; NvU64 point; int fd; };
+	std::vector<SyncobjWait> syncobjWaits;
+	std::vector<std::pair<int, NvU64>> syncobjSignals;
+	int SyncobjIoctl(unsigned long op, void *arg);
+
 	// The GPUs, and which one's node app_server gave the accelerant (the
 	// /dev/null in the tests answers NV_HAIKU_GET_GPU_ID with its gpu_id,
 	// unless getGpuIdIoctl is off: a driver before that ioctl).
@@ -530,6 +566,29 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			p->reply.numDisps = 1;
 			p->reply.dispHandles[0] = 1;
 			p->reply.maxCursorSize = 256;
+			if (presentMode) {
+				p->reply.numHeads = 1;
+				p->reply.numLayers[0] = 2;
+				p->reply.validNIsoFormatMask
+					= 1 << NVKMS_NISO_FORMAT_FOUR_WORD_NVDISPLAY;
+				p->reply.maxWidthInPixels = 8192;
+				p->reply.maxHeightInPixels = 8192;
+			}
+			return 0;
+		}
+		case NVKMS_IOCTL_DECLARE_EVENT_INTEREST:
+			return 0;
+		case NVKMS_IOCTL_GET_NEXT_EVENT: {
+			auto p = (NvKmsGetNextEventParams*)arg;
+			p->reply.valid = !kmsEvents.empty();
+			if (p->reply.valid) {
+				p->reply.event = kmsEvents.front();
+				kmsEvents.pop_front();
+			}
+			if (kmsEvents.empty() && kmsEventFd >= 0) {
+				eventfd_t value;
+				eventfd_read(kmsEventFd, &value);
+			}
 			return 0;
 		}
 		case NVKMS_IOCTL_FREE_DEVICE:
@@ -639,7 +698,10 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			}
 			Surface s {ex->second, p->request.widthInPixels, p->request.heightInPixels,
 				(NvU32)p->request.planes[0].pitch, p->request.layout, p->request.format};
-			if (s.pitch < 4 * s.width
+			// I8: NvPresent's notifier surface, one byte per pixel.
+			const NvU32 bytesPerPixel
+				= s.format == NvKmsSurfaceMemoryFormatI8 ? 1 : 4;
+			if (s.pitch < bytesPerPixel * s.width
 				|| (NvU64)s.pitch * s.height > objects[ex->second].backing.size()) {
 				errno = EINVAL;
 				return -1;
@@ -735,10 +797,39 @@ int FakeKernel::KmsIoctl(NvU32 cmd, void *arg)
 			return 0;
 		}
 		case NVKMS_IOCTL_FLIP: {
-			// Only the accelerant's HDR flips reach here (NvPresent is a
-			// stub in this test): one head, no layer changes.
 			auto p = (NvKmsFlipParams*)arg;
 			auto one = (const NvKmsFlipRequestOneHead*)(uintptr_t)p->request.pFlipHead;
+			if (presentMode) {
+				// NvPresent's flips: one head, layers with surfaces.
+				if (p->request.numFlipHeads != 1 || !p->request.commit
+						|| one->head != 0) {
+					errno = EINVAL;
+					return -1;
+				}
+				for (NvU32 l = 0; l < 2; l++) {
+					const auto &layer = one->flip.layer[l];
+					if (!layer.surface.specified)
+						continue;
+					NvKmsSurfaceHandle handle = layer.surface.handle[0];
+					if (handle != 0 && surfaces.count(handle) == 0) {
+						errno = EINVAL;
+						return -1;
+					}
+					LayerFlip f {one->head, l, handle,
+						(bool)layer.completionNotifier.specified,
+						layer.completionNotifier.val.surface.format,
+						layer.completionNotifier.val.surface.surfaceHandle,
+						layer.completionNotifier.val.surface.offsetInWords,
+						(bool)layer.tearing};
+					layerFlips.push_back(f);
+					layerShown[l] = handle;
+					if (l == NVKMS_MAIN_LAYER)
+						scanout = handle;
+				}
+				return 0;
+			}
+			// Otherwise only the accelerant's HDR flips reach here
+			// (NvPresent is a stub in this test): one head, no layer changes.
 			if (p->request.numFlipHeads != 1 || one->head != 0 || !p->request.commit
 					|| one->flip.layer[NVKMS_MAIN_LAYER].surface.specified
 					|| !RecordHdr(one->flip)) {
@@ -791,6 +882,8 @@ int __wrap_open(const char *path, int flags, ...)
 		kind = kFdGpu;
 	else if (strcmp(path, "/dev/" NVIDIA_MODESET_DEVICE_NAME) == 0)
 		kind = kFdModeset;
+	else if (strcmp(path, "/dev/syncobj") == 0 && sKernel.presentMode)
+		kind = kFdSyncobj;
 	else {
 		va_list ap;
 		va_start(ap, flags);
@@ -799,7 +892,16 @@ int __wrap_open(const char *path, int flags, ...)
 		return __real_open(path, flags, mode);
 	}
 	int fd = __real_open("/dev/null", O_RDWR | O_CLOEXEC);
+	if (fd >= 0 && kind == kFdModeset && sKernel.presentMode) {
+		// Readable only while NVKMS events are queued, as the kernel's
+		// select() on the modeset device (KmsDevice.cpp).
+		int efd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+		if (efd < 0 || dup2(efd, fd) < 0)
+			return -1;
+		close(efd);
+	}
 	if (fd >= 0) {
+		std::lock_guard<std::recursive_mutex> lock(sKernel.lock);
 		sKernel.fds[fd] = kind;
 		if (kind == kFdGpu)
 			sKernel.gpuFdMinor[fd] = (NvU32)atoi(path + strlen("/dev/" NVIDIA_DEVICE_NAME));
@@ -809,6 +911,9 @@ int __wrap_open(const char *path, int flags, ...)
 
 int __wrap_close(int fd)
 {
+	std::lock_guard<std::recursive_mutex> lock(sKernel.lock);
+	if (fd == sKernel.kmsEventFd)
+		sKernel.kmsEventFd = -1;
 	{
 		std::lock_guard<std::mutex> lock(sKernel.vblankLock);
 		sKernel.vblankFds.erase(fd);
@@ -817,6 +922,75 @@ int __wrap_close(int fd)
 	sKernel.exportedFds.erase(fd);
 	sKernel.gpuFdMinor.erase(fd);
 	return __real_close(fd);
+}
+
+// Renga's syncobj module, as much of it as NvPresent uses (Linux's
+// DRM_IOCTL_SYNCOBJ_* layout, <drm/drm_syncobj.h>).
+int FakeKernel::SyncobjIoctl(unsigned long op, void *arg)
+{
+#ifdef NV_PRESENT_SYNCOBJ
+	if (op == DRM_IOCTL_SYNCOBJ_FD_TO_HANDLE) {
+		auto p = (drm_syncobj_handle*)arg;
+		auto file = syncobjFiles.find(p->fd);
+		if (file == syncobjFiles.end() || p->flags != 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		p->handle = nextSyncobjHandle++;
+		syncobjHandles[p->handle] = file->second;
+		return 0;
+	}
+	if (op == DRM_IOCTL_SYNCOBJ_DESTROY) {
+		auto p = (drm_syncobj_destroy*)arg;
+		if (syncobjHandles.erase(p->handle) == 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		return 0;
+	}
+	if (op == DRM_IOCTL_SYNCOBJ_EVENTFD) {
+		auto p = (drm_syncobj_eventfd*)arg;
+		auto handle = syncobjHandles.find(p->handle);
+		if (handle == syncobjHandles.end() || p->flags != 0) {
+			errno = EINVAL;
+			return -1;
+		}
+		// The registration keeps the sync object, as on Linux: the
+		// descriptor is the caller's, written once.
+		syncobjWaits.push_back({handle->second, p->point, dup(p->fd)});
+		return 0;
+	}
+	if (op == DRM_IOCTL_SYNCOBJ_SIGNAL) {
+		auto p = (drm_syncobj_array*)arg;
+		const uint32_t *handles = (const uint32_t*)(uintptr_t)p->handles;
+		for (uint32_t i = 0; i < p->count_handles; i++) {
+			if (syncobjHandles.count(handles[i]) == 0) {
+				errno = EINVAL;
+				return -1;
+			}
+			syncobjSignals.push_back({syncobjHandles[handles[i]], 0});
+		}
+		return 0;
+	}
+	if (op == DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL) {
+		auto p = (drm_syncobj_timeline_array*)arg;
+		const uint32_t *handles = (const uint32_t*)(uintptr_t)p->handles;
+		const uint64_t *points = (const uint64_t*)(uintptr_t)p->points;
+		for (uint32_t i = 0; i < p->count_handles; i++) {
+			if (syncobjHandles.count(handles[i]) == 0) {
+				errno = EINVAL;
+				return -1;
+			}
+			syncobjSignals.push_back({syncobjHandles[handles[i]], points[i]});
+		}
+		return 0;
+	}
+#else
+	(void)op;
+	(void)arg;
+#endif
+	errno = ENOTTY;
+	return -1;
 }
 
 // A display's I2C side: EDID at 0x50, DDC/CI at 0x37 (VESA DDC/CI 1.1).
@@ -912,6 +1086,7 @@ int FakeKernel::I2cIoctl(NvU32 cmd, void *arg)
 
 static int FakeIoctl(int fd, unsigned long op, void *arg)
 {
+	std::lock_guard<std::recursive_mutex> lock(sKernel.lock);
 	// The GPU device's I2C ioctls, on the descriptor app_server gave the
 	// accelerant (a /dev/null here, so not one of the fake's). NVKMS's own
 	// ioctl numbers overlap them, on the modeset device.
@@ -953,7 +1128,11 @@ static int FakeIoctl(int fd, unsigned long op, void *arg)
 		taken->time = system_time();
 		return 0;
 	}
+	if (it->second == kFdSyncobj)
+		return sKernel.SyncobjIoctl(op, arg);
 	NvU32 cmd = (NvU32)(op - NV_HAIKU_BASE);
+	if (it->second == kFdModeset && cmd == NVKMS_IOCTL_DECLARE_EVENT_INTEREST)
+		sKernel.kmsEventFd = fd;
 	if (it->second == kFdModeset)
 		return sKernel.KmsIoctl(cmd, arg);
 	return sKernel.RmIoctl(fd, cmd, arg);
@@ -2484,6 +2663,9 @@ static void TestDisabledBySettings()
 	CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0, "settings opt-out test failed");
 }
 
+#ifdef PRESENT_TEST
+#include "present-test.inc"
+#else
 int main()
 {
 	TestDisabledBySettings();
@@ -2517,3 +2699,4 @@ int main()
 	printf("all checks passed\n");
 	return 0;
 }
+#endif	// PRESENT_TEST

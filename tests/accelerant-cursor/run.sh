@@ -67,3 +67,19 @@ wraps="-Wl,--wrap=open -Wl,--wrap=close -Wl,--wrap=ioctl -Wl,--wrap=__ioctl \
  -Wl,--wrap=unload_driver_settings"
 $CXX -std=c++20 $flags $srcs "$out/nvstatus.o" $wraps -o "$out/cursor-test"
 "$out/cursor-test"
+
+# The same fake kernel under the real NvPresent (present-test.inc): GPU
+# presentation, flip completion through NVIDIA's notifiers (nvkms-sync.c),
+# and with GpuPresent.h version 2 also release events, mailbox flips and
+# sync object points. Renga's <drm/drm_syncobj.h> is searched after the
+# system headers on a Linux host, so glibc's <linux/ioctl.h> stays in use.
+presentFlags="$flags -DPRESENT_TEST"
+if [ "$(uname -s)" != Haiku ]; then
+	presentFlags="$presentFlags -idirafter $H/compatibility/gnu \
+ -include $here/host-linux-ioc.h"
+fi
+$CC $flags -c "$NV_SRC/src/nvidia-modeset/lib/nvkms-sync.c" -o "$out/nvkms-sync.o"
+$CXX -std=c++20 $presentFlags $(echo "$srcs" | sed "s#$here/present-stub.cpp##") \
+	"$repo/accelerant/NvPresent.cpp" "$out/nvstatus.o" "$out/nvkms-sync.o" \
+	$wraps -o "$out/present-test"
+"$out/present-test"

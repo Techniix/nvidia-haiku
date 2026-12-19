@@ -439,8 +439,9 @@ maintainer, so the hardware run comes first.
 **Waiting on Renga or the maintainer (read `QUASAR.md` each hour):**
 
 5. GpuPresent v2 in `NvPresent`: events, mailbox, device lost and sync
-   object points are Built. No test can drive them before Renga's step 3b
-   and the hardware. `copy_buffer()` waits on R-26.
+   object points are Built and host-tested against the fake kernel (the
+   present test in `tests/accelerant-cursor`; device lost is not
+   covered). `copy_buffer()` waits on R-26.
 6. Presentation (row 7). The step 3a path (Mesa `f9b87a08`,
    `tests/renga-surface`) is Built. Run it on an image with step 3a.
    Zero-copy comes with step 3b (driver buffers through `copy_buffer()`,

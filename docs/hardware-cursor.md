@@ -47,6 +47,14 @@ Then restart app_server (log out, or reboot). The same file takes `cursor_timing
 
 `tests/accelerant-cursor/run.sh` builds the real `Accelerant.cpp` and `nvrm_cpp_sdk` sources against a fake RM and NVKMS. The fake wraps `open`, `close`, `ioctl`, `delete_area` and the driver-settings calls, and keeps account of every RM object, mapping, area, surface and device fd. It enforces the display engine's cursor rules: A8R8G8B8, pitch layout, square 32/64/128/256, packed rows. It also clears the cursor on a modeset that doesn't carry it, and takes surfaces off screen when they are unregistered.
 
+The same `run.sh` also builds the fake with `-DPRESENT_TEST` and the real `NvPresent.cpp` (`present-test.inc`), for GPU presentation. In that build:
+- `ALLOC_DEVICE` reports one head with two layers and the NVDisplay notifier format;
+- `FLIP` records layer flips;
+- the modeset descriptor is an eventfd, readable while NVKMS events are queued;
+- `/dev/syncobj` takes the sync object requests `NvPresent` makes.
+
+The test completes a flip as the display would: it writes "finished" into the flip's notifier and queues `FLIP_OCCURRED`. With `GpuPresent.h` version 2 it also tests release events, mailbox flips and sync object points.
+
 The test drives the accelerant through `get_accelerant_hook()` as app_server does:
 - 400 rounds of random shape changes from 1×1 to 256×256 with random hot spots, moves, and hiding and showing (including shape changes and moves while hidden);
 - cursors it must refuse;

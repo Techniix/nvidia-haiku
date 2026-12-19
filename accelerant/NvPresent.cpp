@@ -15,6 +15,7 @@
 #include <poll.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/ioctl.h>
 #include <sys/eventfd.h>	// libroot since Renga 0b53eaf9
 
 #include <ErrorUtils.h>
@@ -901,7 +902,7 @@ NvPresent::SubmitFlip(uint32 head, uint32 plane, NvKmsSurfaceHandle surface,
 
 	NvKmsFlipParams flip {};
 	flip.request.deviceHandle = fContext.kmsDev->Get();
-	flip.request.pFlipHead = (NvU64)(addr_t)&one;
+	flip.request.pFlipHead = (NvU64)(uintptr_t)&one;
 	flip.request.numFlipHeads = 1;
 	flip.request.commit = true;
 	if (fContext.kms->Control(NVKMS_IOCTL_FLIP, &flip, sizeof(flip)) < 0)
