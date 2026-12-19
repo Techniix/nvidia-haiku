@@ -451,5 +451,5 @@ maintainer, so the hardware run comes first.
    the hardware.
 10. Monitoring interface (R-13) and its Graphics page.
 11. `VK_EXT_external_memory_host` (R-5); capture (R-2).
-12. Answers to Q-M1 to Q-M5 (end of `RENGA-STATUS.md`). The working
+12. Answers to Q-M1 to Q-M6 (end of `RENGA-STATUS.md`). The working
     answers are being followed meanwhile.
