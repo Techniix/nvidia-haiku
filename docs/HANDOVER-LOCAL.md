@@ -264,6 +264,24 @@ QEMU could check is in each commit. On the next hardware run,
   `tests/drm-render-node/run.sh` on Renga builds `drm-node-probe`. Run it
   as `drm-node-probe /dev/dri/renderD128`: every line PASS. Then NVK and
   Graphics must work as before, since the native RM path is unchanged.
+- **Quasar Setup (M-36, 2026-12-19; `docs/QUASAR-SETUP.md`).**
+  `quasar-setup` (detect, scan, install, verify, repair, remove) and the
+  "Quasar Setup" window are in the `quasar_setup` package
+  (`tools/make-package.sh --setup`). Host-tested (114 checks) and QEMU
+  Tested with a stubbed GPU (`tests/quasar-setup/qemu.sh`).
+  - On the RTX 5070, after a run's driver install, check these:
+    - `quasar-setup detect` names the card as supported.
+    - `quasar-setup scan` lists only what is really left over.
+    - `quasar-setup verify` gives PASS for package, GPU, firmware,
+      kernel driver, driver errors, accelerant and Vulkan.
+    - "GL (Zink)" names Zink on NVK (`zink Vulkan ...(NVIDIA GeForce
+      RTX 5070 (NVK ...))`); "render test" passes.
+  - Report any FAIL with its line. The report is saved as
+    `~/config/settings/quasar/verify.txt`.
+  - Installing with Setup itself (`quasar-setup install <hpkg>`, then a
+    restart and `quasar-setup verify --after-restart`) is the full path.
+    Its backup and journal are in `~/quasar-backups` and the settings
+    folder.
 
 ## Open requests to Renga
 
