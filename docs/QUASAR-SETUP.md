@@ -97,8 +97,10 @@ host-tested. The real verification goes into the RTX 5070 run
    `quasar_setup-<driver version>` with `bin/quasar-setup`, `apps/Quasar
    Setup`, its Deskbar entry (Applications) and catalogs; MIT; requires
    only haiku and the C++ runtime. Both packages carry the trademark
-   notice, and the quasar package's summary is now "Quasar, graphics
-   driver for NVIDIA GPUs". Packaging found that `strip` dropped every
+   notice. The summaries are "Graphics driver for NVIDIA GPUs" (quasar)
+   and "Installs, verifies, repairs and removes Quasar" (quasar_setup):
+   HaikuPorter refuses a summary that starts with the package name, and
+   pkgman shows them as "quasar - Graphics driver for NVIDIA GPUs". Packaging found that `strip` dropped every
    program's resources (Setup's and the Graphics preferences' icon,
    version and name in the window); they are now copied back after
    stripping. QEMU Tested: the package installed in the build VM puts

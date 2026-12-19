@@ -275,13 +275,16 @@ if [ -n "$stageOut" ]; then
 	exit 0
 fi
 
+# HaikuPorter refuses a summary that starts with the package name; with
+# the name in front, as pkgman shows it, it reads "quasar - Graphics driver
+# for NVIDIA GPUs". Same summaries as the recipe.
 notice="NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is an independent project, not affiliated with or endorsed by NVIDIA."
 if [ $setupPackage = 1 ]; then
 cat > "$stage/.PackageInfo" <<-EOF
 	name			$name
 	version			$version-$revision
 	architecture	$arch
-	summary			"Quasar Setup: installs, verifies, repairs and removes Quasar"
+	summary			"Installs, verifies, repairs and removes Quasar"
 	description		"Quasar Setup installs Quasar, graphics driver for NVIDIA GPUs, after checking the graphics card against the GPUs that NVIDIA's open kernel modules $driverVersion support. It moves what earlier drivers left into a backup, installs the quasar package, verifies the driver now and after the restart, and repairs or removes it, leaving no files behind. A window (Applications) and the quasar-setup command. $notice"
 	packager		"Techniix <Techniix@users.noreply.github.com>"
 	vendor			"Techniix"
@@ -308,7 +311,7 @@ cat > "$stage/.PackageInfo" <<-EOF
 	name			$name
 	version			$version-$revision
 	architecture	$arch
-	summary			"Quasar, graphics driver for NVIDIA GPUs"
+	summary			"Graphics driver for NVIDIA GPUs"
 	description		"Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware (Turing and newer), built on NVIDIA's open GPU kernel modules $version and X547's nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga window-system layer and NVIDIA's GSP firmware. OpenGL runs on it through Zink in Renga's mesa package. Tested on a GeForce RTX 5070. Install it with Quasar Setup (quasar_setup). $notice"
 	packager		"Techniix <Techniix@users.noreply.github.com>"
 	vendor			"Techniix"
