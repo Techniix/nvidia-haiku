@@ -16,7 +16,7 @@ It targets GPUs that run NVIDIA's GSP firmware: Turing and newer.
 
 | Layer | Component | Role |
 | --- | --- | --- |
-| Kernel | `nvidia_gsp` | Haiku kernel driver. Hosts NVIDIA's Resource Manager (`nv-kernel.o`), which boots the GPU's GSP firmware and manages memory, channels and interrupts. Publishes `/dev/graphics/nvidia<N>` and `/dev/nvidiactl`. |
+| Kernel | `nvidia_gsp` | Haiku kernel driver. Hosts NVIDIA's Resource Manager (`nv-kernel.o`), which boots the GPU's GSP firmware and manages memory, channels and interrupts. Publishes `/dev/graphics/nvidia<N>` and `/dev/nvidiactl`, and on Renga a DRM render node `/dev/dri/renderD<128+N>` per GPU for Linux programs. |
 | Kernel | `nvidia_gsp_modeset` | Hosts NVIDIA's NVKMS (`nv-modeset-kernel.o`) for display. Binds only to an `nvidia_gsp` built from the same NVIDIA release. |
 | User | `nvidia_gsp.accelerant` | app_server accelerant: modes, EDID and the hardware cursor through NVKMS ([docs/hardware-cursor.md](docs/hardware-cursor.md)). |
 | User | Mesa NVK (`mesa-nvk`) | Vulkan driver, with a backend that talks to NVIDIA's RM instead of nouveau. |
@@ -78,6 +78,20 @@ To undo: `tools/uninstall-package.sh --restore-nebula`, then reboot.
 
 `make-package.sh` strips debug information from every binary except the GSP firmware, which is ELF for the GPU's own processor and must stay as NVIDIA ships it. It also places NVK's Vulkan manifest next to its library, so it needs no absolute path. No EGL vendor manifest or library is packaged: OpenGL is Renga's Zink.
 
+## Quasar Setup
+
+On Renga, Quasar Setup (the `quasar_setup` package, `tools/make-package.sh --setup`) installs and looks after the quasar package. It is under Applications, and the Graphics preferences open it. On the command line it is `quasar-setup`:
+
+```sh
+quasar-setup detect                  # the NVIDIA cards and whether Quasar supports them
+quasar-setup scan                    # what earlier drivers left behind
+quasar-setup install quasar-....hpkg # backs up the leftovers, installs, undoes it all on failure
+quasar-setup verify                  # driver, firmware, accelerant, NVK, GL through Zink, a render test
+quasar-setup repair | remove         # remove leaves no files of Quasar's behind
+```
+
+It checks the card against the GPUs NVIDIA's open kernel modules support before installing, and `verify --after-restart` is strict. What it does and why: [docs/QUASAR-SETUP.md](docs/QUASAR-SETUP.md).
+
 ## Testing on the hardware
 
 `tools/renga-test.sh` runs a whole test session on a Renga machine with the GPU: `setup` once, `build` (build, package, install), reboot, then `run`, which runs every GPU test on NVK only and packs a report with a `summary.txt`; `collect` gathers the logs after a freeze. `docs/HANDOVER-LOCAL.md` ("Building and testing") has the details.
@@ -130,3 +144,7 @@ Tested on a GeForce RTX 5070 (`10DE:2F04`, GB205, Blackwell), November 2026:
 On `rtx5070-event-sync` (Mesa 26.2.2 NVK), the same card runs OpenCE through Zink without freezes; details in [docs/event-sync.md](docs/event-sync.md#status).
 
 On GB205, RM reports shader model `0xa04`; NVK now takes SM 120 from the chip ID instead, which fixed the scattered, stretched geometry seen before. Other Turing-and-newer GPUs should work but are untested with these changes.
+
+## Trademarks
+
+NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is an independent project, not affiliated with or endorsed by NVIDIA.
