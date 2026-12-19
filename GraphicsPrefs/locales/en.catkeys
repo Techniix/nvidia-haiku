@@ -1,4 +1,4 @@
-1	English	x-vnd.Quasar-GraphicsPrefs	3254223632
+1	English	x-vnd.Quasar-GraphicsPrefs	842554108
 Detailed driver log (for bug reports)	Graphics		Detailed driver log (for bug reports)
 Colour depth:	Graphics		Colour depth:
 %value% %	Graphics		%value% %
@@ -15,6 +15,7 @@ Driver version: %version%	Graphics		Driver version: %version%
 %now% now, at most %most%	Graphics		%now% now, at most %most%
 The display driver did not answer.	Graphics		The display driver did not answer.
 Add program…	Graphics		Add program…
+Quasar Setup	Graphics		Quasar Setup
 %location% (device %device%)	Graphics		%location% (device %device%)
 Reading the displays…	Graphics		Reading the displays…
 {0, plural, one{# minute} other{# minutes}}	Graphics		{0, plural, one{# minute} other{# minutes}}
@@ -31,11 +32,13 @@ Built-in panel	Graphics		Built-in panel
 Sync drawing to the screen's refresh (experimental)	Graphics		Sync drawing to the screen's refresh (experimental)
 Hardware mouse cursor	Graphics		Hardware mouse cursor
 Variable refresh rate:	Graphics		Variable refresh rate:
+Open Quasar Setup…	Graphics		Open Quasar Setup…
 Time limit:	Graphics		Time limit:
 Stop a program's GPU work after:	Graphics		Stop a program's GPU work after:
 %generation%.0 x%lanes%	Graphics	A PCI Express link: its version, then its number of lanes	%generation%.0 x%lanes%
 %program%: %limit%	Graphics		%program%: %limit%
 Programs with their own time limit:	Graphics		Programs with their own time limit:
+Quasar Setup is not installed. It comes in the quasar_setup package.	Graphics		Quasar Setup is not installed. It comes in the quasar_setup package.
 supported by the display	Graphics		supported by the display
 The NVIDIA display driver is not loaded.	Graphics		The NVIDIA display driver is not loaded.
 NVIDIA GPU	Graphics		NVIDIA GPU
@@ -59,6 +62,7 @@ PCI location:	Graphics		PCI location:
 unknown	Graphics		unknown
 No NVIDIA GPU was found.	Graphics		No NVIDIA GPU was found.
 Graphics	System name		Graphics
+OK	Graphics		OK
 H.264 through Vulkan Video, for the Media Kit and other programs. Applies to programs started afterwards.	Graphics		H.264 through Vulkan Video, for the Media Kit and other programs. Applies to programs started afterwards.
 not supported by the display	Graphics		not supported by the display
 Monitor brightness over DDC/CI (experimental)	Graphics		Monitor brightness over DDC/CI (experimental)

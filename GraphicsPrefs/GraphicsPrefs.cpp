@@ -45,7 +45,9 @@
 #include <Screen.h>
 #include <ScrollView.h>
 #include <Box.h>
+#include <Alert.h>
 #include <Button.h>
+#include <Roster.h>
 #include <Messenger.h>
 #include <CheckBox.h>
 #include <FindDirectory.h>
@@ -147,6 +149,7 @@ enum {
 	kMsgProgramTimeout = 'ptim',
 	kMsgAddProgram = 'padd',
 	kMsgRemoveProgram = 'prem',
+	kMsgOpenSetup = 'oset',
 };
 
 
@@ -696,6 +699,10 @@ public:
 
 		fDefaults = new BButton(B_TRANSLATE("Defaults"), new BMessage(kMsgDefaults));
 		fRevert = new BButton(B_TRANSLATE("Revert"), new BMessage(kMsgRevert));
+		// Install, verify, repair or remove the driver (docs/QUASAR-SETUP.md).
+		fOpenSetup = new BButton("openSetup",
+			B_TRANSLATE("Open Quasar Setup" B_UTF8_ELLIPSIS),
+			new BMessage(kMsgOpenSetup));
 
 		BLayoutBuilder::Group<>(this, B_VERTICAL, B_USE_DEFAULT_SPACING)
 			.SetInsets(B_USE_WINDOW_SPACING)
@@ -749,6 +756,7 @@ public:
 				.Add(fDefaults)
 				.Add(fRevert)
 				.AddGlue()
+				.Add(fOpenSetup)
 			.End();
 
 		fOriginal.Load();
@@ -762,7 +770,7 @@ public:
 				fHangRecovery, fHangTimeout, fVideoDecode, fImageCompression,
 				fHardwareCursor, fDdcBrightness, fVerticalRetrace, fVerbose,
 				fDefaults, fRevert, fProgramTimeout, fAddProgram,
-				fRemoveProgram})
+				fRemoveProgram, fOpenSetup})
 			control->SetTarget(this);
 		fPrograms->SetTarget(this);
 		Show(fCurrent);
@@ -795,6 +803,19 @@ public:
 					= fImageCompression->Value() == B_CONTROL_ON;
 				Apply();
 				break;
+			case kMsgOpenSetup: {
+				status_t status = be_roster->Launch("application/x-vnd.Quasar-Setup");
+				if (status != B_OK && status != B_ALREADY_RUNNING) {
+					BAlert *alert = new BAlert(B_TRANSLATE("Quasar Setup"),
+						B_TRANSLATE("Quasar Setup is not installed. It comes in "
+							"the quasar_setup package."),
+						B_TRANSLATE("OK"), nullptr, nullptr, B_WIDTH_AS_USUAL,
+						B_INFO_ALERT);
+					alert->SetFlags(alert->Flags() | B_CLOSE_ON_ESCAPE);
+					alert->Go(nullptr);
+				}
+				break;
+			}
 			case kMsgDefaults:
 				fCurrent = Settings();
 				Apply();
@@ -955,6 +976,7 @@ private:
 	BCheckBox *fImageCompression;
 	BButton *fDefaults;
 	BButton *fRevert;
+	BButton *fOpenSetup;
 	BListView *fPrograms;
 	BOptionPopUp *fProgramTimeout;
 	BButton *fAddProgram;

@@ -1,9 +1,10 @@
 project('QuasarSetup', 'cpp',
-	default_options: ['cpp_std=c++17']
+	default_options: ['cpp_std=c++20']
 )
 
-# Quasar Setup (docs/QUASAR-SETUP.md, M-36): for now the command line
-# quasar-setup (detect, scan, install, verify). The window follows.
+# Quasar Setup (docs/QUASAR-SETUP.md, M-36): the command line
+# quasar-setup (detect, scan, install, verify, repair, remove) and the
+# window.
 
 python = find_program('python3')
 
@@ -26,3 +27,42 @@ executable('quasar-setup',
 	install: true,
 	install_dir: 'bin',
 )
+
+# The window, "Quasar Setup" (apps). It runs quasar-setup for anything that
+# changes the system, and shares the core for what it shows.
+cpp = meson.get_compiler('cpp')
+setup_window = executable('Quasar Setup',
+	'SetupWindow.cpp',
+	'GpuDetect.cpp',
+	'LeftoverScan.cpp',
+	'Verifier.cpp',
+	supported_gpus,
+	dependencies: [
+		cpp.find_library('be'),
+		cpp.find_library('localestub'),
+		# BFilePanel, to choose the package.
+		cpp.find_library('tracker'),
+	],
+	install: true,
+	install_dir: 'apps',
+)
+
+# Resources (signature, version, icon), as GraphicsPrefs/meson.build does.
+rc = find_program('rc')
+xres = find_program('xres')
+mimeset = find_program('mimeset')
+setup_rsrc = custom_target('QuasarSetup.rsrc',
+	input: 'QuasarSetup.rdef',
+	output: 'QuasarSetup.rsrc',
+	command: [rc, '-o', '@OUTPUT@', '@INPUT@'],
+)
+custom_target('QuasarSetup-resources',
+	input: [setup_window, setup_rsrc],
+	output: 'QuasarSetup.resources-added',
+	command: ['sh', '-c', '"$1" -o "$2" "$3" && "$4" -f "$2" && touch "$5"', 'sh',
+		xres, '@INPUT0@', '@INPUT1@', mimeset, '@OUTPUT@'],
+	build_by_default: true,
+)
+meson.add_install_script('sh', '-c',
+	'"$1" -f "$MESON_INSTALL_DESTDIR_PREFIX/apps/Quasar Setup"', 'sh',
+	mimeset)

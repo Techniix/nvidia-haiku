@@ -78,7 +78,20 @@ host-tested. The real verification goes into the RTX 5070 run
    as library code with a report.
 4. The window: the steps above as pages, About with the notice and
    licences, the icon; Graphics preferences gets an "Open Quasar Setup"
-   button.
+   button. **Built 2026-12-19** (`QuasarSetup/SetupWindow.cpp`, `apps/Quasar
+   Setup`): one window with the card, Quasar's state (the verification),
+   the earlier drivers and a log, plus Install (file panel), Verify,
+   Repair and Remove (keep settings, or everything). Changes run
+   `quasar-setup … --yes` after the window has asked, and stream its
+   output, so window and command line do the same. About shows name,
+   version, release, the trademark notice and the licences; the firmware
+   entry claims nothing until Q-M5 is answered. The icon is the Graphics
+   card with an install badge (`tools/make-graphics-icon.py`). Graphics
+   preferences, Settings: "Open Quasar Setup…". Checked in the build VM
+   by screenshots, driven with `hey`: with the stubbed RTX 5070 and
+   without (Install greyed out), Verify's output in the log, About, and
+   the Graphics button launching Setup. Setup's own catalog
+   (`en.catkeys`) comes with the packaging step.
 5. Packaging: `quasar_setup` beside `quasar` in `tools/make-package.sh`
    and the RengaPorts recipe.
 6. Rollback and the Renga Doctor report, once R-27 is answered.

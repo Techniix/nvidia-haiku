@@ -7,8 +7,11 @@ FlatIconFormat.cpp and Icon-O-Matic's FlatIconExporter.cpp), so it can be
 changed in this file instead of as bytes. A graphics card from the front:
 mounting bracket, shroud with a fan, contacts. No vendor marks.
 
-Run it after changing the shapes; it rewrites the vector_icon resource in
-GraphicsPrefs/GraphicsPrefs.rdef:
+Quasar Setup's icon is the same card, smaller, with a round install badge
+(a down arrow) in front.
+
+Run it after changing the shapes; it rewrites the vector_icon resources in
+GraphicsPrefs/GraphicsPrefs.rdef and QuasarSetup/QuasarSetup.rdef:
 
     python3 tools/make-graphics-icon.py
 
@@ -55,6 +58,19 @@ def float24(v):
     return bytes([short >> 16, (short >> 8) & 0xFF, short & 0xFF])
 
 
+# Where the shapes go: every coordinate is scaled by XFORM[0] and moved by
+# (XFORM[1], XFORM[2]), so the card can be drawn smaller in Setup's icon.
+XFORM = [1.0, 0.0, 0.0]
+
+
+def tx(x):
+    return x * XFORM[0] + XFORM[1]
+
+
+def ty(y):
+    return y * XFORM[0] + XFORM[2]
+
+
 def rgb(text):
     return tuple(int(text[i:i + 2], 16) for i in (1, 3, 5))
 
@@ -67,6 +83,7 @@ def vertical_gradient(top, bottom, y0, y1, x=32.0):
     """A linear gradient from `top` at y0 to `bottom` at y1. Haiku's
     gradients run from -64 to 64 along x in their own space; the matrix
     (agg order sx, shy, shx, sy, tx, ty) turns that axis downwards."""
+    x, y0, y1 = tx(x), ty(y0), ty(y1)
     k = (y1 - y0) / 128.0
     matrix = (0.0, k, -k, 0.0, x, (y0 + y1) / 2.0)
     data = bytes([STYLE_GRADIENT, GRADIENT_LINEAR,
@@ -78,6 +95,7 @@ def vertical_gradient(top, bottom, y0, y1, x=32.0):
 
 def radial_gradient(inner, outer, cx, cy, r):
     """A radial gradient from `inner` at the centre to `outer` at r."""
+    cx, cy, r = tx(cx), ty(cy), r * XFORM[0]
     k = r / 64.0
     matrix = (k, 0.0, 0.0, k, cx, cy)
     data = bytes([STYLE_GRADIENT, GRADIENT_RADIAL,
@@ -90,7 +108,7 @@ def radial_gradient(inner, outer, cx, cy, r):
 def polygon(points):
     data = bytes([PATH_CLOSED | PATH_NO_CURVES, len(points)])
     for x, y in points:
-        data += coord(x) + coord(y)
+        data += coord(tx(x)) + coord(ty(y))
     return data
 
 
@@ -106,7 +124,7 @@ def circle(cx, cy, r):
     data = bytes([PATH_CLOSED, len(points)])
     for point in points:
         for x, y in point:
-            data += coord(x) + coord(y)
+            data += coord(tx(x)) + coord(ty(y))
     return data
 
 
@@ -120,17 +138,11 @@ def rect(x0, y0, x1, y1, chamfer=0.0):
 
 # --- the icon -----------------------------------------------------------
 
-def icon():
-    styles = []
-    paths = []
-    shapes = []
+OUTLINE = "#1b1d22"
 
-    def add(style, path):
-        styles.append(style)
-        paths.append(path)
-        shapes.append((len(styles) - 1, len(paths) - 1))
 
-    outline = "#1b1d22"
+def card(add):
+    outline = OUTLINE
     # Mounting bracket, behind the card: outline, then metal.
     add(solid(outline), polygon([(2, 9), (13, 9), (13, 13), (10, 13),
                                  (10, 55), (2, 55)]))
@@ -162,6 +174,36 @@ def icon():
         ]))
     add(vertical_gradient("#dfe4ec", "#8d939c", 27, 35), circle(31, 31, 3.5))
 
+
+def install_badge(add):
+    """A round badge with a down arrow: "install", in Haiku's green."""
+    add(solid(OUTLINE), circle(46, 46, 16))
+    add(vertical_gradient("#8fe07a", "#2f9a3a", 31, 61), circle(46, 46, 15))
+    add(vertical_gradient("#b8f0a8", "#8fe07a", 31, 40),
+        polygon([(36, 37), (56, 37), (52, 33), (40, 33)]))
+    add(solid(OUTLINE), polygon([(42, 35), (50, 35), (50, 45), (55, 45),
+                                 (46, 56), (37, 45), (42, 45)]))
+    add(solid("#ffffff"), polygon([(43, 36), (49, 36), (49, 46), (53, 46),
+                                   (46, 54.5), (39, 46), (43, 46)]))
+
+
+def icon(setup=False):
+    styles = []
+    paths = []
+    shapes = []
+
+    def add(style, path):
+        styles.append(style)
+        paths.append(path)
+        shapes.append((len(styles) - 1, len(paths) - 1))
+
+    if setup:
+        XFORM[:] = [0.8, 0.0, 0.0]
+    card(add)
+    XFORM[:] = [1.0, 0.0, 0.0]
+    if setup:
+        install_badge(add)
+
     data = b"ncif"
     data += bytes([len(styles)]) + b"".join(styles)
     data += bytes([len(paths)]) + b"".join(paths)
@@ -178,18 +220,23 @@ def rdef_array(data):
     return "resource vector_icon array {\n" + "\n".join(lines) + "\n};\n"
 
 
-def main():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    rdef = os.path.join(root, "GraphicsPrefs", "GraphicsPrefs.rdef")
+def write(rdef, data):
     text = open(rdef).read()
-    resource = rdef_array(icon())
+    resource = rdef_array(data)
     pattern = re.compile(r"resource vector_icon array \{.*?\};\n", re.S)
     if pattern.search(text):
         text = pattern.sub(lambda m: resource, text)
     else:
         text = text.rstrip("\n") + "\n\n" + resource
     open(rdef, "w").write(text)
-    print("make-graphics-icon: %d bytes written to %s" % (len(icon()), rdef))
+    print("make-graphics-icon: %d bytes written to %s" % (len(data), rdef))
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    write(os.path.join(root, "GraphicsPrefs", "GraphicsPrefs.rdef"), icon())
+    write(os.path.join(root, "QuasarSetup", "QuasarSetup.rdef"),
+          icon(setup=True))
 
 
 if __name__ == "__main__":
