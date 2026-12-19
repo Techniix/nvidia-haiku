@@ -95,6 +95,27 @@ R-28.
     time it reads `/sys/class/drm`. Opening Quasar's render node
     allocates no RM client and doesn't start the GPU. RM work begins
     with the first request that needs it.
+- **Built (`c184329`, 2026-12-19).** The render node and Linux-encoded
+  RM requests are in `nvidia_gsp`, as described above. The decoder takes
+  the command and size from the request, as Renguin's pass-through
+  (`tty.cpp`) sends them. Checks:
+  - 36 host checks (`tests/drm-render-node`);
+  - `Build.sh` in the build VM, without warnings.
+
+  Not run on the GPU: QEMU has no NVIDIA GPU, so it has no node.
+  `drm-node-probe` is for the RTX 5070 run.
+- **Step 2c, read at Renga `5089ba4e6b` (same PR; QUASAR.md
+  unchanged).** The device allowlist of confined sandboxes fits, with no
+  request.
+  - `gpu_node()` puts `nvidiactl`, `nvidia-modeset` and
+    `graphics/nvidia<N>` in the dri class, so Linux RM clients in a
+    sandbox reach the GPU while the Manager's `sandbox_dri` switch is on.
+  - `graphics/nvidia<N>` is also the node app_server's accelerant opens.
+    Its Haiku-only requests (`NV_HAIKU_MAP`, the DDC/CI I2C transfers,
+    `B_GET_ACCELERANT_SIGNATURE`) are not `'F'` or `'d'`, so Renguin
+    never passes them on. Quasar's RM path accepts Linux's encoding only
+    for `NV_ESC_*` requests, so a Linux program, confined or not, gets
+    only what NVIDIA's Linux driver gives it.
 
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
