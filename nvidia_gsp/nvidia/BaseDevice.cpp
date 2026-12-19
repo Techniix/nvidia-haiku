@@ -1,5 +1,6 @@
 #include "BaseDevice.h"
 #include "Device.h"
+#include "DrmRenderNode.h"
 #include "Driver.h"
 #include "Syncobj.h"
 #include "os-haiku-misc.h"
@@ -375,13 +376,35 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 			return status;
 	}
 
-	if (op < NV_HAIKU_BASE)
-		return B_DEV_INVALID_IOCTL;
-
-	uint32 cmd = op - NV_HAIKU_BASE;
+	// RM requests in Linux's encoding, from Linux programs under Renguin
+	// (GPU item step 2): the command and length come from the request, as
+	// Linux's nvidia_ioctl() takes them, and NV_ESC_IOCTL_XFER_CMD carries
+	// the larger ones. They reach the NV_ESC_* requests only; Quasar's own
+	// (NV_HAIKU_*) keep Quasar's encoding.
+	uint32 cmd;
+	const bool fromLinux = drm::DecodeLinuxRmRequest(op, cmd, len);
+	if (fromLinux) {
+		if (cmd == NV_ESC_IOCTL_XFER_CMD) {
+			nv_ioctl_xfer_t xfer;
+			if (len != sizeof(xfer))
+				return EINVAL;
+			if (!IS_USER_ADDRESS(data))
+				return B_BAD_ADDRESS;
+			CHECK_RET(user_memcpy(&xfer, data, sizeof(xfer)));
+			cmd = xfer.cmd;
+			len = xfer.size;
+			data = NvP64_VALUE(xfer.ptr);
+			if (len > NV_ABSOLUTE_MAX_IOCTL_SIZE)
+				return EINVAL;
+		}
+	} else {
+		if (op < NV_HAIKU_BASE)
+			return B_DEV_INVALID_IOCTL;
+		cmd = op - NV_HAIKU_BASE;
+	}
 	//dprintf("NvHaikuBaseDeviceHandle::Control(cmd: %" B_PRIu32 ", len: %" B_PRIu32 ")\n", cmd, len);
 
-	switch (cmd) {
+	if (!fromLinux) switch (cmd) {
 		case NV_HAIKU_GET_GPU_ID: {
 			// Which GPU a /dev/graphics/nvidia<N> descriptor is: the
 			// accelerant gets one from app_server and finds RM's and
@@ -524,7 +547,9 @@ status_t NvHaikuBaseDeviceHandle::Control(uint32 op, void *data, size_t len)
 
 			return area.Detach();
 		}
+	}
 
+	switch (cmd) {
 		case NV_ESC_CHECK_VERSION_STR: {
 			// Handled by the OS layer on Linux (nvidia_ioctl), not by
 			// rm_ioctl(), so it must be answered here. NVK sends it at

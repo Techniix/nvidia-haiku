@@ -15,6 +15,7 @@ struct syncobj_module_info;
 
 class NvHaikuControlDevice;
 class NvHaikuDevice;
+class NvHaikuRenderNode;
 
 
 class NvHaikuDriver {
@@ -31,6 +32,8 @@ private:
 
 	NvHaikuControlDevice *fControlDevice {};
 	Vector<NvHaikuDevice*> fDevices;
+	// One per GPU, in the same order: dri/renderD<128+N>.
+	Vector<NvHaikuRenderNode*> fRenderNodes;
 	DeviceNamesArray fDeviceNamesArray;
 
 	static NvHaikuDriver sInstance;

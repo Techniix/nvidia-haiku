@@ -247,6 +247,23 @@ QEMU could check is in each commit. On the next hardware run,
     paced by the vertical retrace" with the switch on, and "... by a
     timer" with it off. Whether the switch should default to on is decided
     after this run.
+- **DRM render node and Linux-encoded RM requests (GPU item step 2,
+  2026-12-19).** `nvidia_gsp` publishes `dri/renderD<128+N>` for GPU N
+  (`nvidia/RenderNode.cpp`). It answers `DRM_IOCTL_VERSION` (nvidia-drm,
+  20160202, "NVIDIA DRM driver", 0.0.0), `GET_UNIQUE`
+  (`pci:0000:<bus>:<slot>.<fn>`, Linux's length rule), `GET_CAP`
+  (sync objects and timelines with Renga's module; no PRIME yet) and the
+  syncobj requests (`nvidia/DrmRenderNode.cpp`, host-tested by
+  `tests/drm-render-node/run.sh`). Opening it does no RM work. It takes
+  kernel callers (Renguin) as well as programs. nvidia-drm's own requests
+  answer `ENOTTY`. `nvidiactl` and `nvidia<N>` also take RM requests in
+  Linux's encoding (`_IOWR('F', NV_ESC_*, size)` and
+  `NV_ESC_IOCTL_XFER_CMD`), for Linux RM clients under Renguin. Mapping
+  their memory waits on R-28 (no `mmap()` on a device yet). On the RTX
+  5070: `ls /dev/dri` shows `renderD128`, and
+  `tests/drm-render-node/run.sh` on Renga builds `drm-node-probe`. Run it
+  as `drm-node-probe /dev/dri/renderD128`: every line PASS. Then NVK and
+  Graphics must work as before, since the native RM path is unchanged.
 
 ## Open requests to Renga
 

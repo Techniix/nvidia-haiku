@@ -1,4 +1,5 @@
 #include "Driver.h"
+#include "RenderNode.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,10 @@ NvHaikuDriver::~NvHaikuDriver()
 
 	// Let queued RM work finish while its GPUs still exist.
 	fWorkQueue.Flush(true);
+
+	for (int32 i = 0; i < fRenderNodes.Count(); i++) {
+		delete fRenderNodes[i];
+	}
 
 	for (int32 i = 0; i < fDevices.Count(); i++) {
 		delete fDevices[i];
@@ -145,12 +150,26 @@ status_t NvHaikuDriver::Init()
 		device.Detach();
 	}
 
-	CHECK_RET(fDeviceNamesArray.Init(1 + fDevices.Count()));
+	// A DRM render node for each GPU (GPU item step 2, RenderNode.h).
+	for (int32 i = 0; i < fDevices.Count(); i++) {
+		NvHaikuRenderNode *node = new(std::nothrow) NvHaikuRenderNode(fDevices[i]);
+		if (node == nullptr)
+			return B_NO_MEMORY;
+		if (fRenderNodes.Add(node) != B_OK) {
+			delete node;
+			return B_NO_MEMORY;
+		}
+	}
+
+	CHECK_RET(fDeviceNamesArray.Init(1 + 2 * fDevices.Count()));
 	fDeviceNamesArray.SetName(0, NVIDIA_CONTROL_DEVIVE_NAME);
 	for (int32 i = 0; i < fDevices.Count(); i++) {
 		char name[128];
 		sprintf(name, NVIDIA_DEVIVE_NAME "%" B_PRId32, i);
 		fDeviceNamesArray.SetName(1 + i, name);
+		sprintf(name, NV_RENDER_NODE_NAME "%" B_PRIu32,
+			kNvRenderNodeFirstMinor + (uint32)i);
+		fDeviceNamesArray.SetName(1 + fDevices.Count() + i, name);
 	}
 
 	return B_OK;
@@ -185,6 +204,18 @@ DevfsNodeInstance NvHaikuDriver::FindDevice(const char *name)
 			return DevfsNodeInstance();
 		}
 		return DevfsNodeInstance(&gNvHaikuDeviceClass, Instance().fDevices[index]);
+	}
+	const size_t renderPrefixLength = strlen(NV_RENDER_NODE_NAME);
+	if (strncmp(name, NV_RENDER_NODE_NAME, renderPrefixLength) == 0) {
+		char *end {};
+		uint32 minor;
+		if (!ParseUint32(name + renderPrefixLength, end, minor) || *end != '\0'
+			|| minor < kNvRenderNodeFirstMinor
+			|| minor - kNvRenderNodeFirstMinor
+				>= (uint32)Instance().fRenderNodes.Count())
+			return DevfsNodeInstance();
+		return DevfsNodeInstance(&gNvHaikuRenderNodeClass,
+			Instance().fRenderNodes[minor - kNvRenderNodeFirstMinor]);
 	}
 	return DevfsNodeInstance();
 }
