@@ -58,6 +58,24 @@ R-28.
     today.
   - If Renga prefers a generic mmap hook in `device_hooks`, that fits
     too.
+- **Step 2b, read at Renga `fd00e6d13e` (same PR).** Renguin's
+  `read_drm_nodes()` fits, with no new request. Three things in its code
+  settle how Quasar's render node behaves:
+  - **Kernel callers.** Renguin sends `DRM_IOCTL_GET_UNIQUE` from the
+    kernel (`_kern_ioctl()`, the request and its buffer in kernel
+    memory). Quasar's node takes kernel addresses as well as user ones
+    for its DRM requests. Its RM requests check `IS_USER_ADDRESS()`
+    today; the DRM path won't.
+  - **Linux's length rule.** `unique_len` comes back as the id's real
+    length (16), and the string is copied only when it fits, without a
+    NUL, as Linux's `drm_getunique()` does; Renguin relies on this. The
+    id has four hex digits of domain, so `node_pci()`'s 16-character
+    form and its domain 0 check hold for Quasar's GPUs.
+  - **No GPU work on open.** Renguin opens every `renderD` node each
+    time it reads `/sys/class/drm`. Opening Quasar's render node
+    allocates no RM client and doesn't start the GPU. RM work begins
+    with the first request that needs it.
+
 
 ## Quasar's note of 2026-12-18: tear-free drawing (`batch/21-kasen-tearfree`)
 
