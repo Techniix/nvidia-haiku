@@ -305,3 +305,29 @@ confirmation.
 - Recommendation: (a): it helps when testing modes on the hardware, and
   users find mode setting in the Control Panel.
 - Working answer: (a), since 2026-12-18 (`tools/make-package.sh`).
+
+**Q-M5 (2026-12-19): the GSP firmware's licence, before publishing.**
+M-36 asks that the licences of the open modules and the GSP firmware be
+shown and kept, and that Quasar's packages be published in RengaPorts.
+The firmware files (`firmware/570.133.07/gsp_ga10x.bin`, `gsp_tu10x.bin`)
+were taken unmodified from NVIDIA's `NVIDIA-Linux-x86_64-570.133.07.run`
+(`8d3c64f`). Their terms are those of NVIDIA's licence inside that
+installer, which the repository does not carry, and the package declares
+only MIT and GPL v2. RM needs firmware of exactly its own release.
+- Options:
+  - (a) carry the licence text from that installer with the package
+    (`licenses`, About, `docs/THIRD-PARTY-IMPORTS.md`), after the
+    maintainer has read its redistribution terms;
+  - (b) don't ship the firmware: Quasar Setup fetches NVIDIA's installer
+    for the matching release from NVIDIA's site and extracts the two
+    files, with the user's agreement, as some Linux distributions do;
+  - (c) move to a driver release whose GSP firmware is in linux-firmware
+    under its redistribution licence (`LICENSE.nvidia`), if one matches
+    an open-modules release.
+- Recommendation: (a) if the terms allow redistribution in a free
+  operating system's repository, otherwise (b). (c) ties Quasar's RM
+  version to linux-firmware's choices.
+- Working answer: packages are built and tested as before, but none is
+  published (RengaPorts, Renga Depot) until this is answered. Quasar
+  Setup's About shows the open modules' licences and names the firmware's
+  origin without stating its terms.
