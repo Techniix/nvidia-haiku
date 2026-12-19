@@ -166,6 +166,27 @@ reached an unreachable branch in Mesa and crashed.
   recreates the swapchain and presents 150 more; it runs in
   `tools/renga-test.sh`.
 
+## Linux programs under Renguin: the GPU's render node
+
+Linux programs find the NVIDIA GPU as on Linux: Quasar publishes
+`/dev/dri/renderD128` (one per GPU, from 128), and Renguin lists it in
+`/sys/class/drm` with its PCI device (Renga's GPU step 2, PR #227). Built
+2026-12-19 (`c184329`), not run on the RTX 5070.
+
+- libdrm's `drmGetDevices2()` and `drmGetVersion()` find it as
+  `nvidia-drm` ("NVIDIA DRM driver"), as NVIDIA's Linux driver names its
+  node. Mesa's loader has no driver by that name, so Linux OpenGL falls
+  back to Zink on Vulkan.
+- DRM sync objects work on it, including timelines.
+- Rendering on the GPU from a Linux program does not work yet:
+  - It needs a Vulkan driver in the Linux root that speaks RM, such as
+    Quasar's NVK built for Linux.
+  - It needs Renguin to map GPU memory with `mmap()` on the device (R-28).
+  - Until both exist, Linux programs render in software.
+  - Programs in confined sandboxes reach the node only while the Renguin
+    Manager's GPU switch (`sandbox_dri`) is on.
+- No setting in Quasar: the node is there whenever the driver runs.
+
 ## All Vulkan and Zink applications: the Renga WSI
 
 On this branch presentation goes through NVK's swapchains with the RengaWsi
