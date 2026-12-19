@@ -1,4 +1,4 @@
-1	English	x-vnd.Quasar-Setup	3282338534
+1	English	x-vnd.Quasar-Setup	609091593
 Quasar needs a supported NVIDIA graphics card (Turing or newer).	Quasar Setup		Quasar needs a supported NVIDIA graphics card (Turing or newer).
 No NVIDIA graphics card was found.	Quasar Setup		No NVIDIA graphics card was found.
 Quasar Setup is still working. Wait until it is done.	Quasar Setup		Quasar Setup is still working. Wait until it is done.
@@ -8,6 +8,8 @@ Done.	Quasar Setup		Done.
 Quasar is installed but not working: see the checks.	Quasar Setup		Quasar is installed but not working: see the checks.
 Could not start quasar-setup.	Quasar Setup		Could not start quasar-setup.
 Install the same Quasar again and clean up what earlier drivers left? Files are moved into a backup.	Quasar Setup		Install the same Quasar again and clean up what earlier drivers left? Files are moved into a backup.
+\"%location%\" is not a PCI location.	Quasar Setup		\"%location%\" is not a PCI location.
+The device at %location% is not an NVIDIA graphics card.	Quasar Setup		The device at %location% is not an NVIDIA graphics card.
 Install	Quasar Setup		Install
 Remove everything	Quasar Setup		Remove everything
 No supported graphics card.	Quasar Setup		No supported graphics card.
@@ -23,8 +25,8 @@ Quasar	Quasar Setup		Quasar
 supported	Quasar Setup		supported
 Remove Quasar	Quasar Setup		Remove Quasar
 Install this package? Earlier drivers are moved into a backup in ~/quasar-backups, not deleted, and everything is put back if a step fails.	Quasar Setup		Install this package? Earlier drivers are moved into a backup in ~/quasar-backups, not deleted, and everything is put back if a step fails.
-Setup version	Quasar Setup		Setup version
 Quasar Setup: choose the quasar package	Quasar Setup		Quasar Setup: choose the quasar package
+Setup version	Quasar Setup		Setup version
 About Quasar Setup	Quasar Setup		About Quasar Setup
 Repair	Quasar Setup		Repair
 Quasar is not installed.	Quasar Setup		Quasar is not installed.

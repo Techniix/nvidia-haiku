@@ -124,6 +124,20 @@ main(int argc, char **argv)
 	CHECK(ParseListdevTree("\"pci/domain\" : uint8 : \n\"device/id\"").empty(),
 		"a malformed line");
 
+	// Locations for "Quasar Setup --device" (R-27).
+	CHECK(NormalizePciLocation("0000:01:00.0") == "0000:01:00.0", "full");
+	CHECK(NormalizePciLocation("01:00.0") == "0000:01:00.0", "no domain");
+	CHECK(NormalizePciLocation("0000:2B:1F.7") == "0000:2b:1f.7", "case");
+	CHECK(NormalizePciLocation("1:0.0") == "0000:01:00.0", "short");
+	CHECK(NormalizePciLocation("").empty()
+		&& NormalizePciLocation("01:00").empty()
+		&& NormalizePciLocation("01:20.0").empty()
+		&& NormalizePciLocation("01:00.8").empty()
+		&& NormalizePciLocation("01:00.0x").empty()
+		&& NormalizePciLocation(" 01:00.0").empty()
+		&& NormalizePciLocation("0x1:00.0").empty()
+		&& NormalizePciLocation("1:100:00.0").empty(), "malformed");
+
 	if (sFailures != 0) {
 		fprintf(stderr, "detect-test: %d of %d checks failed\n", sFailures,
 			sChecks);

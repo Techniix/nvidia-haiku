@@ -6,6 +6,7 @@
 
 #include "GpuDetect.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +22,34 @@ PciDevice::Location() const
 	snprintf(text, sizeof(text), "%04x:%02x:%02x.%x", domain, bus, device,
 		function);
 	return text;
+}
+
+
+std::string
+NormalizePciLocation(const std::string &location)
+{
+	unsigned domain = 0, bus, device, function;
+	char end;
+	const char *text = location.c_str();
+	if (sscanf(text, "%x:%x:%x.%x%c", &domain, &bus, &device, &function, &end)
+			!= 4) {
+		domain = 0;
+		if (sscanf(text, "%x:%x.%x%c", &bus, &device, &function, &end) != 3)
+			return "";
+	}
+	// Plain hex digits only (sscanf also takes signs, spaces and "0x").
+	for (char c : location) {
+		if (!isxdigit((unsigned char)c) && c != ':' && c != '.')
+			return "";
+	}
+	if (domain > 0xffff || bus > 0xff || device > 0x1f || function > 7)
+		return "";
+	PciDevice pci;
+	pci.domain = domain;
+	pci.bus = bus;
+	pci.device = device;
+	pci.function = function;
+	return pci.Location();
 }
 
 

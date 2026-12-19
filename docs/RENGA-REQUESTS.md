@@ -1966,7 +1966,11 @@ Asked: a folder Renga Doctor copies into its archive and summarises in
 - `quasar-setup install|repair|remove`, with the same codes plus 4 when
   the user or a policy refused.
 - Setup also opens from the Graphics preferences, and from Devices and
-  drivers with `--device <PCI location>`.
+  drivers as `Quasar Setup --device <PCI location>` ("0000:01:00.0" or
+  "01:00.0"). That card is listed first and marked; a location without an
+  NVIDIA card says so. A second start while Setup is open passes the
+  device to its window (Built 2026-12-19, checked in the build VM with a
+  stubbed GPU).
 
 These are proposed: Renga may ask for other codes or an entry point it
 prefers.

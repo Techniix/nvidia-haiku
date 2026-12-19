@@ -63,6 +63,11 @@ std::vector<PciDevice> ParseListdevTree(const std::string &text);
 // The NVIDIA display controllers among them, each with its support.
 std::vector<NvidiaGpu> FindNvidiaGpus(const std::vector<PciDevice> &devices);
 
+// A PCI location as Devices and drivers or a user gives it ("0000:01:00.0",
+// "01:00.0", upper or lower case) in Location()'s form; empty when it is
+// not one.
+std::string NormalizePciLocation(const std::string &location);
+
 // The entry for a device ID, or nullptr. When several rows have the ID
 // (different subsystem IDs), the one without subsystem IDs, else the first.
 const SupportedGpuEntry *FindSupportedGpu(uint16_t deviceId);

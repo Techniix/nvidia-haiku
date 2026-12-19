@@ -92,6 +92,15 @@ host-tested. The real verification goes into the RTX 5070 run
    without (Install greyed out), Verify's output in the log, About, and
    the Graphics button launching Setup. Setup's own catalog
    (`en.catkeys`) comes with the packaging step.
+   `Quasar Setup --device <PCI location>` (2026-12-19), for Devices and
+   drivers (R-27):
+   - that card is listed first, marked ▶;
+   - a location without an NVIDIA card, or one that isn't a location, says
+     so;
+   - a second start while Setup runs passes the device to its window;
+   - the window grows when its texts need more room.
+   Checked by screenshots in the build VM with a stubbed RTX 5070 and
+   GTX 1080.
 5. Packaging: `quasar_setup` beside `quasar` in `tools/make-package.sh`
    and the RengaPorts recipe. **`tools/make-package.sh --setup` Built 2026-12-19**:
    `quasar_setup-<driver version>` with `bin/quasar-setup`, `apps/Quasar
