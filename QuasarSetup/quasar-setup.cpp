@@ -11,6 +11,10 @@
  *   quasar-setup verify [--after-restart]
  *                            is Quasar installed and working; the report is
  *                            saved in ~/config/settings/quasar
+ *   quasar-setup repair [--yes]
+ *                            install the same quasar again, clear leftovers
+ *   quasar-setup remove [--yes] [--settings] [--backups]
+ *                            uninstall quasar and delete Setup's files
  *
  * install, verify, repair and remove follow (docs/QUASAR-SETUP.md, "Order of
  * work"). Exit codes, as proposed to Renga in R-27:
@@ -103,6 +107,53 @@ FileContents(const std::string &path)
 }
 
 
+
+
+static int
+VerifyCommand(bool afterRestart)
+{
+	HaikuProbe probe;
+	VerifyReport report = Verify(probe, afterRestart, time(nullptr));
+	fputs(report.text.c_str(), stdout);
+	std::error_code error;
+	std::filesystem::path folder = "/boot/home/config/settings/quasar";
+	std::filesystem::create_directories(folder, error);
+	std::filesystem::path file = folder / (afterRestart
+		? "verify-after-restart.txt" : "verify.txt");
+	std::ofstream out(file, std::ios::trunc);
+	if (out << report.text)
+		printf("Saved: %s\n", file.c_str());
+	return report.exitCode;
+}
+
+
+static bool
+Confirm(bool assumeYes, const char *question)
+{
+	if (assumeYes)
+		return true;
+	printf("\n%s [y/N] ", question);
+	fflush(stdout);
+	char answer[16] = "";
+	if (fgets(answer, sizeof(answer), stdin) == nullptr
+		|| (answer[0] != 'y' && answer[0] != 'Y')) {
+		printf("Nothing was changed.\n");
+		return false;
+	}
+	return true;
+}
+
+
+static std::string
+Stamp()
+{
+	char stamp[32];
+	time_t now = time(nullptr);
+	strftime(stamp, sizeof(stamp), "%Y-%m-%d-%H%M%S", localtime(&now));
+	return stamp;
+}
+
+
 static int
 Install(const std::string &packageArgument, bool assumeYes, bool checkGpu)
 {
@@ -145,22 +196,12 @@ Install(const std::string &packageArgument, bool assumeYes, bool checkGpu)
 		printf("  nothing\n");
 		return kExitOk;
 	}
-	if (!assumeYes) {
-		printf("\nGo ahead? Files are moved into a backup, not deleted. [y/N] ");
-		fflush(stdout);
-		char answer[16] = "";
-		if (fgets(answer, sizeof(answer), stdin) == nullptr
-			|| (answer[0] != 'y' && answer[0] != 'Y')) {
-			printf("Nothing was changed.\n");
-			return kExitRefused;
-		}
-	}
+	if (!Confirm(assumeYes, "Go ahead? Files are moved into a backup, not "
+			"deleted."))
+		return kExitRefused;
 
-	char stamp[32];
-	time_t now = time(nullptr);
-	strftime(stamp, sizeof(stamp), "%Y-%m-%d-%H%M%S", localtime(&now));
 	PkgmanTool pkgman;
-	InstallResult result = RunInstall("/", ScanRoots(), plan, pkgman, stamp);
+	InstallResult result = RunInstall("/", ScanRoots(), plan, pkgman, Stamp());
 	for (const std::string &line : result.log)
 		printf("  %s\n", line.c_str());
 	if (!result.ok) {
@@ -177,20 +218,84 @@ Install(const std::string &packageArgument, bool assumeYes, bool checkGpu)
 
 
 static int
-VerifyCommand(bool afterRestart)
+Repair(bool assumeYes)
 {
-	HaikuProbe probe;
-	VerifyReport report = Verify(probe, afterRestart, time(nullptr));
-	fputs(report.text.c_str(), stdout);
+	std::vector<Leftover> found = ScanForLeftovers("/");
+	std::string installed;
+	for (const Leftover &l : found) {
+		if (l.kind == LeftoverKind::InstalledQuasar)
+			installed = l.path;
+	}
+	if (installed.empty()) {
+		printf("Quasar is not installed; nothing to repair.\n");
+		return kExitNotInstalled;
+	}
+	namespace fs = std::filesystem;
 	std::error_code error;
-	std::filesystem::path folder = "/boot/home/config/settings/quasar";
-	std::filesystem::create_directories(folder, error);
-	std::filesystem::path file = folder / (afterRestart
-		? "verify-after-restart.txt" : "verify.txt");
-	std::ofstream out(file, std::ios::trunc);
-	if (out << report.text)
-		printf("Saved: %s\n", file.c_str());
-	return report.exitCode;
+	fs::path folder = fs::temp_directory_path(error) / ("quasar-repair-"
+		+ Stamp());
+	fs::path copy = folder / fs::path(installed).filename();
+	fs::create_directories(folder, error);
+	fs::copy_file(installed, copy, error);
+	if (error) {
+		fprintf(stderr, "quasar-setup: can't copy %s: %s\n", installed.c_str(),
+			error.message().c_str());
+		return kExitFailed;
+	}
+	InstallPlan plan = MakeRepairPlan(found, copy.string());
+	printf("Quasar Setup will reinstall %s and:\n",
+		fs::path(installed).filename().c_str());
+	for (const PlanStep &step : plan.steps)
+		printf("  %-26s %s\n", StepKindName(step.kind), step.path.c_str());
+	if (!Confirm(assumeYes, "Go ahead? Files are moved into a backup, not "
+			"deleted.")) {
+		fs::remove_all(folder, error);
+		return kExitRefused;
+	}
+	PkgmanTool pkgman;
+	InstallResult result = RunInstall("/", ScanRoots(), plan, pkgman, Stamp());
+	fs::remove_all(folder, error);
+	for (const std::string &line : result.log)
+		printf("  %s\n", line.c_str());
+	if (!result.ok) {
+		fprintf(stderr, "quasar-setup: the repair failed and was undone; the "
+			"journal is %s\n", result.journal.c_str());
+		return kExitFailed;
+	}
+	printf("\nQuasar was reinstalled. Backup: %s\nRestart, then run "
+		"\"quasar-setup verify\".\n", result.backupFolder.c_str());
+	return kExitOk;
+}
+
+
+static int
+Remove(bool assumeYes, const RemoveOptions &options)
+{
+	printf("Quasar Setup will uninstall the quasar package and delete its own "
+		"journals and reports%s%s.\n",
+		options.settings ? ", Quasar's settings" : "",
+		options.backups ? ", the backups in ~/quasar-backups" : "");
+	if (!Confirm(assumeYes, "Go ahead?"))
+		return kExitRefused;
+	PkgmanTool pkgman;
+	RemoveResult result = RunRemove("/", ScanRoots(), pkgman, options);
+	for (const std::string &line : result.log)
+		printf("  %s\n", line.c_str());
+	if (!result.ok) {
+		fprintf(stderr, "quasar-setup: the removal failed\n");
+		return kExitFailed;
+	}
+	if (!result.kept.empty()) {
+		printf("\nKept (remove with --settings or --backups):\n");
+		for (const std::string &path : result.kept)
+			printf("  %s\n", path.c_str());
+	}
+	if (!result.wasInstalled) {
+		printf("\nQuasar was not installed.\n");
+		return result.removed.empty() ? kExitNotInstalled : kExitOk;
+	}
+	printf("\nQuasar is removed. Restart to unload the driver.\n");
+	return kExitOk;
 }
 
 
@@ -204,6 +309,8 @@ Usage(FILE *to)
 		"       quasar-setup scan [--root <folder>]\n"
 		"       quasar-setup install [--yes] [--no-gpu-check] <quasar-*.hpkg>\n"
 		"       quasar-setup verify [--after-restart]\n"
+		"       quasar-setup repair [--yes]\n"
+		"       quasar-setup remove [--yes] [--settings] [--backups]\n"
 		"\n"
 		"  detect   list the NVIDIA GPUs and whether Quasar supports them\n"
 		"  scan     list what earlier drivers left and what Setup would do\n"
@@ -213,6 +320,9 @@ Usage(FILE *to)
 		"           a step fails\n"
 		"  verify   check that Quasar is installed and working; the report\n"
 		"           goes to ~/config/settings/quasar (exit 1: not working)\n"
+		"  repair   install the same quasar again and clear leftovers\n"
+		"  remove   uninstall quasar and delete Setup's journals and reports;\n"
+		"           settings and backups only when asked\n"
 		"\n"
 		"Exit codes: 0 done, 1 failed, 2 no supported GPU, 3 Quasar not\n"
 		"installed, 4 refused, 64 wrong usage.\n"
@@ -240,6 +350,24 @@ main(int argc, char **argv)
 	if (argc == 3 && strcmp(argv[1], "verify") == 0
 			&& strcmp(argv[2], "--after-restart") == 0)
 		return VerifyCommand(true);
+	if (argc >= 2 && (strcmp(argv[1], "repair") == 0
+			|| strcmp(argv[1], "remove") == 0)) {
+		bool assumeYes = false, bad = false;
+		RemoveOptions options;
+		bool repair = strcmp(argv[1], "repair") == 0;
+		for (int i = 2; i < argc; i++) {
+			if (strcmp(argv[i], "--yes") == 0 || strcmp(argv[i], "-y") == 0)
+				assumeYes = true;
+			else if (!repair && strcmp(argv[i], "--settings") == 0)
+				options.settings = true;
+			else if (!repair && strcmp(argv[i], "--backups") == 0)
+				options.backups = true;
+			else
+				bad = true;
+		}
+		if (!bad)
+			return repair ? Repair(assumeYes) : Remove(assumeYes, options);
+	}
 	if (argc >= 3 && strcmp(argv[1], "install") == 0) {
 		bool assumeYes = false, checkGpu = true;
 		const char *package = nullptr;

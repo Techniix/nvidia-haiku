@@ -73,6 +73,8 @@ public:
 	bool Uninstall(const std::string &name, bool home) override
 	{
 		calls += "uninstall " + name + (home ? " home;" : " system;");
+		if (failUninstall)
+			return false;
 		bool removed = false;
 		std::error_code error;
 		for (const fs::directory_entry &e
@@ -87,6 +89,7 @@ public:
 
 	std::string calls;
 	std::string failInstallOf;
+	bool failUninstall = false;
 
 private:
 	fs::path Folder(bool home) const
@@ -289,6 +292,82 @@ main()
 		CHECK(journal.find("result\tfailed, undone") != std::string::npos
 			&& journal.find("\tfailed\n") == std::string::npos,
 			"journal: %s", journal.c_str());
+	}
+
+	// Repair: the same quasar again from a copy, a new leftover cleared.
+	{
+		fs::path root = base / "repair";
+		Put(root, "boot/home/config/packages/quasar-570.133.07-1-x86_64.hpkg",
+			"installed");
+		Put(root, "boot/home/config/non-packaged/lib/libvulkan_nouveau.so");
+		CHECK(MakeRepairPlan(std::vector<Leftover>(), "x").steps.empty(),
+			"a repair plan without quasar installed");
+		fs::path copy = root / "tmp/quasar-570.133.07-1-x86_64.hpkg";
+		Put(root, "tmp/quasar-570.133.07-1-x86_64.hpkg", "installed");
+		FakePackages packages(root, roots);
+		InstallResult r = RunInstall(root.string(), roots,
+			MakeRepairPlan(ScanForLeftovers(root.string()), copy.string()),
+			packages, "repair");
+		CHECK(r.ok && packages.calls == "uninstall quasar home;"
+			"install quasar-570.133.07-1-x86_64.hpkg home;",
+			"repair: ok %d, calls %s", r.ok, packages.calls.c_str());
+		CHECK(Read(root / "boot/home/config/packages/"
+			"quasar-570.133.07-1-x86_64.hpkg") == "installed",
+			"repaired package");
+		CHECK(!fs::exists(root / "boot/home/config/non-packaged/lib/"
+			"libvulkan_nouveau.so"), "repair left the leftover");
+	}
+
+	// Remove: default (settings and backups kept), then everything.
+	{
+		fs::path root = base / "remove";
+		Put(root, "boot/home/config/packages/quasar-570.133.07-1-x86_64.hpkg");
+		Put(root, "boot/system/packages/quasar-570.86.16-1-x86_64.hpkg");
+		Put(root, "boot/home/config/settings/quasar/setup-2026.journal");
+		Put(root, "boot/home/config/settings/quasar/verify.txt");
+		Put(root, "boot/home/config/settings/quasar/verify-after-restart.txt");
+		Put(root, "boot/home/config/settings/quasar/nvk", "compression off\n");
+		Put(root, "boot/home/config/settings/kernel/drivers/nvidia_gsp", "x");
+		Put(root, "boot/home/quasar-backups/2026/packages/nebula-1-x86_64.hpkg");
+		Put(root, "boot/home/config/settings/other-app", "not ours");
+
+		FakePackages failing(root, roots);
+		failing.failUninstall = true;
+		RemoveResult f = RunRemove(root.string(), roots, failing,
+			RemoveOptions());
+		CHECK(!f.ok && f.removed.empty() && fs::exists(root
+			/ "boot/home/config/settings/quasar/verify.txt"),
+			"failed uninstall: ok %d, %zu removed", f.ok, f.removed.size());
+
+		FakePackages packages(root, roots);
+		RemoveResult r = RunRemove(root.string(), roots, packages,
+			RemoveOptions());
+		CHECK(r.ok && r.wasInstalled, "remove: ok %d", r.ok);
+		CHECK(packages.calls == "uninstall quasar home;uninstall quasar system;",
+			"calls %s", packages.calls.c_str());
+		CHECK(r.removed.size() == 3, "%zu removed", r.removed.size());
+		CHECK(r.kept.size() == 3, "%zu kept (settings folder, driver "
+			"settings, backups)", r.kept.size());
+		std::vector<Leftover> after = ScanForLeftovers(root.string());
+		bool onlySettings = true;
+		for (const Leftover &l : after)
+			onlySettings &= l.kind == LeftoverKind::QuasarSettings;
+		CHECK(onlySettings && after.size() == 2, "after remove: %zu findings",
+			after.size());
+
+		RemoveOptions all;
+		all.settings = true;
+		all.backups = true;
+		RemoveResult r2 = RunRemove(root.string(), roots, packages, all);
+		CHECK(r2.ok && !r2.wasInstalled && r2.kept.empty(),
+			"remove all: ok %d, was installed %d, %zu kept", r2.ok,
+			r2.wasInstalled, r2.kept.size());
+		CHECK(ScanForLeftovers(root.string()).empty()
+			&& !fs::exists(root / "boot/home/quasar-backups")
+			&& !fs::exists(root / "boot/home/config/settings/quasar"),
+			"files left after removing everything");
+		CHECK(Read(root / "boot/home/config/settings/other-app") == "not ours",
+			"another program's settings touched");
 	}
 
 	fs::remove_all(base);

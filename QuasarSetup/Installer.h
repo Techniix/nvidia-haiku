@@ -88,3 +88,33 @@ InstallResult RunInstall(const std::string &root, const ScanRoots &roots,
 	const InstallPlan &plan, PackageTool &packages, const std::string &stamp);
 
 const char *StepKindName(StepKind kind);
+
+
+// Repair (step f): the installed quasar again, from a copy of its own file,
+// and the leftovers cleared as for an install. \a installedCopy is where
+// the caller copied the installed package file (outside the packages
+// folder). An empty plan when quasar is not installed.
+InstallPlan MakeRepairPlan(const std::vector<Leftover> &found,
+	const std::string &installedCopy);
+
+
+struct RemoveOptions {
+	bool	settings = false;	// Quasar's settings too
+	bool	backups = false;	// ~/quasar-backups too
+};
+
+
+struct RemoveResult {
+	bool			ok = false;
+	bool			wasInstalled = false;
+	std::vector<std::string>	removed;	// paths deleted
+	std::vector<std::string>	kept;		// left on request, for the report
+	std::vector<std::string>	log;
+};
+
+
+// Remove (step f): uninstall every quasar package, then delete the files
+// Setup itself wrote (journals, reports), and with \a options the settings
+// and backups. Nothing is deleted when the uninstall fails.
+RemoveResult RunRemove(const std::string &root, const ScanRoots &roots,
+	PackageTool &packages, const RemoveOptions &options);

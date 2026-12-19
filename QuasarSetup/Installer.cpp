@@ -9,6 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -301,4 +302,99 @@ StepKindName(StepKind kind)
 		case StepKind::InstallPackage:			return "install-package";
 	}
 	return "?";
+}
+
+
+InstallPlan
+MakeRepairPlan(const std::vector<Leftover> &found,
+	const std::string &installedCopy)
+{
+	bool installed = false;
+	for (const Leftover &l : found)
+		installed |= l.kind == LeftoverKind::InstalledQuasar;
+	if (!installed)
+		return InstallPlan();
+	// The installed one counts as different from the copy: it is kept,
+	// uninstalled and installed again.
+	return MakeInstallPlan(found, installedCopy, false);
+}
+
+
+// The files Setup writes in its settings folder: journals and reports.
+static bool
+IsSetupFile(const std::string &name)
+{
+	auto ends = [&](const char *suffix) {
+		size_t n = strlen(suffix);
+		return name.size() >= n
+			&& name.compare(name.size() - n, n, suffix) == 0;
+	};
+	return (name.rfind("setup-", 0) == 0 && ends(".journal"))
+		|| name == "verify.txt" || name == "verify-after-restart.txt";
+}
+
+
+RemoveResult
+RunRemove(const std::string &rootText, const ScanRoots &roots,
+	PackageTool &packages, const RemoveOptions &options)
+{
+	RemoveResult result;
+	const fs::path root(rootText);
+	std::error_code error;
+
+	// Every quasar package, the one in use and any other.
+	for (const Leftover &l : ScanForLeftovers(rootText, roots)) {
+		bool quasar = PackageName(fs::path(l.path).filename().string())
+			== "quasar";
+		if (!quasar || (l.kind != LeftoverKind::InstalledQuasar
+				&& l.kind != LeftoverKind::OldPackage))
+			continue;
+		result.wasInstalled = true;
+		bool home = l.detail.find("(home)") != std::string::npos;
+		bool ok = packages.Uninstall("quasar", home);
+		result.log.push_back(std::string(ok ? "done: " : "FAILED: ")
+			+ "uninstall-package " + l.path);
+		if (!ok)
+			return result;
+	}
+
+	auto remove = [&](const fs::path &path) {
+		if (!fs::exists(fs::symlink_status(path, error)))
+			return;
+		fs::remove_all(path, error);
+		result.log.push_back(std::string(error ? "FAILED: " : "done: ")
+			+ "delete " + path.string());
+		if (!error)
+			result.removed.push_back(path.string());
+	};
+
+	fs::path settings = root / roots.userSettings / "quasar";
+	for (const fs::directory_entry &e : fs::directory_iterator(settings, error)) {
+		if (IsSetupFile(e.path().filename().string()))
+			remove(e.path());
+	}
+	const fs::path settingsPaths[] = {
+		settings,
+		root / roots.userSettings / "kernel/drivers/nvidia_gsp",
+		root / roots.userSettings / "nvidia-haiku",
+	};
+	for (const fs::path &path : settingsPaths) {
+		if (options.settings)
+			remove(path);
+		else if (fs::exists(path, error)
+				&& !(fs::is_directory(path, error) && fs::is_empty(path, error)))
+			result.kept.push_back(path.string());
+		else if (fs::exists(path, error))
+			remove(path);	// an empty folder of Setup's
+	}
+	fs::path backups = root / roots.userHome / "quasar-backups";
+	if (options.backups)
+		remove(backups);
+	else if (fs::exists(backups, error))
+		result.kept.push_back(backups.string());
+
+	result.ok = true;
+	for (const std::string &line : result.log)
+		result.ok &= line.rfind("FAILED", 0) != 0;
+	return result;
 }
