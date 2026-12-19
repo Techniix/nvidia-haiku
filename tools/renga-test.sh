@@ -12,8 +12,10 @@
 #
 #   tools/renga-test.sh run [--obs /path/to/obs/bin] [--skip-tests] [--video]
 #       After the reboot: collect system state, run the GPU tests and the OBS
-#       reproduction, and pack everything into ~/quasar-report-<date>.zip.
-#       That one file is what to send back.
+#       reproduction. The report goes on the Desktop:
+#       quasar-report-<date>.txt (the summary, versions and the output of
+#       what failed; this one file is what to send back) and
+#       quasar-report-<date>.tar.gz (every log, if asked for).
 #       --video also decodes a short H.264 clip on the GPU (NVK's
 #       experimental Vulkan Video, NVK_EXPERIMENTAL=video) with FFmpeg. Kept
 #       separate because a GPU decoder fault can hang the machine; run it
@@ -38,6 +40,17 @@ cmd="${1:-}"
 
 stamp="$(date +%Y%m%d-%H%M%S)"
 report="${QUASAR_REPORT_DIR:-$HOME/quasar-report-$stamp}"
+desktop="$(finddir B_DESKTOP_DIRECTORY 2>/dev/null || echo "$HOME/Desktop")"
+
+# The hardware test kit (tools/make-kit.sh, M-37): this script runs from the
+# kit, with the packages installed and every test program prebuilt in
+# bin/, so the Renga machine needs no compiler and no source tree.
+kitVersion=""
+kitBin=""
+if [ -f "$base/KIT-VERSION" ]; then
+	kitVersion="$(head -1 "$base/KIT-VERSION")"
+	kitBin="$base/bin"
+fi
 settingsFile="$HOME/config/settings/kernel/drivers/nvidia_gsp"
 
 say() { echo "==> $*"; }
@@ -120,10 +133,15 @@ collect_state() {
 	mkdir -p "$report"
 	{
 		echo "date: $(date)"
-		echo "quasar tree: $(git -C "$base" rev-parse HEAD 2>/dev/null) ($(git -C "$base" rev-parse --abbrev-ref HEAD 2>/dev/null))"
-		echo "mesa-nvk:    $(git -C "$base/mesa-nvk" rev-parse HEAD 2>/dev/null)"
+		if [ -n "$kitVersion" ]; then
+			echo "test kit:    $kitVersion"
+			sed -n '2,$p' "$base/KIT-VERSION"
+		else
+			echo "quasar tree: $(git -C "$base" rev-parse HEAD 2>/dev/null) ($(git -C "$base" rev-parse --abbrev-ref HEAD 2>/dev/null))"
+			echo "mesa-nvk:    $(git -C "$base/mesa-nvk" rev-parse HEAD 2>/dev/null)"
+			echo "nvidia tree: $(git -C "$base/open-gpu-kernel-modules" rev-parse HEAD 2>/dev/null)"
+		fi
 		echo "zink:        Renga's mesa package (see packages.txt)"
-		echo "nvidia tree: $(git -C "$base/open-gpu-kernel-modules" rev-parse HEAD 2>/dev/null)"
 		echo "settings file ($settingsFile):"
 		cat "$settingsFile" 2>/dev/null || echo "  (none)"
 	} >"$report/versions.txt"
@@ -161,23 +179,71 @@ collect_state() {
 	fi
 }
 
+# The one file to send back: versions, the summary, the output of every
+# step that did not pass (its last lines) and the key reports.
+write_report_text() {
+	local out=$1 f name printed=" "
+	{
+		echo "Quasar hardware test report"
+		echo "==========================="
+		echo
+		cat "$report/versions.txt" 2>/dev/null
+		echo
+		echo "--- summary"
+		cat "$report/summary.txt" 2>/dev/null || echo "(no steps ran)"
+		grep -h "^frametimes:" "$report/frametimes.txt" 2>/dev/null | head -20
+		while read -r line; do
+			case "$line" in
+				FAIL*|TIMEOUT*) ;;
+				*) continue ;;
+			esac
+			name="$(echo "$line" | awk '{print $2}')"
+			f="$report/$name.txt"
+			[ -f "$f" ] || continue
+			case "$printed" in *" $name "*) continue ;; esac
+			printed="$printed$name "
+			echo
+			echo "--- $name (last 60 lines of $name.txt)"
+			tail -n 60 "$f"
+		done <"$report/summary.txt" 2>/dev/null
+		for name in quasar-setup-verify vulkaninfo-summary gpu-report \
+				display-report drm-node-probe uname listdev; do
+			f="$report/$name.txt"
+			[ -f "$f" ] || continue
+			case "$printed" in *" $name "*) continue ;; esac
+			echo
+			echo "--- $name"
+			head -n 150 "$f"
+		done
+		for f in "$report/after/syslog.driver.txt" "$report/syslog.driver.txt"; do
+			[ -f "$f" ] || continue
+			echo
+			echo "--- driver errors in the syslog ($(basename "$(dirname "$f")")/$(basename "$f"); [!], Xid, PANIC)"
+			grep -a -E "\[!\]|Xid|PANIC|vm_page_fault" "$f" | tail -n 80
+			break
+		done
+	} >"$out" 2>&1
+}
+
 pack_report() {
-	local zipFile="$report.zip"
 	# Every QUASAR_FRAMETIMES summary in one place, with the step it came
 	# from (the zero-copy before/after numbers).
 	grep -H "^frametimes:" "$report"/*.txt 2>/dev/null \
 		| sed "s|^$report/||" >"$report/frametimes.txt" || true
-	say "Packing $zipFile"
-	if have zip; then
-		( cd "$(dirname "$report")" && zip -q -r "$zipFile" "$(basename "$report")" )
-	else
-		zipFile="$report.tar.gz"
-		tar -C "$(dirname "$report")" -czf "$zipFile" "$(basename "$report")"
-	fi
+	mkdir -p "$desktop" 2>/dev/null
+	local name text logs
+	name="$(basename "$report")"
+	text="$desktop/$name.txt"
+	logs="$desktop/$name.tar.gz"
+	say "Writing $text and $logs"
+	write_report_text "$text"
+	tar -C "$(dirname "$report")" -czf "$logs" "$name"
+	sync
 	echo
 	[ -f "$report/summary.txt" ] && cat "$report/summary.txt"
 	echo
-	echo "Send this file back: $zipFile"
+	echo "The report is on the Desktop: $name.txt (send this one),"
+	echo "and every log in $name.tar.gz."
 }
 
 do_build() {
@@ -333,6 +399,45 @@ obs_probe_matrix() {
 	return $status
 }
 
+# get_probe <binary name> <compile command...>: sets probeBin to a test
+# program to run. From a kit, its prebuilt bin/<name>; otherwise compiled
+# now, with @OUT@ in the command standing for the output file. Returns 1,
+# with the reason in summary.txt, when there is none.
+probeBin=""
+probeBuilt=0
+get_probe() {
+	local name=$1 a args=()
+	shift
+	probeBin=""
+	probeBuilt=0
+	if [ -n "$kitBin" ]; then
+		if [ -x "$kitBin/$name" ]; then
+			probeBin="$kitBin/$name"
+			return 0
+		fi
+		echo "FAIL     $name (not in the test kit's bin/)" >>"$report/summary.txt"
+		return 1
+	fi
+	if ! have c++; then
+		echo "SKIPPED  $name (no compiler)" >>"$report/summary.txt"
+		return 1
+	fi
+	for a in "$@"; do args+=("${a//@OUT@/$report/$name}"); done
+	if "${args[@]}" >"$report/$name-build.txt" 2>&1; then
+		probeBin="$report/$name"
+		probeBuilt=1
+		return 0
+	fi
+	echo "FAIL     $name (build; see $name-build.txt)" >>"$report/summary.txt"
+	return 1
+}
+
+# Removes a probe compiled for this run (never a kit's).
+drop_probe() {
+	[ "$probeBuilt" = 1 ] && rm -f "$probeBin"
+	return 0
+}
+
 do_run() {
 	local obsDir="" skipTests=0 video=0
 	while [ $# -gt 0 ]; do
@@ -373,9 +478,15 @@ do_run() {
 	fi
 
 	if [ $skipTests -eq 0 ]; then
-		say "Building the GPU tests"
-		if with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh"; then
-			local t="$base/tests/build.$(getarch 2>/dev/null || uname -m)"
+		local t="$base/tests/build.$(getarch 2>/dev/null || uname -m)" testsReady=1
+		if [ -n "$kitBin" ]; then
+			t="$kitBin"
+			[ -x "$t/futex-basic" ] || testsReady=0
+		else
+			say "Building the GPU tests"
+			with_timeout 300 "$report/tests-build.txt" "$base/tests/build.sh" || testsReady=0
+		fi
+		if [ $testsReady = 1 ]; then
 			# Renga's futex() (R-3), before Quasar's Mesa relies on it.
 			step futex-basic 180 "$t/futex-basic"
 			probe_matrix vk-binary-wait-reuse 120 "$t/vk-binary-wait-reuse"
@@ -441,144 +552,101 @@ do_run() {
 	# libmedia's roster loads it, with NVK's video decode on: it should
 	# find the GPU and list H.264. Exit 3 means it found no device.
 	local accel=/boot/system/add-ons/media/video_accelerators/nvk.so
+	[ -e "$accel" ] || accel="$HOME/config/add-ons/media/video_accelerators/nvk.so"
 	[ -e "$accel" ] || accel="$base/install.$(getarch 2>/dev/null || uname -m)/add-ons/media/video_accelerators/nvk.so"
-	if [ -e "$accel" ] && have c++; then
-		local probeBin="$report/video-accel-probe"
-		if c++ -I/boot/system/develop/headers/private -o "$probeBin" \
-				"$base/tests/video-accel/probe.cpp" -lmedia -lbe \
-				>"$report/video-accel-probe-build.txt" 2>&1; then
-			NVK_EXPERIMENTAL=video NVK_NVRM_DEBUG=1 \
-				STATUS3_NOTE="the back end found no NVK video device" \
-				step video-accel-probe 60 "$probeBin" "$accel"
-			rm -f "$probeBin"
-		else
-			echo "FAIL     video-accel-probe (build; see video-accel-probe-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  video-accel-probe (no nvk.so add-on or no compiler)" >>"$report/summary.txt"
+	if [ ! -e "$accel" ]; then
+		echo "SKIPPED  video-accel-probe (no nvk.so add-on)" >>"$report/summary.txt"
+	elif get_probe video-accel-probe c++ -I/boot/system/develop/headers/private \
+			-o @OUT@ "$base/tests/video-accel/probe.cpp" -lmedia -lbe; then
+		NVK_EXPERIMENTAL=video NVK_NVRM_DEBUG=1 \
+			STATUS3_NOTE="the back end found no NVK video device" \
+			step video-accel-probe 60 "$probeBin" "$accel"
+		drop_probe
 	fi
 
 	# I2C adapters and DDC/CI (read only): what the Graphics preferences'
 	# "Monitor brightness over DDC/CI" switch relies on. Exit 3 is a skip.
-	if have c++; then
-		local ddcBin="$report/ddc-probe"
-		if c++ -std=c++17 -I"$base/nvrm_sdk" -I"$base/accelerant" -o "$ddcBin" \
-				"$base/tests/ddc-probe/ddc-probe.cpp" "$base/accelerant/NvDdc.cpp" \
-				>"$report/ddc-probe-build.txt" 2>&1; then
-			SKIP_STATUS=3 step ddc-probe 30 "$ddcBin"
-			rm -f "$ddcBin"
-		else
-			echo "FAIL     ddc-probe (build; see ddc-probe-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  ddc-probe (no compiler)" >>"$report/summary.txt"
+	if get_probe ddc-probe c++ -std=c++17 -I"$base/nvrm_sdk" -I"$base/accelerant" \
+			-o @OUT@ "$base/tests/ddc-probe/ddc-probe.cpp" "$base/accelerant/NvDdc.cpp"; then
+		SKIP_STATUS=3 step ddc-probe 30 "$probeBin"
+		drop_probe
 	fi
 
 	# The connected displays as NVKMS reports them (what the Graphics
 	# preferences' Displays page shows): read only, no mode set.
-	if have c++; then
-		local dispBin="$report/display-report"
-		local nv="$base/open-gpu-kernel-modules"
-		if c++ -std=c++17 -I"$base/GraphicsPrefs" -I"$base/nvrm_sdk" \
-				-I"$nv/src/common/sdk/nvidia/inc" -I"$nv/src/common/inc" \
-				-I"$nv/src/common/unix/common/inc" -I"$nv/src/nvidia-modeset/interface" \
-				-o "$dispBin" "$base/tests/display-report/display-report.cpp" \
-				"$base/GraphicsPrefs/DisplayInfo.cpp" \
-				>"$report/display-report-build.txt" 2>&1; then
-			SKIP_STATUS=3 step display-report 30 "$dispBin"
-			rm -f "$dispBin"
-		else
-			echo "FAIL     display-report (build; see display-report-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  display-report (no compiler)" >>"$report/summary.txt"
+	local nv="$base/open-gpu-kernel-modules"
+	if get_probe display-report c++ -std=c++17 -I"$base/GraphicsPrefs" -I"$base/nvrm_sdk" \
+			-I"$nv/src/common/sdk/nvidia/inc" -I"$nv/src/common/inc" \
+			-I"$nv/src/common/unix/common/inc" -I"$nv/src/nvidia-modeset/interface" \
+			-o @OUT@ "$base/tests/display-report/display-report.cpp" \
+			"$base/GraphicsPrefs/DisplayInfo.cpp"; then
+		SKIP_STATUS=3 step display-report 30 "$probeBin"
+		drop_probe
 	fi
 
 	# The vertical retrace semaphore (the Graphics preferences' "Sync drawing
 	# to the screen's refresh", opt-in): retraces at the mode's refresh rate.
 	# Exit 3 is a skip (the switch is off).
-	if have c++; then
-		local retraceBin="$report/retrace-probe"
-		if c++ -std=c++17 -o "$retraceBin" "$base/tests/retrace-probe/retrace-probe.cpp" \
-				-lbe >"$report/retrace-probe-build.txt" 2>&1; then
-			SKIP_STATUS=3 step retrace-probe 60 "$retraceBin"
-			rm -f "$retraceBin"
-		else
-			echo "FAIL     retrace-probe (build; see retrace-probe-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  retrace-probe (no compiler)" >>"$report/summary.txt"
+	if get_probe retrace-probe c++ -std=c++17 -o @OUT@ \
+			"$base/tests/retrace-probe/retrace-probe.cpp" -lbe; then
+		SKIP_STATUS=3 step retrace-probe 60 "$probeBin"
+		drop_probe
 	fi
 
 	# The GPUs as RM reports them (what the Graphics preferences' GPU page
 	# shows: video memory, load, performance state, PCI Express link now
 	# and at most): read only, with the SDK the build installed.
 	local inst="$base/install.$(getarch 2>/dev/null || uname -m)"
-	if have c++ && [ -d "$inst/develop/lib/pkgconfig" ]; then
-		local gpuBin="$report/gpu-report"
-		if PKG_CONFIG_PATH="$inst/lib/pkgconfig:$inst/develop/lib/pkgconfig" \
-				sh -c 'c++ -std=c++17 -I"$1/GraphicsPrefs" -o "$2" \
-					"$1/tests/gpu-report/gpu-report.cpp" "$1/GraphicsPrefs/GpuInfo.cpp" \
-					$(pkg-config --cflags --libs nvrm-client-cpp)' sh "$base" "$gpuBin" \
-				>"$report/gpu-report-build.txt" 2>&1; then
-			step gpu-report 30 "$gpuBin"
-			rm -f "$gpuBin"
-		else
-			echo "FAIL     gpu-report (build; see gpu-report-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  gpu-report (no compiler or no installed SDK)" >>"$report/summary.txt"
+	if [ -z "$kitBin" ] && [ ! -d "$inst/develop/lib/pkgconfig" ]; then
+		echo "SKIPPED  gpu-report (no installed SDK)" >>"$report/summary.txt"
+	elif get_probe gpu-report env PKG_CONFIG_PATH="$inst/lib/pkgconfig:$inst/develop/lib/pkgconfig" \
+			sh -c 'c++ -std=c++17 -I"$1/GraphicsPrefs" -o "$2" \
+				"$1/tests/gpu-report/gpu-report.cpp" "$1/GraphicsPrefs/GpuInfo.cpp" \
+				$(pkg-config --cflags --libs nvrm-client-cpp)' sh "$base" @OUT@; then
+		step gpu-report 30 "$probeBin"
+		drop_probe
 	fi
 
 	# The GPU's DRM render node (GPU item step 2): what libdrm and Renguin
 	# ask of /dev/dri/renderD128. Missing node: FAIL(2).
-	if have c++; then
-		local nodeBin="$report/drm-node-probe"
-		if c++ -std=c++17 -I"$base/nvidia_gsp/nvidia" -o "$nodeBin" \
-				"$base/tests/drm-render-node/drm-node-probe.cpp" \
-				"$base/nvidia_gsp/nvidia/DrmRenderNode.cpp" \
-				>"$report/drm-node-probe-build.txt" 2>&1; then
-			step drm-node-probe 30 "$nodeBin" /dev/dri/renderD128
-			rm -f "$nodeBin"
-		else
-			echo "FAIL     drm-node-probe (build; see drm-node-probe-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  drm-node-probe (no compiler)" >>"$report/summary.txt"
+	if get_probe drm-node-probe c++ -std=c++17 -I"$base/nvidia_gsp/nvidia" -o @OUT@ \
+			"$base/tests/drm-render-node/drm-node-probe.cpp" \
+			"$base/nvidia_gsp/nvidia/DrmRenderNode.cpp"; then
+		step drm-node-probe 30 "$probeBin" /dev/dri/renderD128
+		drop_probe
 	fi
 
 	# Mesa's Renga GpuSurface swapchain on NVK (GPU item step 3a): a window,
 	# FIFO presents, present wait, the frame on screen, a resize. SKIPPED
 	# on images whose app_server has no GpuSurface.
-	if have c++; then
-		local surfaceBin="$report/renga-surface-test" vkLoader=-lvulkan f
-		# Renga's vulkan_loader has no libvulkan.so development link.
-		for f in /boot/system/lib/libvulkan.so.1 \
-				/boot/home/config/non-packaged/lib/libvulkan.so.1; do
-			if [ -e "$f" ]; then vkLoader=$f; break; fi
-		done
-		if c++ -std=c++17 -I"$base/mesa-nvk/include" -o "$surfaceBin" \
-				"$base/tests/renga-surface/renga-surface-test.cpp" -lbe \
-				"$vkLoader" >"$report/renga-surface-build.txt" 2>&1; then
-			SKIP_STATUS=2 STATUS3_NOTE="no NVK device" \
-				step renga-surface 60 "$surfaceBin" NVK
-			rm -f "$surfaceBin"
-		else
-			echo "FAIL     renga-surface (build; see renga-surface-build.txt)" >>"$report/summary.txt"
-		fi
-	else
-		echo "SKIPPED  renga-surface (no compiler)" >>"$report/summary.txt"
+	local vkLoader=-lvulkan
+	# Renga's vulkan_loader has no libvulkan.so development link.
+	for f in /boot/system/lib/libvulkan.so.1 \
+			/boot/home/config/non-packaged/lib/libvulkan.so.1; do
+		if [ -e "$f" ]; then vkLoader=$f; break; fi
+	done
+	if get_probe renga-surface-test c++ -std=c++17 -I"$base/mesa-nvk/include" -o @OUT@ \
+			"$base/tests/renga-surface/renga-surface-test.cpp" -lbe "$vkLoader"; then
+		SKIP_STATUS=2 STATUS3_NOTE="no NVK device" \
+			step renga-surface 60 "$probeBin" NVK
+		drop_probe
 	fi
 
 	# Quasar Setup's verification of the installed driver, strict (this run
 	# comes after the restart): package, GPU, firmware, devices, this
 	# boot's driver errors, the accelerant, NVK, GL through Zink on NVK and
-	# a render test. Exit 1: a check failed (named in the output).
-	if [ -x "$inst/bin/quasar-setup" ]; then
+	# a render test. Exit 1: a check failed (named in the output). From a
+	# kit, the installed quasar_setup package's command.
+	local setupCmd="$inst/bin/quasar-setup"
+	if [ -n "$kitBin" ] || [ ! -x "$setupCmd" ]; then
+		setupCmd="$(command -v quasar-setup 2>/dev/null || true)"
+		[ -n "$setupCmd" ] || setupCmd="$(finddir B_USER_BIN_DIRECTORY 2>/dev/null)/quasar-setup"
+	fi
+	if [ -x "$setupCmd" ]; then
 		STATUS3_NOTE="quasar is not installed" \
-			step quasar-setup-verify 120 "$inst/bin/quasar-setup" verify --after-restart
+			step quasar-setup-verify 120 "$setupCmd" verify --after-restart
 	else
-		echo "SKIPPED  quasar-setup-verify (not built)" >>"$report/summary.txt"
+		echo "FAIL     quasar-setup-verify (no quasar-setup: is the quasar_setup package installed?)" >>"$report/summary.txt"
 	fi
 
 	# OBS: its own driver probe first, then the real program.
@@ -621,7 +689,7 @@ do_run() {
 		echo "  2. Wait until it freezes, or one minute if it keeps working."
 		echo "  3. Come back to this Terminal and press Enter."
 		echo "The report is packed before OBS is closed: if the machine freezes"
-		echo "while OBS is being closed, the zip is already on disk."
+		echo "while OBS is being closed, the report is already on the Desktop."
 		echo "------------------------------------------------------------------"
 		( cd "$obsDir" && env "${obsDebug[@]}" OBS_HAIKU_GL=egl OBS_HAIKU_GL_WATCHDOG=0 \
 			NVK_NVRM_DEBUG=1 RENGA_WSI_DEBUG=1 QUASAR_FRAMETIMES=600 \

@@ -107,7 +107,12 @@ create_device(Context &c, const char *wanted)
 
 	uint32_t count = 8;
 	VkPhysicalDevice devices[8];
-	vkEnumeratePhysicalDevices(c.instance, &count, devices);
+	// On failure (a driver that finds no GPU) count is not set.
+	VkResult enumerated = vkEnumeratePhysicalDevices(c.instance, &count, devices);
+	if (enumerated != VK_SUCCESS && enumerated != VK_INCOMPLETE) {
+		printf("vkEnumeratePhysicalDevices: %d\n", enumerated);
+		count = 0;
+	}
 	for (uint32_t i = 0; i < count && c.physical == VK_NULL_HANDLE; i++) {
 		VkPhysicalDeviceProperties props;
 		vkGetPhysicalDeviceProperties(devices[i], &props);

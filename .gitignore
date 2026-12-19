@@ -8,3 +8,4 @@ tests/graphics-prefs/build.*/
 tools/crosscheck/.last.log
 tools/crosscheck/.last-mesa.log
 tools/crosscheck/.mesa-gen/
+kit.*/
