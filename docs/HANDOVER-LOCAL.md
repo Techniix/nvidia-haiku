@@ -467,7 +467,7 @@ maintainer, so the hardware run comes first.
    reset until the maintainer's power-off check. R-31 asks Renga for a
    shutdown hook.
 1. The maintainer runs the M-37 test kit
-   (`C:\Quasar\kit\quasar-kit-20261219-3204db68b9\`, its README's 7
+   (`C:\Quasar\kit\quasar-kit-20261219-1b204f9a64\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
    in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at
    every hourly check. Record what a report shows as Tested on the RTX
