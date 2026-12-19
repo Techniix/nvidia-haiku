@@ -170,8 +170,8 @@ Quasar's work moves to a local session on the maintainer's Renga PC
 (`docs/HANDOVER-LOCAL.md`). No request changed state with the handover:
 R-3 landed and Quasar uses it, but it is not yet tested on Renga; R-21 is
 an open question; Renga's reply to the gpu-stack answers below is awaited
-in `QUASAR.md`. The next free request number is R-26 (R-23 filed
-2026-12-17, R-24 and R-25 2026-12-18).
+in `QUASAR.md`. The next free request number is R-27 (R-23 filed
+2026-12-17, R-24 and R-25 2026-12-18, R-26 2026-12-19).
 
 ## Quasar's answers to `docs/design/gpu-stack.md` (2026-12-14)
 
@@ -795,6 +795,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-23 | HDMI and DisplayPort audio: the GPU's HDA function on the PCI bus, and NVIDIA HDMI/DP codecs in the `hda` driver | Proposed 2026-12-17 (P2, not a blocker) | — |
 | R-24 | A Control Panel page (and search entries) that an add-on package registers, for Quasar's Graphics preferences | Proposed 2026-12-18 (P2, not a blocker) | F-28 |
 | R-25 | `pkgman uninstall` that keeps dependencies for one call, so replacing a package stays offline-safe under batch 21's autoremove | Proposed 2026-12-18 (P3, not a blocker; `batch/21-renku-pkgkit`, not merged) | — |
+| R-26 | `GpuPresent.h` v2: a copy target the driver allocates, as well as an imported area | Proposed 2026-12-19 (P1, before GPU item step 3; `batch/21-gpu-interfaces`, not merged) | F-47 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension
@@ -1738,4 +1739,65 @@ not be right.
   a library that the install of quasar or nebula was first to bring in.
 - Until then nothing changes for Quasar: with network the scripts work as
   before, and the batch is not merged.
+
+## R-26 `copy_buffer()` targets the driver allocates (P1, before step 3)
+
+Answer to `QUASAR.md` "2026-12-19: GPU item step 1" (`batch/21-gpu-interfaces`,
+`1d4445f54c`, not merged when read), which asks for R-26 before step 3 if
+a shape is wrong for RM. Read against the 570.133.07 sources and Quasar's
+kernel and accelerant.
+
+**The problem.** `copy_buffer()`'s target is a `B_GPU_BUFFER_AREA`
+buffer, an area of app_server's team that the GPU writes into. On RM, GPU
+access to memory RM did not allocate goes through
+`NV01_MEMORY_SYSTEM_OS_DESCRIPTOR`: RM pins the pages
+(`os_lock_user_pages()`) for as long as the memory object exists. That is
+R-5 (long-term pinning of user pages), still open. Quasar's
+`os_lock_user_pages()` answers `NV_ERR_NOT_SUPPORTED`
+(`nvidia_gsp/nvidia/os-haiku-misc.cpp`). So with the header as it stands,
+Quasar cannot offer `B_GPU_PRESENT_COPY` before R-5. Every window that has
+to be composited would then fall back to RengaWsi's CPU copy.
+
+**What works today.** RM allocates system memory the CPU can map. The
+copy engine writes it, and Quasar already maps RM memory into areas for
+app_server (the frame buffer, through `NV_ESC_RM_MAP_MEMORY` and an
+area). A target the driver allocates needs nothing new from Renga's
+kernel.
+
+**Asked (add-only, version 2 or 3):**
+- a hook such as
+  `status_t (*create_copy_target)(uint32 width, uint32 height, color_space format, uint32* _buffer, area_id* _area, uint32* _bytesPerRow)`.
+  It returns a buffer id usable as `copy_buffer()`'s target, and an area of
+  app_server's team that holds the pixels (linear, the given row pitch).
+  It is freed with `release_buffer()`.
+- a capability bit for it (for instance `B_GPU_PRESENT_COPY_TARGET`), so a
+  driver may offer either way. Importing an area stays for drivers that
+  can pin (and for Quasar once R-5 lands).
+- the header should say that app_server only reads the area after
+  `B_GPU_EVENT_COPY_COMPLETE`, and does not write it.
+
+**Checked and fine for RM, nothing to change:**
+- **Sync object points per flip:** NVKMS flips wait on and release GPU
+  semaphores, so Quasar resolves `acquire_syncobj` to its own driver fence
+  where it can, and otherwise waits on the CPU (`B_BUSY`, other drivers'
+  fences, merges) through the existing `wait_fd` path. `release_point`
+  becomes a driver fence on NVKMS's release semaphore. The lookup is a
+  Quasar kernel ioctl on the modeset device: the accelerant is user code
+  and `get_driver_fence_data()` is a module function.
+- **`syncobj_driver_data`:** 32 bytes hold Quasar's fence (RM client and
+  semaphore surface handles, slot, value). Keeping that memory alive while
+  another context waits on it is Quasar's to do (its fence context holds a
+  reference per fence).
+- **`B_GPU_EVENT_BUFFER_RELEASED` and mailbox:** NVKMS queues flips and has
+  no mailbox of its own. Quasar keeps a queued flip in the accelerant until
+  the previous one completes, replacing it (`B_GPU_EVENT_DISCARDED`) when
+  `B_GPU_FLIP_MAILBOX` asks.
+- **`B_GPU_EVENT_DEVICE_LOST`:** sent when NVKMS or RM report the GPU lost
+  or reset.
+- **`gpu_surface_event::sequence` and `gpu_present_event::sequence`:**
+  Quasar's flip events have left `sequence` at 0 since version 1. That is
+  Quasar's to fix: it counts vblanks itself. Nothing for Renga.
+- **`GpuSurface.h`:** nothing RM-specific. Mesa's Renga platform will try
+  `gpu_surface_create()` and fall back to RengaWsi on `B_NOT_SUPPORTED`,
+  as the header intends.
 
