@@ -1,6 +1,7 @@
 tests/build.*/
 tests/sync-pool/build.*/
 tests/accelerant-cursor/build.*/
+tests/fork-device-map/build.*/
 tests/chan-report/build.*/
 tests/fence-queue/build.*/
 tests/frametimes/build.*/

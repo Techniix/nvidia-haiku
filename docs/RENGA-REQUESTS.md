@@ -15,10 +15,9 @@ Read in `QUASAR.md` at `e09fc3bb18` (PR #230). Item by item:
 1. **vk-external-share:** cause found and fixed, Built (the note below,
    R-30): `fork()` made the parent's GPU mappings copy-on-write. That
    accounts for the hang: the parent's channel never advanced, with GPGet
-   0 and GPPut 4, and the doorbell did nothing. The reset after it is
-   still HANDOVER known problem 2, a freeze when a process with a stuck
-   channel goes away. With the fix, that path should no longer be taken
-   in this test.
+   0 and GPPut 4, and the doorbell did nothing. **The freeze after it
+   too:** reproduced in QEMU, it is a kernel panic when the parent exits
+   (R-30 below, now P1). With the fix, neither happens in QEMU.
 2. **The second reset:** in light of addenda 9-11 (Windows reset too), no
    conclusion yet. The kit has a soak step for it: `bash test.sh --only
    soak --soak <minutes>` renders through Zink on NVK and writes the GPU's
@@ -99,13 +98,31 @@ Quasar's fix needs nothing from Renga: the driver now maps with
 `B_SHARED_AREA`, as `vm_map_file()` does for `REGION_NO_PRIVATE_MAP`. It
 is Built and goes into kit v3.
 
-- **R-30 (new, P3, not a blocker): device memory in `fork()`.** Any
-  driver that maps device memory into a program without `B_SHARED_AREA`
-  has the same trap. A copy-on-write copy of device memory has no
-  meaning: on Linux, such mappings are shared with the child or not
-  copied at all. Asked: in `vm_copy_area()`, treat a
-  `CACHE_TYPE_DEVICE` source as shared (or leave it out of the child),
-  never copy-on-write. Quasar does not rely on this.
+- **R-30 (new, P1: a kernel panic from user space): device memory in
+  `fork()`.** Any driver that maps device memory into a program without
+  `B_SHARED_AREA` has the same trap. A copy-on-write copy of device
+  memory has no meaning: on Linux, such mappings are shared with the
+  child or not copied at all.
+  - **Reproduced in QEMU, 2026-12-19, Renga `e5060875`:**
+    `tests/fork-device-map` on Quasar's `renga` branch. A test driver
+    maps one physical page with `vm_map_physical_memory()`; the program
+    writes it, forks a child that exits, writes again, and exits.
+    - Without `B_SHARED_AREA`, the write after `fork()` never reaches
+      the page: the program reads 0x2222, the page holds 0x1111.
+    - The program's exit then panics the kernel: "PANIC: remove page
+      ... from cache ...: page still has mappings!", in
+      `VMCache::Delete()` from `delete_area()`, `vm_delete_areas()`,
+      `team_delete_team()`, `thread_exit()`. It happened three times out
+      of three. The crash reports are in the build VM's
+      `/var/log/crash`.
+    - With `B_SHARED_AREA`, the write arrives and the exit is clean.
+  - On the RTX 5070 this is `vk-external-share`'s freeze: the kernel
+    debugger, on a screen the GPU driver owns. Quasar's driver no longer
+    triggers it (3204db68b9). Any other driver, or a program that maps
+    `/dev/misc/mem`-style memory and forks, still can.
+  - **Asked:** in `vm_copy_area()`, treat a `CACHE_TYPE_DEVICE` source
+    as shared (or leave it out of the child), never copy-on-write; at
+    least, no panic at exit.
 
 ## Quasar's note of 2026-12-19: the hardware test kit (M-37)
 
@@ -1161,7 +1178,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
-| R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`, so the parent's writes to the device go to RAM; share it or leave it out of the child | Proposed 2026-12-19 (P3, not a blocker; Quasar's driver maps with `B_SHARED_AREA` since then) | Hardware kit run |
+| R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`: the parent's writes to the device go to RAM, and its exit panics the kernel ("page still has mappings", reproduced in QEMU by `tests/fork-device-map`); share it or leave it out of the child | Proposed 2026-12-19 (P1: a panic from user space; Quasar's driver maps with `B_SHARED_AREA` since 3204db68b9, so not a Quasar blocker) | Hardware kit run |
 | R-31 | A shutdown and reboot notification for drivers (a kernel hook after the teams are killed, before `arch_cpu_shutdown()`), so a GPU driver can stop the GPU and clear bus mastering, as Linux's `nv_pci_shutdown()` does | Proposed 2026-12-19 (P2; M-42 addenda 9-11) | M-42 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 

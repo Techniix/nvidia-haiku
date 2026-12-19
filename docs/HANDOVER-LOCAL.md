@@ -422,8 +422,15 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    (`nvidia_gsp/nvidia/BaseDevice.cpp`, `NV_HAIKU_MAP`); Renga request
    R-30. To confirm on hardware: `vk-process-phases`, where phase E is
    the first GPU job after a fork, and `vk-external-share` should pass.
-   The freeze at exit is still known problem 2. Does OBS fork? If so,
-   this may be the cause of known problem 1 as well.
+   **The freeze, too (QEMU Tested 2026-12-19):** `tests/fork-device-map`
+   reproduces both halves with a test driver. Without `B_SHARED_AREA`, the
+   write after `fork()` is lost, and the program's exit panics the kernel
+   ("page still has mappings", in `team_delete_team()`). With it, both
+   are fine. On the RTX 5070 the kernel debugger sat on a screen the GPU
+   owned, which looked like a freeze; R-30 is now P1. Known problem 2
+   (the OBS freeze on exit) may be the same if OBS forks; the kit v4
+   run tells. `bash tests/fork-device-map/run.sh` runs the shared case;
+   `--plain` also runs the unshared one, which panics the VM.
 3. **Unverified:** whether NVIDIA's version-matched Linux user space would
    run under Renguin on `/dev/nvidiactl` and `/dev/nvidia<N>`. A design
    idea in the gpu-stack answers only.
