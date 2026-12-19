@@ -40,6 +40,21 @@
 #include <add-ons/graphics/GpuPresent.h>
 
 
+// The 64-bit count after \a previous whose low 32 bits are \a counter: RM's
+// vblank counter is 32 bits and wraps (after 2 years at 60 Hz, 4 months at
+// 360 Hz); events must never see the sequence go back.
+constexpr uint64
+ExtendVblankSequence(uint64 previous, uint32 counter)
+{
+	uint64 extended = (previous & ~(uint64)0xffffffff) | counter;
+	return extended < previous ? extended + ((uint64)1 << 32) : extended;
+}
+static_assert(ExtendVblankSequence(0, 5) == 5);
+static_assert(ExtendVblankSequence(5, 5) == 5);
+static_assert(ExtendVblankSequence(0xfffffffe, 1) == 0x100000001);
+static_assert(ExtendVblankSequence(0x100000001, 3) == 0x100000003);
+
+
 class NvPresent {
 public:
 	// What the presenter needs from the accelerant. scanoutMemory returns
@@ -138,6 +153,7 @@ private:
 	void TakeSemaphores(PlaneState &state, const gpu_flip_params &params);
 	void DropSemaphores(uint32 (&ids)[2]);			// fLock held
 	void PromoteFlip(PlaneState &state);			// fLock held
+	uint64 Sequence(uint32 head);					// fLock held
 	status_t ArmVblank(uint32 head, bool repeat);	// fLock held
 
 	Context fContext;
@@ -167,6 +183,14 @@ private:
 	};
 	std::vector<PendingVblank> fPendingVblanks;	// fLock
 	std::vector<bool> fRepeatVblank;	// per head, fLock
+
+	// The events' sequence: the head's vblank counter in RM
+	// (NV0073_CTRL_CMD_SYSTEM_GET_VBLANK_COUNTER on an NV04_DISPLAY_COMMON
+	// object of our own; see Sequence()), widened to 64 bits. Without the
+	// object, events carry 0, as before.
+	NvRmObject fDispCommon;
+	bool fHaveDispCommon = false;
+	std::vector<uint64> fSequence;		// per head, the last one, fLock
 	std::thread fThread;
 	std::atomic<bool> fQuit {false};
 };

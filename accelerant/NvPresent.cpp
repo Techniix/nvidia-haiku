@@ -25,6 +25,8 @@ extern "C" {
 #include "nvkms-sync.h"
 }
 #include "nvkms-haiku.h"	// NVIDIA_MODESET_DEVICE_NAME
+#include "class/cl0073.h"	// NV04_DISPLAY_COMMON
+#include "ctrl/ctrl0073/ctrl0073system.h"	// GET_VBLANK_COUNTER
 
 
 // Slots per layer, slot size and layout, as in NVIDIA's
@@ -58,8 +60,18 @@ static inline status_t ToStatus(const std::system_error &ex)
 
 NvPresent::NvPresent(const Context &context):
 	fContext(context),
-	fRepeatVblank(context.headCount, false)
+	fRepeatVblank(context.headCount, false),
+	fSequence(context.headCount, 0)
 {
+	try {
+		fDispCommon = fContext.rmDev->Device().Alloc(NV04_DISPLAY_COMMON,
+			nullptr);
+		fHaveDispCommon = true;
+	} catch (const std::system_error &ex) {
+		// Events then carry sequence 0, as they did before.
+		debug_printf("[!] NvPresent: no vblank counter (%s)\n", ex.what());
+	}
+
 	try {
 		SetUpNotifiers();
 	} catch (const std::system_error &ex) {
@@ -710,6 +722,7 @@ NvPresent::CompleteFlipNow(uint32 head, uint32 plane, PlaneState &state,
 	event.plane = plane;
 	event.user_data = userData;
 	event.time = system_time();
+	event.sequence = Sequence(head);
 	fEvents.push_back(event);
 	PromoteFlip(state);
 	if (fSignalFd >= 0)
@@ -903,6 +916,7 @@ NvPresent::EventThread()
 				event.type = B_GPU_EVENT_VBLANK;
 				event.head = fContext.outputOf(head);
 				event.time = taken.time;
+				event.sequence = Sequence(head);
 				fEvents.push_back(event);
 				signal = true;
 			}
@@ -957,6 +971,7 @@ NvPresent::EventThread()
 				done.plane = waiting[i].plane;
 				done.user_data = state->waitParams.user_data;
 				done.time = system_time();
+				done.sequence = Sequence(waiting[i].head);
 				fEvents.push_back(done);
 				signal = true;
 				uint32 id = state->pending;
@@ -1014,10 +1029,41 @@ NvPresent::DrainKmsEvents()
 		done.plane = plane;
 		done.user_data = state->pendingUserData;
 		done.time = system_time();
+		done.sequence = Sequence(head);
 		fEvents.push_back(done);
 
 		PromoteFlip(*state);
 	}
+}
+
+
+// The vblank count of a hardware head for an event's sequence, read when
+// the event is made. RM counts vblank interrupts (on a GSP GPU the firmware
+// keeps the count in memory it shares with RM), and asking keeps the
+// interrupt on for the next 300 vblanks (VBLANK_INFO_GATHER_KEEPALIVE_
+// SECONDS). So while frames or vblank requests come at least that often the
+// sequence counts every vblank; after a longer idle stretch it goes on from
+// where counting stopped, behind the vblanks that really went by, but never
+// back. Linux's DRM core repairs such gaps for nvidia-drm from timestamps;
+// that is not done here. The head is NVKMS's, which is RM's head except
+// with two heads on one output (8K), not used yet. fLock held.
+uint64
+NvPresent::Sequence(uint32 head)
+{
+	if (!fHaveDispCommon || head >= fSequence.size())
+		return 0;
+	NV0073_CTRL_SYSTEM_GET_VBLANK_COUNTER_PARAMS params {};
+	params.subDeviceInstance = 0;
+	params.head = head;
+	try {
+		fDispCommon.Control(NV0073_CTRL_CMD_SYSTEM_GET_VBLANK_COUNTER,
+			&params, sizeof(params));
+	} catch (const std::system_error &) {
+		return fSequence[head];	// unchanged: never backwards
+	}
+	fSequence[head] = ExtendVblankSequence(fSequence[head],
+		params.verticalBlankCounter);
+	return fSequence[head];
 }
 
 

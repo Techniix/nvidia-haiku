@@ -264,6 +264,15 @@ QEMU could check is in each commit. On the next hardware run,
   `tests/drm-render-node/run.sh` on Renga builds `drm-node-probe`. Run it
   as `drm-node-probe /dev/dri/renderD128`: every line PASS. Then NVK and
   Graphics must work as before, since the native RM path is unchanged.
+- **Event sequence numbers (2026-12-19).** `<GpuPresent.h>` flip and
+  vblank events carry `sequence`, the head's vblank count from RM; it was
+  always 0 before (`accelerant/NvPresent.cpp`, `Sequence()`).
+  - On the RTX 5070, with a client of repeating vblank events (Renga's
+    composited desktop, or its GpuPresent tests): consecutive events'
+    `sequence` goes up by 1 per vblank, and a flip's completion carries
+    the count of the vblank it landed on.
+  - If the syslog says "NvPresent: no vblank counter", RM refused the
+    display object: events carry 0 again, and the reason follows.
 - **Quasar Setup (M-36, 2026-12-19; `docs/QUASAR-SETUP.md`).**
   `quasar-setup` (detect, scan, install, verify, repair, remove) and the
   "Quasar Setup" window are in the `quasar_setup` package
