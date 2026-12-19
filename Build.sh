@@ -133,6 +133,7 @@ buildProject nvidia_gsp
 buildProject accelerant
 buildProject NvKmsTest
 buildProject GraphicsPrefs
+buildProject QuasarSetup
 buildProject VideoAccel
 # Local fixes for submodules live in tools/patches/<submodule>/*.patch and are
 # applied in order on top of the pinned commit; already-applied patches are

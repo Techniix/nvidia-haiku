@@ -1,0 +1,802 @@
+(0)
+"device/pretty name" : string : "Devices Root"
+"device/bus" : string : "root"
+"device/flags" : uint32 : 6 (0x6)
+"device/driver" : string : "system/devices_root/driver_v1"
+   (1)
+   "device/pretty name" : string : "ACPI"
+   "device/flags" : uint32 : 4 (0x4)
+   "device/driver" : string : "bus_managers/acpi/root/driver_v1"
+   "dev/2/path" : string : "acpi/namespace"
+   "dev/2/driver" : string : "bus_managers/acpi/namespace/device_v1"
+   "device/published path" : string : "/dev/acpi/namespace"
+   "dev/3/path" : string : "acpi/call"
+   "dev/3/driver" : string : "bus_managers/acpi/call/device_v1"
+   "device/published path" : string : "/dev/acpi/call"
+      (2)
+      "device/bus" : string : "acpi"
+      "acpi/hid" : string : "ACPI_FPB"
+      "acpi/type" : uint32 : 6 (0x6)
+      "device/flags" : uint32 : 2 (0x2)
+      "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/pretty name" : string : "ACPI Button"
+         "device/driver" : string : "drivers/power/acpi_button/driver_v1"
+         "dev/174/path" : string : "power/button/power_fixed"
+         "dev/174/driver" : string : "drivers/power/acpi_button/device_v1"
+         "device/published path" : string : "/dev/power/button/power_fixed"
+      (2)
+      "device/bus" : string : "acpi"
+      "acpi/path" : string : "\_SB_"
+      "acpi/type" : uint32 : 6 (0x6)
+      "device/flags" : uint32 : 2 (0x2)
+      "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.PCI0"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0A03"
+         "acpi/uid" : string : "0"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.PRES"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/hid" : string : "PNP0A06"
+            "acpi/uid" : string : "CPU Hotplug resources"
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.GPE0"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/hid" : string : "PNP0A06"
+            "acpi/uid" : string : "GPE0 resources"
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.PHPR"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/hid" : string : "PNP0A06"
+            "acpi/uid" : string : "PCI Hotplug resources"
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.FWCF"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/hid" : string : "QEMU0002"
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S00_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 0 (0)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S08_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 65536 (0x10000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.KBD_"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0303"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.MOU_"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0F13"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.FDC0"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0700"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+                  (6)
+                  "device/bus" : string : "acpi"
+                  "acpi/path" : string : "\_SB_.PCI0.S08_.FDC0.FLPA"
+                  "acpi/type" : uint32 : 6 (0x6)
+                  "device/flags" : uint32 : 2 (0x2)
+                  "acpi/addr" : uint32 : 0 (0)
+                  "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.LPT1"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0400"
+               "acpi/uid" : string : "1"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.COM1"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0501"
+               "acpi/uid" : string : "1"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+               (5)
+               "device/bus" : string : "acpi"
+               "acpi/path" : string : "\_SB_.PCI0.S08_.RTC_"
+               "acpi/type" : uint32 : 6 (0x6)
+               "device/flags" : uint32 : 2 (0x2)
+               "acpi/hid" : string : "PNP0B00"
+               "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S09_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 65537 (0x10001)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S0B_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 65539 (0x10003)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S10_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 131072 (0x20000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S18_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 196608 (0x30000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S20_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 262144 (0x40000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S28_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 327680 (0x50000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S30_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 393216 (0x60000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S38_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 458752 (0x70000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S40_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 524288 (0x80000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S48_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 589824 (0x90000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S50_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 655360 (0xa0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S58_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 720896 (0xb0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S60_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 786432 (0xc0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S68_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 851968 (0xd0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S70_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 917504 (0xe0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S78_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 983040 (0xf0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S80_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1048576 (0x100000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S88_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1114112 (0x110000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S90_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1179648 (0x120000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.S98_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1245184 (0x130000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SA0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1310720 (0x140000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SA8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1376256 (0x150000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SB0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1441792 (0x160000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SB8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1507328 (0x170000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SC0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1572864 (0x180000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SC8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1638400 (0x190000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SD0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1703936 (0x1a0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SD8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1769472 (0x1b0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SE0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1835008 (0x1c0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SE8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1900544 (0x1d0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SF0_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 1966080 (0x1e0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.PCI0.SF8_"
+            "acpi/type" : uint32 : 6 (0x6)
+            "device/flags" : uint32 : 2 (0x2)
+            "acpi/addr" : uint32 : 2031616 (0x1f0000)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.LNKA"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0C0F"
+         "acpi/uid" : string : "0"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.LNKB"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0C0F"
+         "acpi/uid" : string : "1"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.LNKC"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0C0F"
+         "acpi/uid" : string : "2"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.LNKD"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0C0F"
+         "acpi/uid" : string : "3"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.LNKS"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0C0F"
+         "acpi/uid" : string : "4"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.HPET"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "PNP0103"
+         "acpi/uid" : string : "0"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+         (3)
+         "device/bus" : string : "acpi"
+         "acpi/path" : string : "\_SB_.CPUS"
+         "acpi/type" : uint32 : 6 (0x6)
+         "device/flags" : uint32 : 2 (0x2)
+         "acpi/hid" : string : "ACPI0010"
+         "acpi/cid" : string : "PNP0A05"
+         "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C000"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C001"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C002"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C003"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C004"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+            (4)
+            "device/bus" : string : "acpi"
+            "acpi/path" : string : "\_SB_.CPUS.C005"
+            "acpi/type" : uint32 : 12 (0xc)
+            "device/flags" : uint32 : 2 (0x2)
+            "device/driver" : string : "bus_managers/acpi/driver_v1"
+      (2)
+      "device/bus" : string : "acpi"
+      "acpi/path" : string : "\_TZ_"
+      "acpi/type" : uint32 : 6 (0x6)
+      "device/flags" : uint32 : 2 (0x2)
+      "device/driver" : string : "bus_managers/acpi/driver_v1"
+   (1)
+   "device/pretty name" : string : "X86 PCI Host Controller"
+   "device/fixed child" : string : "bus_managers/pci/root/driver_v1"
+   "device/driver" : string : "busses/pci/x86/driver_v1"
+      (2)
+      "device/pretty name" : string : "PCI"
+      "device/flags" : uint32 : 4 (0x4)
+      "device/driver" : string : "bus_managers/pci/root/driver_v1"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 0 (0)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 32902 (0x8086)
+         "device/id" : uint16 : 4663 (0x1237)
+         "device/type" : uint16 : 6 (0x6)
+         "device/subtype" : uint16 : 0 (0)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 1 (0x1)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 32902 (0x8086)
+         "device/id" : uint16 : 28672 (0x7000)
+         "device/type" : uint16 : 6 (0x6)
+         "device/subtype" : uint16 : 1 (0x1)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 1 (0x1)
+         "pci/function" : uint8 : 1 (0x1)
+         "device/vendor" : uint16 : 32902 (0x8086)
+         "device/id" : uint16 : 28688 (0x7010)
+         "device/type" : uint16 : 1 (0x1)
+         "device/subtype" : uint16 : 1 (0x1)
+         "device/interface" : uint16 : 128 (0x80)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "ata/max_devices" : uint8 : 2 (0x2)
+            "ata/can_DMA" : uint8 : 1 (0x1)
+            "ata/controller_name" : string : "Generic IDE PCI Controller"
+            "dma/alignment" : uint32 : 1 (0x1)
+            "dma/boundary" : uint32 : 65535 (0xffff)
+            "dma/max_segment_blocks" : uint32 : 65536 (0x10000)
+            "dma/max_segment_count" : uint32 : 512 (0x200)
+            "dma/high_address" : uint64 : 4294967296 (0x100000000)
+            "ata_adapter/bus_master_base" : uint16 : 49440 (0xc120)
+            "device/driver" : string : "busses/ata/generic_ide_pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "ATA Channel 0"
+               "device/fixed child" : string : "bus_managers/ata/controller/driver_v1"
+               "ata_adapter/command_block_base" : uint16 : 496 (0x1f0)
+               "ata_adapter/control_block_base" : uint16 : 1014 (0x3f6)
+               "ata/can_DMA" : uint8 : 1 (0x1)
+               "ata_adapter/irq" : uint8 : 14 (0xe)
+               "ata_adapter/channel_index" : uint8 : 0 (0)
+               "device/driver" : string : "busses/ata/generic_ide_pci/channel/v1"
+                  (6)
+                  "device/fixed child" : string : "bus_managers/scsi/sim/driver_v1"
+                  "controller_name" : string : "Generic IDE PCI Controller"
+                  "dma/max_transfer_blocks" : uint32 : 65535 (0xffff)
+                  "ide/channel_id" : uint32 : 0 (0)
+                  "device/driver" : string : "bus_managers/ata/sim/driver_v1"
+                     (7)
+                     "device/pretty name" : string : "SCSI Controller"
+                     "scsi/path_id" : uint8 : 0 (0)
+                     "device/driver" : string : "bus_managers/scsi/bus/driver_v1"
+               (5)
+               "device/pretty name" : string : "ATA Channel 1"
+               "device/fixed child" : string : "bus_managers/ata/controller/driver_v1"
+               "ata_adapter/command_block_base" : uint16 : 368 (0x170)
+               "ata_adapter/control_block_base" : uint16 : 886 (0x376)
+               "ata/can_DMA" : uint8 : 1 (0x1)
+               "ata_adapter/irq" : uint8 : 15 (0xf)
+               "ata_adapter/channel_index" : uint8 : 1 (0x1)
+               "device/driver" : string : "busses/ata/generic_ide_pci/channel/v1"
+                  (6)
+                  "device/fixed child" : string : "bus_managers/scsi/sim/driver_v1"
+                  "controller_name" : string : "Generic IDE PCI Controller"
+                  "dma/max_transfer_blocks" : uint32 : 65535 (0xffff)
+                  "ide/channel_id" : uint32 : 1 (0x1)
+                  "device/driver" : string : "bus_managers/ata/sim/driver_v1"
+                     (7)
+                     "device/pretty name" : string : "SCSI Controller"
+                     "scsi/path_id" : uint8 : 1 (0x1)
+                     "device/driver" : string : "bus_managers/scsi/bus/driver_v1"
+                        (8)
+                        "scsi/target_id" : uint8 : 0 (0)
+                        "scsi/target_lun" : uint8 : 0 (0)
+                        "scsi/device_inquiry" : raw (96 bytes) : 05 80 00 21 1f 00 00 00 51 45 4d 55 20 20 20 20 51 45 4d 55 20 44 56 44 2d 52 4f 4d 20 20 20 20 32 2e 35 2b 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+                        "scsi/type" : uint8 : 5 (0x5)
+                        "scsi/vendor" : string : "QEMU"
+                        "scsi/product" : string : "QEMU DVD-ROM"
+                        "scsi/revision" : string : "2.5+"
+                        "device/bus" : string : "scsi"
+                        "dma/max_transfer_blocks" : uint32 : 256 (0x100)
+                        "scsi/is_atapi" : uint8 : 1 (0x1)
+                        "scsi/manual_autosense" : uint8 : 1 (0x1)
+                        "device/driver" : string : "bus_managers/scsi/device/driver_v1"
+                           (9)
+                           "device/pretty name" : string : "SCSI CD-ROM Drive"
+                           "removable" : uint8 : 1 (0x1)
+                           "dma/max_transfer_blocks" : uint32 : 256 (0x100)
+                           "device/driver" : string : "drivers/disk/scsi/scsi_cd/driver_v1"
+                           "dev/10/path" : string : "disk/atapi/1/master/raw"
+                           "dev/10/driver" : string : "drivers/disk/scsi/scsi_cd/device_v1"
+                           "device/published path" : string : "/dev/disk/atapi/1/master/raw"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 1 (0x1)
+         "pci/function" : uint8 : 3 (0x3)
+         "device/vendor" : uint16 : 32902 (0x8086)
+         "device/id" : uint16 : 28947 (0x7113)
+         "device/type" : uint16 : 6 (0x6)
+         "device/subtype" : uint16 : 128 (0x80)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 2 (0x2)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 4660 (0x1234)
+         "device/id" : uint16 : 4369 (0x1111)
+         "device/type" : uint16 : 3 (0x3)
+         "device/subtype" : uint16 : 0 (0)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 3 (0x3)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 6900 (0x1af4)
+         "device/id" : uint16 : 4097 (0x1001)
+         "device/type" : uint16 : 1 (0x1)
+         "device/subtype" : uint16 : 0 (0)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "device/pretty name" : string : "Virtio PCI"
+            "device/driver" : string : "busses/virtio/virtio_pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "Virtio Device 2"
+               "device/fixed child" : string : "bus_managers/virtio/controller/driver_v1"
+               "virtio/type" : uint16 : 2 (0x2)
+               "virtio/vring_alignment" : uint16 : 4096 (0x1000)
+               "virtio/version" : uint8 : 0 (0)
+               "device/driver" : string : "busses/virtio/virtio_pci/device/v1"
+                  (6)
+                  "device/bus" : string : "virtio"
+                  "virtio/type" : uint16 : 2 (0x2)
+                  "device/driver" : string : "bus_managers/virtio/device/v1"
+                     (7)
+                     "device/pretty name" : string : "Virtio Block"
+                     "device/driver" : string : "drivers/disk/virtual/virtio_block/driver_v1"
+                     "dev/14/path" : string : "disk/virtual/virtio_block/0/raw"
+                     "dev/14/driver" : string : "drivers/disk/virtual/virtio_block/device_v1"
+                     "device/published path" : string : "/dev/disk/virtual/virtio_block/0/raw"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 4 (0x4)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 6900 (0x1af4)
+         "device/id" : uint16 : 4097 (0x1001)
+         "device/type" : uint16 : 1 (0x1)
+         "device/subtype" : uint16 : 0 (0)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "device/pretty name" : string : "Virtio PCI"
+            "device/driver" : string : "busses/virtio/virtio_pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "Virtio Device 2"
+               "device/fixed child" : string : "bus_managers/virtio/controller/driver_v1"
+               "virtio/type" : uint16 : 2 (0x2)
+               "virtio/vring_alignment" : uint16 : 4096 (0x1000)
+               "virtio/version" : uint8 : 0 (0)
+               "device/driver" : string : "busses/virtio/virtio_pci/device/v1"
+                  (6)
+                  "device/bus" : string : "virtio"
+                  "virtio/type" : uint16 : 2 (0x2)
+                  "device/driver" : string : "bus_managers/virtio/device/v1"
+                     (7)
+                     "device/pretty name" : string : "Virtio Block"
+                     "device/driver" : string : "drivers/disk/virtual/virtio_block/driver_v1"
+                     "dev/16/path" : string : "disk/virtual/virtio_block/1/raw"
+                     "dev/16/driver" : string : "drivers/disk/virtual/virtio_block/device_v1"
+                     "device/published path" : string : "/dev/disk/virtual/virtio_block/1/raw"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 5 (0x5)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 6900 (0x1af4)
+         "device/id" : uint16 : 4096 (0x1000)
+         "device/type" : uint16 : 2 (0x2)
+         "device/subtype" : uint16 : 0 (0)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "device/pretty name" : string : "Virtio PCI"
+            "device/driver" : string : "busses/virtio/virtio_pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "Virtio Device 1"
+               "device/fixed child" : string : "bus_managers/virtio/controller/driver_v1"
+               "virtio/type" : uint16 : 1 (0x1)
+               "virtio/vring_alignment" : uint16 : 4096 (0x1000)
+               "virtio/version" : uint8 : 0 (0)
+               "device/driver" : string : "busses/virtio/virtio_pci/device/v1"
+                  (6)
+                  "device/bus" : string : "virtio"
+                  "virtio/type" : uint16 : 1 (0x1)
+                  "device/driver" : string : "bus_managers/virtio/device/v1"
+                     (7)
+                     "device/pretty name" : string : "Virtio Network"
+                     "device/driver" : string : "drivers/network/virtio_net/driver_v1"
+                     "dev/176/path" : string : "net/virtio/0"
+                     "dev/176/driver" : string : "drivers/network/virtio_net/device_v1"
+                     "device/published path" : string : "/dev/net/virtio/0"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 6 (0x6)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 6900 (0x1af4)
+         "device/id" : uint16 : 4185 (0x1059)
+         "device/type" : uint16 : 4 (0x4)
+         "device/subtype" : uint16 : 1 (0x1)
+         "device/interface" : uint16 : 0 (0)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "device/pretty name" : string : "Virtio PCI"
+            "device/driver" : string : "busses/virtio/virtio_pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "Virtio Device 25"
+               "device/fixed child" : string : "bus_managers/virtio/controller/driver_v1"
+               "virtio/type" : uint16 : 25 (0x19)
+               "virtio/vring_alignment" : uint16 : 4096 (0x1000)
+               "virtio/version" : uint8 : 1 (0x1)
+               "device/driver" : string : "busses/virtio/virtio_pci/device/v1"
+                  (6)
+                  "device/bus" : string : "virtio"
+                  "virtio/type" : uint16 : 25 (0x19)
+                  "device/driver" : string : "bus_managers/virtio/device/v1"
+                     (7)
+                     "device/pretty name" : string : "Virtio Sound"
+                     "device/driver" : string : "drivers/audio/hmulti/virtio_sound/driver_v1"
+                     "dev/184/path" : string : "audio/hmulti/virtio_sound/0"
+                     "dev/184/driver" : string : "drivers/audio/hmulti/virtio_sound/device_v1"
+                     "device/published path" : string : "/dev/audio/hmulti/virtio_sound/0"
+         (3)
+         "device/bus" : string : "pci"
+         "pci/domain" : uint8 : 0 (0)
+         "pci/bus" : uint8 : 0 (0)
+         "pci/device" : uint8 : 7 (0x7)
+         "pci/function" : uint8 : 0 (0)
+         "device/vendor" : uint16 : 6966 (0x1b36)
+         "device/id" : uint16 : 13 (0xd)
+         "device/type" : uint16 : 12 (0xc)
+         "device/subtype" : uint16 : 3 (0x3)
+         "device/interface" : uint16 : 48 (0x30)
+         "device/flags" : uint32 : 1 (0x1)
+         "device/driver" : string : "bus_managers/pci/driver_v1"
+            (4)
+            "device/pretty name" : string : "XHCI PCI"
+            "device/driver" : string : "busses/usb/xhci/pci/driver_v1"
+               (5)
+               "device/pretty name" : string : "XHCI Controller 0"
+               "device/fixed child" : string : "bus_managers/usb/controller/driver_v1"
+               "device/driver" : string : "busses/usb/xhci/device_v1"
+                  (6)
+                  "device/bus" : string : "usb"
+                  "usb/id" : uint32 : 2 (0x2)
+                  "device/flags" : uint32 : 2 (0x2)
+                  "device/pretty name" : string : "USB device"
+                  "usb/class" : uint8 : 9 (0x9)
+                  "usb/subclass" : uint8 : 0 (0)
+                  "usb/protocol" : uint8 : 3 (0x3)
+                  "usb/class" : uint8 : 9 (0x9)
+                  "usb/subclass" : uint8 : 0 (0)
+                  "usb/protocol" : uint8 : 0 (0)
+                  "device/driver" : string : "bus_managers/usb/device/driver_v1"
+                     (7)
+                     "device/bus" : string : "usb"
+                     "usb/id" : uint32 : 7 (0x7)
+                     "device/flags" : uint32 : 2 (0x2)
+                     "device/pretty name" : string : "USB device"
+                     "device/vendor" : uint16 : 1575 (0x627)
+                     "device/id" : uint16 : 1 (0x1)
+                     "usb/class" : uint8 : 3 (0x3)
+                     "usb/subclass" : uint8 : 0 (0)
+                     "usb/protocol" : uint8 : 0 (0)
+                     "device/driver" : string : "bus_managers/usb/device/driver_v1"
+   (1)
+   "device/pretty name" : string : "Random"
+   "device/flags" : uint32 : 4 (0x4)
+   "device/driver" : string : "bus_managers/random/driver_v1"
+   "dev/171/path" : string : "random"
+   "dev/171/driver" : string : "bus_managers/random/device_v1"
+   "device/published path" : string : "/dev/random"
+   "dev/172/path" : string : "urandom"
+   "dev/172/driver" : string : "bus_managers/random/device_v1"
+   "device/published path" : string : "/dev/urandom"
+   (1)
+   "device/bus" : string : "isa"
+   "device/flags" : uint32 : 3 (0x3)
+   "device/driver" : string : "bus_managers/isa/root/driver_v1"
+   (1)
+   "device/pretty name" : string : "Generic"
+   "device/bus" : string : "generic"
+   "device/flags" : uint32 : 7 (0x7)
+   "device/driver" : string : "system/devices_generic/driver_v1"
+      (2)
+      "device/pretty name" : string : "RAM Disk Control Device"
+      "device/driver" : string : "drivers/disk/virtual/ram_disk/driver_v1"
+      "dev/24/path" : string : "disk/virtual/ram/control"
+      "dev/24/driver" : string : "drivers/disk/virtual/ram_disk/control/device_v1"
+      "device/published path" : string : "/dev/disk/virtual/ram/control"
