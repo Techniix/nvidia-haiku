@@ -1,11 +1,23 @@
-SUMMARY="NVIDIA GPU driver for Renga: kernel driver, accelerant and NVK Vulkan"
-DESCRIPTION="Hardware-accelerated graphics for NVIDIA GPUs with GSP firmware \
+SUMMARY="Graphics driver for NVIDIA GPUs"
+DESCRIPTION="Quasar, graphics driver for NVIDIA GPUs: hardware-accelerated \
+graphics for NVIDIA GPUs with GSP firmware \
 (Turing and newer), built on NVIDIA's open GPU kernel modules and X547's \
 nvidia-haiku (Nebula). Contains the nvidia_gsp kernel driver and \
 accelerant, Mesa's NVK Vulkan driver beside Renga's Mesa, the Renga \
 window-system layer, the Media Kit video back end, the Graphics \
 preferences and NVIDIA's GSP firmware. OpenGL runs on it through Zink in \
-Renga's mesa package."
+Renga's mesa package. Install it with Quasar Setup (quasar_setup).
+NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is an \
+independent project, not affiliated with or endorsed by NVIDIA."
+SUMMARY_setup="Installs, verifies, repairs and removes Quasar"
+DESCRIPTION_setup="Quasar Setup installs Quasar, graphics driver for \
+NVIDIA GPUs, after checking the graphics card against the GPUs NVIDIA's \
+open kernel modules support. It moves what earlier drivers left into a \
+backup, installs the quasar package, verifies the driver now and after the \
+restart, and repairs or removes it, leaving no files behind. A window \
+(Applications) and the quasar-setup command.
+NVIDIA and GeForce are trademarks of NVIDIA Corporation. Quasar is an \
+independent project, not affiliated with or endorsed by NVIDIA."
 HOMEPAGE="https://github.com/Techniix/nvidia-haiku"
 COPYRIGHT="2024-2026 X547 (nvidia-haiku)
 	2026 Quasar contributors
@@ -13,19 +25,19 @@ COPYRIGHT="2024-2026 X547 (nvidia-haiku)
 	The Mesa contributors"
 LICENSE="MIT
 	GNU GPL v2"
-REVISION="1"
+REVISION="2"
 
 # Quasar (Techniix/nvidia-haiku, branch renga) and the two trees it pins as
 # submodules; GitHub's archives leave submodule directories empty, so they
 # are sources of their own.
-quasarCommit="666062df58ccdb56658c3e0d69402d814e5f6527"
-mesaCommit="ee190e714052eea9ef94fcf4806642936a22cf43"
+quasarCommit="e9c7f8ac62229ebbcad5fe1c290b8e990853b34c"
+mesaCommit="920f4e87d8068dd4b96201bddb45f4cda7c3be11"
 nvidiaCommit="fedfa10ec7a27ea6afd0775867ad2699a34232db"
 SOURCE_URI="https://github.com/Techniix/nvidia-haiku/archive/$quasarCommit.tar.gz"
-CHECKSUM_SHA256="cabfa51e797c4500071a729b5c006b5a4742438708359d26a9d9ad0e6d501f48"
+CHECKSUM_SHA256="f22e15838056d0456b9c793a443d2373b4c6e23f743132bbf8b68656cb00f264"
 SOURCE_DIR="nvidia-haiku-$quasarCommit"
 SOURCE_URI_2="https://github.com/Techniix/mesa/archive/$mesaCommit.tar.gz"
-CHECKSUM_SHA256_2="7be4001361521aae72a1273a689233c5b884e0a5f41868f0caf42aa9dbebaf2b"
+CHECKSUM_SHA256_2="bd80471816aba5ea32c20776e109e9fdb22cf1277212f266c9ec110280f6a018"
 SOURCE_DIR_2="mesa-$mesaCommit"
 SOURCE_URI_3="https://github.com/Techniix/open-gpu-kernel-modules/archive/$nvidiaCommit.tar.gz"
 CHECKSUM_SHA256_3="30f3a9cdb7970d88ee106d9366fd9e0470ac610ff0194b2479bf548e5455cd0e"
@@ -91,6 +103,19 @@ REQUIRES="
 	"
 CONFLICTS="
 	nebula
+	"
+
+# Quasar Setup (docs/QUASAR-SETUP.md): its own package, quasar_setup, so it
+# can install the driver package. tools/make-package.sh --setup --stage
+# prints the same requires.
+PROVIDES_setup="
+	quasar_setup = $portVersion
+	cmd:quasar_setup
+	"
+REQUIRES_setup="
+	haiku
+	lib:libgcc_s
+	lib:libstdc++
 	"
 
 BUILD_REQUIRES="
@@ -179,4 +204,15 @@ INSTALL()
 	# Graphics preferences and its Deskbar entry, ModesetTool (no entry)
 	# and the firmware.
 	tools/make-package.sh --stage "$prefix"
+
+	# Quasar Setup's files, then into the quasar_setup package.
+	tools/make-package.sh --setup --stage "$prefix"
+	local setupEntries=("$binDir/quasar-setup" "$appsDir/Quasar Setup" \
+		"$dataDir/deskbar/menu/Applications/Quasar Setup")
+	if [ -d "$dataDir/locale/catalogs/x-vnd.Quasar-Setup" ]; then
+		setupEntries+=("$dataDir/locale/catalogs/x-vnd.Quasar-Setup")
+	fi
+	packageEntries setup "${setupEntries[@]}"
+	# Setup's Deskbar entry was the only one in Applications.
+	rmdir "$dataDir/deskbar/menu/Applications" 2>/dev/null || true
 }
