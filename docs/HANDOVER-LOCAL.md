@@ -313,6 +313,27 @@ Full table in `RENGA-REQUESTS.md`. The ones that matter next:
 
 ## Building and testing
 
+**Disk floor (M-47, M-48, 2026-12-20).** On 2026-12-20 at 07:01 EST the
+whole WSL VM stopped because Windows' C: was full (ext4.vhdx could not
+grow). Since then:
+
+- Before every build, build VM start or run, and kit build:
+  `~/renga/disk-guard.sh check`. Exit 1 means below the floor (C: 15 GB,
+  WSL 60 GB): start nothing; free space you created first.
+- Status lines carry `~/renga/disk-guard.sh status`.
+- Never `wsl --shutdown`; the maintainer compacts the virtual disk when
+  both sessions are idle.
+- Never delete an unprocessed file in `C:\Quasar\reports\`; keep only the
+  newest kit in `C:\Quasar\kit\`.
+- A Windows task ("Renga session watchdog") restarts the sessions when a
+  tmux window is missing; after that, recreate the hourly re-prompt and go
+  on from these notes.
+- Checked after the stop (2026-12-20): `git fsck` clean, no empty files in
+  the tree, kit v5 on C: matches its sha256, the build VM's `data.qcow2`
+  passes `qemu-img check`. The VM was running (idle) at 07:01; its raw
+  `system.image` is checked at the next boot, once the disk floor allows
+  one.
+
 On the Renga PC (image `2026.12.14-batch18` or newer, `haiku_devel`
 installed):
 
@@ -482,7 +503,8 @@ maintainer, so the hardware run comes first.
    <minutes>`, synced progress, a live kernel log, and the driver's WPR2
    check with a function-level reset, plus its logging. Addenda 9-11: the
    PC also reset under Windows, so draw no conclusion from the second
-   reset until the maintainer's power-off check. R-31 asks Renga for a
+   reset until the maintainer's power-off check. M-47/M-48: no build or
+   VM run below the disk floor (see "Building and testing"). R-31 asks Renga for a
    shutdown hook. M-45 (2026-12-20, QUASAR.md `45230ff31e`: do not wait
    for the kit run): items 2-4 done (RENGA-REQUESTS' M-45 note); item 1's
    teardown at shutdown waits on R-31, now a BLOCKER.

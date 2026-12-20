@@ -21,6 +21,12 @@ Quasar's build VM (QEMU on a Renga image, R-22), where nothing reaches an
 NVIDIA GPU. Every result on the RTX 5070 comes from a run by the maintainer.
 Questions for the maintainer are at the end of this file.
 
+**Disk (M-47, M-48), 2026-12-20:** `disk: C: 3 GB free (floor 15), WSL 824
+GB free (floor 60)`. Below the floor on C:, so no build, VM run or kit
+build until the maintainer's compaction (C-175). Quasar's trees, kit v5 on
+C: and the build VM's data disk were checked after the 07:01 stop: no
+damage found.
+
 The last run on the RTX 5070 was on 2026-12-19, with the M-37 test kit
 `20261219-0f788aa1e9` on Renga `bf96ad32` (image `2026.12.16-batch19-audio-preview`):
 the maintainer's reports in `C:\Quasar\reports\`, entries marked
