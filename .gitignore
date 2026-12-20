@@ -6,6 +6,7 @@ tests/chan-report/build.*/
 tests/fence-queue/build.*/
 tests/frametimes/build.*/
 tests/graphics-prefs/build.*/
+tests/quasar-setup/build.*/
 tools/crosscheck/.last.log
 tools/crosscheck/.last-mesa.log
 tools/crosscheck/.mesa-gen/
