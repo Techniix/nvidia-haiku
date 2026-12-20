@@ -487,7 +487,7 @@ maintainer, so the hardware run comes first.
    for the kit run): items 2-4 done (RENGA-REQUESTS' M-45 note); item 1's
    teardown at shutdown waits on R-31, now a BLOCKER.
 1. The maintainer runs the M-37 test kit
-   (`C:\Quasar\kit\quasar-kit-20261219-1b204f9a64\`, its README's 7
+   (`C:\Quasar\kit\quasar-kit-20261220-d0abebae58\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
    in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at
    every hourly check. Record what a report shows as Tested on the RTX

@@ -160,7 +160,8 @@ Quasar's state for each item of M-45 (QUASAR.md `45230ff31e`):
    R-9's shutdown hook (A-13, batch 20) would serve; R-31 is now a
    BLOCKER for this item. When a program closes the GPU, RM's per-file
    cleanup already runs.
-2. **Kit v4:** done and on C: (`quasar-kit-20261219-1b204f9a64`): skip
+2. **Kit v4:** done; on C: as kit v5 since 2026-12-20
+   (`quasar-kit-20261220-d0abebae58`, adds Setup's Vulkan check): skip
    list in `~/config/settings/quasar-kit-skip`, "started" and "ended"
    lines with a sync, the kernel log mirrored into the report folder,
    `vk-process-phases` (the fork() fix's own test) before
