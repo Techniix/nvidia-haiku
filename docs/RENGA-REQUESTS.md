@@ -134,6 +134,43 @@ is Built and goes into kit v3.
     `posix_spawn()` plus file actions, which forks on Haiku. So Renga's
     own OBS port meets this through any driver that maps device memory
     without the flag.
+  - **The `posix_spawn()` path reproduced in QEMU, 2026-12-20, Renga
+    `e5060875`:** `tests/fork-device-map/run.sh --plain spawn` starts
+    `/bin/true` with `posix_spawn()` and one file action, as OBS starts
+    `obs-ffmpeg-mux`. libroot's `do_posix_spawn()` then takes
+    `spawn_using_fork()`, that is `vfork()`, that is `_kern_fork()` (read
+    in ce/main `a569673e`). With the unshared mapping, the program's exit
+    panicked the kernel exactly as with `fork()` ("page still has
+    mappings!", `VMCache::Delete()` from `delete_area()`,
+    `vm_delete_areas()`, `team_delete_team()`; crash report
+    `kernel-2026-12-20_10-57-02.txt`). With `B_SHARED_AREA`, writes after
+    the spawn reach the page and the exit is clean. A `vfork()` that
+    shares the address space until `exec()` would also avoid the copy.
+
+## Quasar's note of 2026-12-20: M-45 (do not wait for the kit run)
+
+Quasar's state for each item of M-45 (QUASAR.md `45230ff31e`):
+
+1. **Clean GPU teardown and a check at load.** The check at load is
+   Built (RENGA-STATUS row 5b): RM's WPR2 "GSP left running" test, then
+   a PCIe function-level reset before RM starts. The teardown at shutdown
+   and reboot is **blocked on R-31**: ce/main `a569673e` and
+   `batch/21-gpu-scanout-heads` `45230ff31e` still go from `sync()` to
+   `arch_cpu_shutdown()` in `system_shutdown()` with no driver call.
+   R-9's shutdown hook (A-13, batch 20) would serve; R-31 is now a
+   BLOCKER for this item. When a program closes the GPU, RM's per-file
+   cleanup already runs.
+2. **Kit v4:** done and on C: (`quasar-kit-20261219-1b204f9a64`): skip
+   list in `~/config/settings/quasar-kit-skip`, "started" and "ended"
+   lines with a sync, the kernel log mirrored into the report folder,
+   `vk-process-phases` (the fork() fix's own test) before
+   `vk-external-share` under `--risky`, `--only`, `--soak <minutes>`.
+   Proved end to end in QEMU by `tests/kit/qemu.sh` in the build VM.
+3. **R-30 and the OBS hang:** the `posix_spawn()` path OBS uses is shown
+   above to hit the same copy and panic; Quasar's driver no longer
+   triggers it. Hardware confirmation needs an OBS recording on kit v4.
+4. **Channel-timeout and RC logging:** Built (row 5b): Xid lines always,
+   channel stops and RM cleanup times with `verbose`.
 
 ## Quasar's note of 2026-12-19: the hardware test kit (M-37)
 
@@ -1190,7 +1227,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
 | R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`: the parent's writes to the device go to RAM, and its exit panics the kernel ("page still has mappings", reproduced in QEMU by `tests/fork-device-map`); share it or leave it out of the child | Proposed 2026-12-19 (P1: a panic from user space; Quasar's driver maps with `B_SHARED_AREA` since 3204db68b9, so not a Quasar blocker) | Hardware kit run |
-| R-31 | A shutdown and reboot notification for drivers (a kernel hook after the teams are killed, before `arch_cpu_shutdown()`), so a GPU driver can stop the GPU and clear bus mastering, as Linux's `nv_pci_shutdown()` does | Proposed 2026-12-19 (P2; M-42 addenda 9-11) | M-42 |
+| R-31 | A shutdown and reboot notification for drivers (a kernel hook after the teams are killed, before `arch_cpu_shutdown()`), so a GPU driver can stop the GPU and clear bus mastering, as Linux's `nv_pci_shutdown()` does | BLOCKER for M-45 item 1 since 2026-12-20 (proposed 2026-12-19 as P2, M-42 addenda 9-11); R-9's batch 20 shutdown hook would serve; not on ce/main `a569673e` | M-42, M-45 |
 | R-19 | Changes to `MultiHead.h` before app_server uses it | Landed: version 2 `a55e2329`, copy reset `f99374e1` (batch 17); Quasar implements it | done |
 
 ## R-1 Accelerant extension

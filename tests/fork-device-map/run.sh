@@ -2,6 +2,7 @@
 # Builds the test driver and fork-map-test, installs the driver in the
 # home folder's non-packaged drivers for the run, runs the test, and
 # removes the driver again. Renga (the build VM) only.
+# Usage: run.sh [--plain [fork|spawn]]
 # Copyright 2026, Quasar contributors. MIT licence.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -29,14 +30,20 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 	[ -e /dev/misc/quasar_fork_map ] && break
 	sleep 1
 done
-# The shared mapping first: the unshared one's exit can panic the kernel.
-"$work/fork-map-test" shared
-status=$?
-echo "shared: exit $status"
-sync
+# The shared mapping first, with fork() and with posix_spawn() plus a file
+# action (OBS's way): the unshared mapping's exit can panic the kernel.
+# --plain [fork|spawn] then runs one unshared case, last.
+status=0
+for how in fork spawn; do
+	"$work/fork-map-test" shared $how
+	s=$?
+	echo "shared $how: exit $s"
+	[ $s -ne 0 ] && status=$s
+	sync
+done
 if [ "${1:-}" = --plain ]; then
-	"$work/fork-map-test" plain
-	echo "plain: exit $?"
+	"$work/fork-map-test" plain "${2:-fork}"
+	echo "plain ${2:-fork}: exit $?"
 fi
 rm -f "$drivers/dev/misc/quasar_fork_map" "$drivers/bin/quasar_fork_map"
 exit $status

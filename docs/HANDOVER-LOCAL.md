@@ -394,8 +394,11 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    plus file actions (`libobs/util/pipe-posix.c`, e.g. `obs-ffmpeg-mux`
    when recording starts), and Haiku's `posix_spawn()` forks when given
    file actions (OBS's own `gl-haiku.c` says so). Read in OBS's `renga`
-   branch at `d85e4a6`. Confirm with an OBS run on kit v4: no hang after
-   a recording starts, and no freeze on close.
+   branch at `d85e4a6`. QEMU Tested 2026-12-20:
+   `tests/fork-device-map/run.sh --plain spawn` shows that the
+   `posix_spawn()` path panics at exit without `B_SHARED_AREA`, like
+   `fork()`. Confirm with an OBS run on kit
+   v4: no hang after a recording starts, and no freeze on close.
 2. **Freeze when a process with a hung channel exits** (closing OBS froze
    the machine). Kernel/RM teardown; hang recovery must not take
    app_server down. Read from the code (2026-12-18): Haiku removes a dead
@@ -480,7 +483,9 @@ maintainer, so the hardware run comes first.
    check with a function-level reset, plus its logging. Addenda 9-11: the
    PC also reset under Windows, so draw no conclusion from the second
    reset until the maintainer's power-off check. R-31 asks Renga for a
-   shutdown hook.
+   shutdown hook. M-45 (2026-12-20, QUASAR.md `45230ff31e`: do not wait
+   for the kit run): items 2-4 done (RENGA-REQUESTS' M-45 note); item 1's
+   teardown at shutdown waits on R-31, now a BLOCKER.
 1. The maintainer runs the M-37 test kit
    (`C:\Quasar\kit\quasar-kit-20261219-1b204f9a64\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report

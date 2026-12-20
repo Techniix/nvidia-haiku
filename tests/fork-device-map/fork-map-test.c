@@ -16,6 +16,12 @@
  *                          on Renga e5060875 the exit panics the kernel
  *                          (tests/fork-device-map/run.sh runs it last)
  *
+ * A second argument, "spawn", starts /bin/true with posix_spawn() and one
+ * file action instead of calling fork(), as OBS starts obs-ffmpeg-mux
+ * (libobs/util/pipe-posix.c). Renga's libroot takes vfork(), which is
+ * _kern_fork(), whenever there is a file action or an attribute, so the
+ * mapping goes through the same copy (HANDOVER known problem 1, R-30).
+ *
  * Exit: 0 writes after fork() reach the page, 1 they do not, 2 setup
  * failed.
  *
@@ -23,6 +29,7 @@
  */
 
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,6 +40,8 @@
 #include "fork_map.h"
 
 static int sFd;
+static int sSpawn;
+extern char **environ;
 
 static uint32_t
 physical_value(void)
@@ -55,16 +64,32 @@ after_fork_reaches(unsigned op, const char *what)
 	}
 	map[0] = 0x1111;
 	uint32_t before = physical_value();
-	pid_t pid = fork();
-	if (pid == 0)
-		_exit(0);
+	pid_t pid;
+	if (sSpawn) {
+		/* One file action, as OBS gives its pipe ends: libroot then forks. */
+		posix_spawn_file_actions_t actions;
+		posix_spawn_file_actions_init(&actions);
+		posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+		char *args[] = { (char *)"true", NULL };
+		int error = posix_spawn(&pid, "/bin/true", &actions, NULL, args,
+			environ);
+		posix_spawn_file_actions_destroy(&actions);
+		if (error != 0) {
+			printf("%s: posix_spawn() failed: %s\n", what, strerror(error));
+			return -1;
+		}
+	} else {
+		pid = fork();
+		if (pid == 0)
+			_exit(0);
+	}
 	int status;
 	waitpid(pid, &status, 0);
 	physical_value();	/* a syslog line: the child's exit went through */
 	map[0] = 0x2222;
 	uint32_t after = physical_value();
-	printf("%s: before fork() the page holds %#x (wrote 0x1111); after"
-		" fork(), %#x (wrote 0x2222; the program reads %#x)\n", what,
+	printf("%s: before the child the page holds %#x (wrote 0x1111); after"
+		" it, %#x (wrote 0x2222; the program reads %#x)\n", what,
 		before, after, map[0]);
 	return before == 0x1111 && after == 0x2222;
 }
@@ -74,12 +99,16 @@ main(int argc, char **argv)
 {
 	setvbuf(stdout, NULL, _IONBF, 0);
 	int shared;
-	if (argc == 2 && strcmp(argv[1], "shared") == 0)
+	if (argc == 3 && strcmp(argv[2], "spawn") == 0)
+		sSpawn = 1;
+	else if (argc == 3 && strcmp(argv[2], "fork") != 0)
+		argc = 0;
+	if ((argc == 2 || argc == 3) && strcmp(argv[1], "shared") == 0)
 		shared = 1;
-	else if (argc == 2 && strcmp(argv[1], "plain") == 0)
+	else if ((argc == 2 || argc == 3) && strcmp(argv[1], "plain") == 0)
 		shared = 0;
 	else {
-		fprintf(stderr, "usage: %s shared|plain\n", argv[0]);
+		fprintf(stderr, "usage: %s shared|plain [fork|spawn]\n", argv[0]);
 		return 2;
 	}
 	sFd = open(FORK_MAP_DEVICE, O_RDWR);
@@ -87,12 +116,15 @@ main(int argc, char **argv)
 		perror(FORK_MAP_DEVICE);
 		return 2;
 	}
-	const char *what = shared ? "with B_SHARED_AREA" : "without B_SHARED_AREA";
+	const char *what = shared
+		? (sSpawn ? "with B_SHARED_AREA, posix_spawn()" : "with B_SHARED_AREA")
+		: (sSpawn ? "without B_SHARED_AREA, posix_spawn()"
+			: "without B_SHARED_AREA");
 	int reaches = after_fork_reaches(shared ? FORK_MAP_MAP_SHARED : FORK_MAP_MAP,
 		what);
 	if (reaches < 0)
 		return 2;
-	printf("%s, writes after fork() %s the device\n", what,
+	printf("%s, writes after the child %s the device\n", what,
 		reaches ? "still reach" : "NO LONGER reach");
 	printf("exiting\n");
 	return reaches ? 0 : 1;
