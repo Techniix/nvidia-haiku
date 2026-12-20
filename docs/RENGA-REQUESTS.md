@@ -189,6 +189,10 @@ build VM on Renga `e5060875`, for image `2026.12.16-batch19-audio-preview`.
   enumerate NVK. Asked: Khronos's Vulkan-Tools (Apache-2.0), at least
   `vulkaninfo`, as a RengaPorts package, ideally in the image beside
   `vulkan_loader`.
+  - **2026-12-20:** Setup's check no longer needs it: the quasar package
+    carries `quasar-vk-check`, which asks Renga's Vulkan loader for its
+    devices and drivers. `vulkaninfo` is still wanted for the full
+    property dump in the test report and for users; P3 stands.
 
 ## Quasar's note of 2026-12-19: the composited desktop (`batch/21-kasen-compositor`, PR #224)
 

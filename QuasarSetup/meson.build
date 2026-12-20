@@ -39,6 +39,18 @@ executable('quasar-gl-check',
 	install_dir: 'bin',
 )
 
+# quasar-vk-check: Vulkan finds NVK on the NVIDIA GPU, for verify, as Renga
+# has no vulkaninfo (R-29). Also in the quasar package; libvulkan is loaded
+# at run time, so only the Vulkan headers are needed to build it.
+if meson.get_compiler('c').has_header('vulkan/vulkan.h')
+	executable('quasar-vk-check',
+		'quasar-vk-check.c',
+		dependencies: meson.get_compiler('c').find_library('dl', required: false),
+		install: true,
+		install_dir: 'bin',
+	)
+endif
+
 # The window, "Quasar Setup" (apps). It runs quasar-setup for anything that
 # changes the system, and shares the core for what it shows.
 cpp = meson.get_compiler('cpp')

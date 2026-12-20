@@ -289,8 +289,23 @@ Verify(SystemProbe &probe, bool afterRestart, time_t now)
 				? "app_server runs another accelerant"
 				: "app_server's accelerant could not be read");
 
-		// 7. Vulkan finds NVK.
-		if (!probe.HasCommand("vulkaninfo")) {
+		// 7. Vulkan finds NVK. quasar-vk-check comes with the quasar package
+		// (Renga has no vulkaninfo, R-29) and runs as its own process with a
+		// watchdog; vulkaninfo serves for older packages.
+		if (probe.HasCommand("quasar-vk-check")) {
+			VkCheck vk = ParseVkCheck(probe.Output("quasar-vk-check"));
+			std::string found;
+			for (const std::string &device : vk.devices)
+				found += (found.empty() ? "" : "; ") + device;
+			driverCheck("Vulkan", vk.nvk == "yes" && !vk.nvkDevice.empty(),
+				vk.nvkDevice,
+				vk.nvk.empty() ? std::string("quasar-vk-check gave no answer")
+					: vk.nvk == "yes" || vk.nvk == "no"
+						? "Vulkan does not find NVK on the NVIDIA GPU"
+							+ (found.empty() ? std::string()
+								: " (it finds " + found + ")")
+					: vk.nvk);
+		} else if (!probe.HasCommand("vulkaninfo")) {
 			add("Vulkan", CheckState::Skipped, "vulkaninfo is not installed");
 		} else {
 			std::string summary = probe.Output("vulkaninfo --summary");
@@ -370,6 +385,31 @@ ParseGlCheck(const std::string &output)
 		value("renderer: ", check.renderer);
 		value("version: ", check.version);
 		value("render: ", check.render);
+	}
+	return check;
+}
+
+
+VkCheck
+ParseVkCheck(const std::string &output)
+{
+	VkCheck check;
+	size_t start = 0;
+	while (start < output.size()) {
+		size_t end = output.find('\n', start);
+		if (end == std::string::npos)
+			end = output.size();
+		std::string line = output.substr(start, end - start);
+		start = end + 1;
+		if (line.compare(0, 8, "device: ") == 0) {
+			std::string device = line.substr(8);
+			check.devices.push_back(device);
+			if (check.nvkDevice.empty()
+				&& device.find("| vendor: 0x10de |") != std::string::npos
+				&& device.find("| driver: NVK |") != std::string::npos)
+				check.nvkDevice = device;
+		} else if (line.compare(0, 5, "nvk: ") == 0)
+			check.nvk = line.substr(5);
 	}
 	return check;
 }

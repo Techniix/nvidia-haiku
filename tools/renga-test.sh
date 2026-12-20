@@ -252,6 +252,12 @@ collect_state() {
 	else
 		echo "vulkaninfo is not installed (pkgman install vulkan_tools)" >"$report/vulkaninfo.txt"
 	fi
+	# Quasar's own check (quasar package, since 2026-12-20): the Vulkan
+	# devices and whether NVK drives the NVIDIA GPU, with or without
+	# vulkaninfo (R-29).
+	if have quasar-vk-check; then
+		with_timeout 30 "$report/vk-check.txt" quasar-vk-check || true
+	fi
 }
 
 # The one file to send back: versions, the summary, the output of every

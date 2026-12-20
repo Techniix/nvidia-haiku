@@ -54,6 +54,9 @@ GpuNode(int id)
 static const char *kGlOnNvk = "renderer: zink Vulkan 1.4(NVIDIA GeForce RTX "
 	"5070 (NVK GB205))\nversion: 4.6 (Core Profile) Mesa 26.3.0\n"
 	"render: ok\n";
+// quasar-vk-check's device line on the RTX 5070.
+static const char *kVkOnNvk = "device: NVIDIA GeForce RTX 5070 (NVK GB205) | "
+	"vendor: 0x10de | driver: NVK | api: 1.4.318\n";
 
 
 class FakeSystem : public SystemProbe {
@@ -262,6 +265,72 @@ main()
 		r = Verify(system, true, now);
 		CHECK(r.checks[8].detail == "quasar-gl-check gave no answer",
 			"no output: %s", r.checks[8].detail.c_str());
+	}
+	{
+		// quasar-vk-check, from the quasar package, is preferred to
+		// vulkaninfo (R-29).
+		FakeSystem system;
+		system.commands.insert("quasar-vk-check");
+		system.outputs["vulkaninfo --summary"] = "";
+		system.outputs["quasar-vk-check"] = std::string(kVkOnNvk) + "nvk: yes\n";
+		VerifyReport r = Verify(system, false, now);
+		CHECK(r.checks[6].state == CheckState::Pass
+			&& r.checks[6].detail == "NVIDIA GeForce RTX 5070 (NVK GB205) | "
+				"vendor: 0x10de | driver: NVK | api: 1.4.318",
+			"vk-check pass: %s", r.checks[6].detail.c_str());
+		system.outputs["quasar-vk-check"] = "device: llvmpipe (LLVM 21.1.8, "
+			"256 bits) | vendor: 0x10005 | driver: llvmpipe | api: 1.4.318\n"
+			"nvk: no\n";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].state == CheckState::Fail
+			&& r.checks[6].detail == "Vulkan does not find NVK on the NVIDIA "
+				"GPU (it finds llvmpipe (LLVM 21.1.8, 256 bits) | vendor: "
+				"0x10005 | driver: llvmpipe | api: 1.4.318)",
+			"vk-check llvmpipe: %s", r.checks[6].detail.c_str());
+		CHECK(r.exitCode == 1, "vk-check llvmpipe: exit %d", r.exitCode);
+		system.outputs["quasar-vk-check"] = "nvk: Vulkan finds no device\n";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].state == CheckState::Fail
+			&& r.checks[6].detail == "Vulkan finds no device",
+			"vk-check no device: %s", r.checks[6].detail.c_str());
+		system.outputs["quasar-vk-check"] = "nvk: no answer within 20 s\n";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].detail == "no answer within 20 s",
+			"vk-check watchdog: %s", r.checks[6].detail.c_str());
+		system.outputs["quasar-vk-check"] = "";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].detail == "quasar-vk-check gave no answer",
+			"vk-check silent: %s", r.checks[6].detail.c_str());
+		// "nvk: yes" without the device line is not believed.
+		system.outputs["quasar-vk-check"] = "nvk: yes\n";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].state == CheckState::Fail, "vk-check yes alone");
+		// Installed since this boot: wait, not fail.
+		system.packageTime = 1500;
+		system.outputs["quasar-vk-check"] = "nvk: no Vulkan loader "
+			"(libvulkan.so.1)\n";
+		r = Verify(system, false, now);
+		CHECK(r.checks[6].state == CheckState::AfterRestart,
+			"vk-check before restart: %s", CheckStateName(r.checks[6].state));
+		// Neither tool: skipped.
+		FakeSystem bare;
+		bare.commands = {"quasar-gl-check"};
+		r = Verify(bare, false, now);
+		CHECK(r.checks[6].state == CheckState::Skipped
+			&& r.checks[6].detail == "vulkaninfo is not installed",
+			"no vk tool: %s", r.checks[6].detail.c_str());
+	}
+	{
+		VkCheck vk = ParseVkCheck(std::string("noise\n") + kVkOnNvk
+			+ "device: x | vendor: 0x10de | driver: NVIDIA | api: 1.4.0\n"
+			"nvk: yes");
+		CHECK(vk.devices.size() == 2 && vk.nvk == "yes"
+			&& vk.nvkDevice.compare(0, 23, "NVIDIA GeForce RTX 5070") == 0,
+			"vk parse: %zu %s|%s", vk.devices.size(), vk.nvk.c_str(),
+			vk.nvkDevice.c_str());
+		vk = ParseVkCheck("device: x | vendor: 0x10de | driver: NVIDIA | "
+			"api: 1.4.0\n");
+		CHECK(vk.nvkDevice.empty() && vk.nvk.empty(), "vk parse, no NVK");
 	}
 	{
 		GlCheck gl = ParseGlCheck("renderer: a: b\nversion: 4.6\nrender: ok");

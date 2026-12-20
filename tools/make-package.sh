@@ -183,6 +183,12 @@ fi
 # Quasar Setup's verify runs: here, with the driver and Mesa, not in
 # quasar_setup.
 put "$src/bin/quasar-gl-check" bin/quasar-gl-check
+# quasar-vk-check, Vulkan finds NVK, for the same verify (Renga has no
+# vulkaninfo, R-29). Built where the Vulkan headers are.
+if [ -e "$src/bin/quasar-vk-check" ]; then
+	put "$src/bin/quasar-vk-check" bin/quasar-vk-check
+	note "Vulkan check for Quasar Setup (quasar-vk-check)"
+fi
 
 # ModesetTool, the upstream driver's mode-setting test, for setting modes
 # by hand while testing: installed, but not in the Deskbar's menu. It sets

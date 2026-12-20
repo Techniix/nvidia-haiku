@@ -76,6 +76,18 @@ struct GlCheck {
 GlCheck ParseGlCheck(const std::string &output);
 
 
+// quasar-vk-check's answer: its "device: " lines, the one where NVK drives
+// an NVIDIA GPU, and its "nvk: " line (yes, no, or why there is no Vulkan);
+// empty when missing.
+struct VkCheck {
+	std::vector<std::string> devices;
+	std::string nvkDevice;
+	std::string nvk;
+};
+
+VkCheck ParseVkCheck(const std::string &output);
+
+
 struct VerifyReport {
 	std::vector<CheckResult>	checks;
 	int			exitCode = 0;	// R-27's codes: 0, 1, 2 no GPU, 3 not installed
