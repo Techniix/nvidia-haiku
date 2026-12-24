@@ -489,6 +489,15 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
 
 ## Next steps, in order
 
+**Paused 2026-12-24 about 18:25 EST** at the maintainer's request (passed
+on by the Renga session): no builds, VM runs or hourly checks until the
+maintainer says to resume. Stopped at a clean point: everything committed
+and pushed, the build VM stopped, kit v6 (`20261224-38cf6947c4`) on C:,
+the hourly re-prompt removed. On resuming: recreate the hourly re-prompt,
+check `C:\Quasar\reports\` newest-first, then Renga's PR #232 and the
+integration merge (`infra/merge-batch21-rest`, not merged at the pause).
+
+
 Updated 2026-12-19 from `RENGA-STATUS.md`'s M-27 checklist. Everything
 below that needs no hardware is either Built or waiting on Renga or the
 maintainer, so the hardware run comes first.
