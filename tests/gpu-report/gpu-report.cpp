@@ -66,6 +66,8 @@ main()
 			Known(gpu.graphicsLoad, " %").c_str(),
 			Known(gpu.memoryLoad, " %").c_str(),
 			Known(gpu.videoDecodeLoad, " %").c_str());
+		if (!gpu.loadDetail.empty())
+			printf("  load unknown:        %s\n", gpu.loadDetail.c_str());
 		printf("  performance state:   %s\n",
 			gpu.pstate >= 0 ? ("P" + std::to_string(gpu.pstate)).c_str()
 				: "unknown");

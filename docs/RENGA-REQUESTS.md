@@ -152,6 +152,24 @@ is Built and goes into kit v3.
     the spawn reach the page and the exit is clean. A `vfork()` that
     shares the address space until `exec()` would also avoid the copy.
 
+## Quasar's note of 2026-12-24: M-49 and M-52 (QUASAR.md `a2b1b6c647`, PR #232)
+
+- **The `--risky` run did happen, and passed.** Five minutes after the
+  default run the maintainer ran `bash test.sh --risky` with the same kit
+  (`quasar-report-20261220-193045.txt` and `.tar.gz`, in
+  `C:\Quasar\reports\`, not in the relay's `hardware-2026-12-20`):
+  every step of the default run passed again, and `vk-process-phases`
+  (every phase), `vk-external-share` and `vk-wayland-present` passed with
+  no freeze and no driver error. So the fork() fix (Quasar's side of
+  R-30) is Tested on the RTX 5070; RENGA-STATUS rows 2, 3, 5a, 5b, 7 and
+  15 cite both runs. Renga's C-157 to C-171 rows may cite `-193045` for
+  the risky tests.
+- **Load "unknown" in gpu-report:** taken up by Quasar (RENGA-STATUS row
+  10).
+- **M-52:** trees and the build VM were checked after the stop (no
+  damage; HANDOVER "Building and testing"); `disk-guard.sh check` runs
+  before every build. Teardown at shutdown still waits on R-31.
+
 ## Quasar's note of 2026-12-24: driver choice (`batch/20-driver-choice`) and R-27
 
 Read at `a73df91457` (2026-12-19, not merged; `docs/design/driver-choice.md`,

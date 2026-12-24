@@ -517,7 +517,8 @@ maintainer, so the hardware run comes first.
    (RENGA-STATUS' last-run paragraph). For the next run, ask for: "Sync
    drawing to the screen's refresh" on in the Graphics preferences and a
    desktop restart (for `retrace-probe`), `--obs <OBS bin dir>` with a
-   recording (known problem 1), and `--soak 30`.
+   recording (known problem 1), and `--soak 30`. In gpu-report, read the
+   "load unknown:" line (RENGA-STATUS row 10, M-49's load gap).
    The maintainer runs the M-37 test kit
    (`C:\Quasar\kit\quasar-kit-20261220-d0abebae58\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report

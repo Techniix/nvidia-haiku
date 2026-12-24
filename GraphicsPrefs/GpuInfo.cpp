@@ -150,7 +150,14 @@ QueryOne(NvRmApi &rm, const nv_ioctl_card_info_t &card, GpuInfo &info)
 			info.graphicsLoad = load([](const auto &s) { return s.gr; });
 			info.memoryLoad = load([](const auto &s) { return s.fb; });
 			info.videoDecodeLoad = load([](const auto &s) { return s.nvdec; });
-		} catch (const std::exception &) {
+			if (info.graphicsLoad < 0) {
+				info.loadDetail = "RM returned no utilization samples (count "
+					+ std::to_string(util->count) + ", tracker "
+					+ std::to_string(util->tracker) + ")";
+			}
+		} catch (const std::exception &e) {
+			info.loadDetail = std::string("the utilization control failed: ")
+				+ e.what();
 		}
 	} catch (const std::exception &e) {
 		info.error = GP_MARK("The driver did not answer:");
