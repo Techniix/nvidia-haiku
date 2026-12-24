@@ -432,7 +432,10 @@ Without a mode, `renga-test.sh` only prints its usage. The steps
    if the freeze recurs without that line, the cause is elsewhere (RM's
    own channel teardown with the GPU hung; the rc timer from `c7df4f9` is
    also new since the freeze).
-2a. **`vk-external-share` hangs, then the machine freezes** (RTX 5070,
+2a. **Fixed, Tested on the RTX 5070 2026-12-20** (kit v5, `test.sh
+   --risky`: `vk-process-phases`, `vk-external-share` and
+   `vk-wayland-present` pass, no freeze). The history:
+   **`vk-external-share` hangs, then the machine freezes** (RTX 5070,
    2026-12-19, kit `20261219-0f788aa1e9` on Renga `bf96ad32`; twice,
    reports `quasar-report-20261219-125639` and `-131312` in
    `C:\Quasar\reports\quasar-runs3-20261219.zip`). The child imports the
@@ -508,7 +511,12 @@ maintainer, so the hardware run comes first.
    shutdown hook. M-45 (2026-12-20, QUASAR.md `45230ff31e`: do not wait
    for the kit run): items 2-4 done (RENGA-REQUESTS' M-45 note); item 1's
    teardown at shutdown waits on R-31, now a BLOCKER.
-1. The maintainer runs the M-37 test kit
+1. Kit v5 ran on 2026-12-20 (normal and `--risky`): every step passed
+   (RENGA-STATUS' last-run paragraph). For the next run, ask for: "Sync
+   drawing to the screen's refresh" on in the Graphics preferences and a
+   desktop restart (for `retrace-probe`), `--obs <OBS bin dir>` with a
+   recording (known problem 1), and `--soak 30`.
+   The maintainer runs the M-37 test kit
    (`C:\Quasar\kit\quasar-kit-20261220-d0abebae58\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
    in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at

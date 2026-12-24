@@ -129,6 +129,11 @@ is Built and goes into kit v3.
     lock. `vm_map_physical_memory()` and `vm_copy_area()` are unchanged
     for a `CACHE_TYPE_DEVICE` area that has no `B_SHARED_AREA`, so R-30
     still stands. Quasar's fix does not depend on the change.
+  - **Quasar's side Tested on the RTX 5070, 2026-12-20** (kit v5,
+    `test.sh --risky`): with the driver's `B_SHARED_AREA` mappings,
+    `vk-process-phases` (a child that used the GPU forks off and exits)
+    and `vk-external-share` pass, and nothing freezes. R-30 stays open for
+    every other driver that maps device memory.
   - The OBS hang on the RTX 5070 (2026-11-20) and its freeze on close
     have the same signature. OBS starts `obs-ffmpeg-mux` with
     `posix_spawn()` plus file actions, which forks on Haiku. So Renga's
