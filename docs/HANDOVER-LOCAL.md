@@ -520,7 +520,7 @@ maintainer, so the hardware run comes first.
    recording (known problem 1), and `--soak 30`. In gpu-report, read the
    "load unknown:" line (RENGA-STATUS row 10, M-49's load gap).
    The maintainer runs the M-37 test kit
-   (`C:\Quasar\kit\quasar-kit-20261220-d0abebae58\`, its README's 7
+   (`C:\Quasar\kit\quasar-kit-20261224-38cf6947c4\`, its README's 7
    steps) on image `2026.12.16-batch19-audio-preview`, and puts the report
    in `C:\Quasar\reports\` (WSL `/mnt/c/Quasar/reports/`). Look there at
    every hourly check. Record what a report shows as Tested on the RTX

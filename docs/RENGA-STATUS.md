@@ -44,21 +44,22 @@ requirements, R-20, futex and the rest) is Built in the build VM, not run on
 the card, and waits for a run on image `2026.12.14-batch18` or newer. Entries marked "Tested on stock Haiku" are
 inherited results on hrev60368, recorded in `docs/event-sync.md`.
 
-**Hardware test kit (M-37, M-42, M-45): v5 ready 2026-12-20.**
-- **Where:** `C:\Quasar\kit\quasar-kit-20261220-d0abebae58\`, and the same as `quasar-kit-20261220-d0abebae58.tar.gz` beside it (WSL `/mnt/c/Quasar/kit/`).
-- **Version:** kit `20261220-d0abebae58` (Quasar `d0abebae58`, Mesa `7fcdbc00df`, packages `quasar` and `quasar_setup` 570.133.07-1).
+**Hardware test kit (M-37, M-42, M-45, M-49): v6 ready 2026-12-24.**
+- **Where:** `C:\Quasar\kit\quasar-kit-20261224-38cf6947c4\`, and the same as `quasar-kit-20261224-38cf6947c4.tar.gz` beside it (WSL `/mnt/c/Quasar/kit/`).
+- **Version:** kit `20261224-38cf6947c4` (Quasar `38cf6947c4`, Mesa `7fcdbc00df`, packages `quasar` and `quasar_setup` 570.133.07-1).
 - **New since the first run:**
   - the `fork()` fix (row 5a) and the driver's load check and logging (row 5b);
   - executable bits restored;
   - a skip list, `--only`, `--soak <minutes>`;
   - the tests that froze only with `--risky`;
   - synced progress and a live kernel log;
-  - v5: Setup's Vulkan check through `quasar-vk-check` (no `vulkaninfo` needed), its output in the report as `vk-check.txt`.
+  - v5: Setup's Vulkan check through `quasar-vk-check` (no `vulkaninfo` needed), its output in the report as `vk-check.txt`;
+  - v6: gpu-report says why the GPU load is unknown (row 10).
 - **Steps:** 7 in its `README.txt`: copy, install, restart, test, the report, uninstall, and uninstalling from a boot with "Disable user add-ons".
 - **Report:** `test.sh` writes `quasar-report-<date>.txt` to the Desktop, with every log in `quasar-report-<date>.tar.gz`. The maintainer puts it in `C:\Quasar\reports\`, which Quasar reads at each hourly check.
 - **Build:** for image `2026.12.16-batch19-audio-preview`, built in the build VM on Renga `e5060875` (`tools/make-kit.sh`).
 - **QEMU Tested** with a stubbed GPU (`tests/kit/qemu.sh`, 26 checks): install refused without a GPU, installed with an RTX 5070 stubbed for Quasar Setup, installed again, the report on the Desktop with every step and Setup's verification, and uninstall leaving no package, command or kit settings.
-- The first kit, `20261219-0f788aa1e9`, ran on the RTX 5070 on 2026-12-19 (the results below). Kit v5 is QEMU Tested 2026-12-20 (all checks, with `--only`, the skip list, `--soak` and `collect`; sha256 of the copy on C: checked) and ran on the RTX 5070 on 2026-12-20 (normal and `--risky`: every step passed). Kit v4 was removed from C:.
+- The first kit, `20261219-0f788aa1e9`, ran on the RTX 5070 on 2026-12-19 (the results below). Kit v5 is QEMU Tested 2026-12-20 (all checks, with `--only`, the skip list, `--soak` and `collect`; sha256 of the copy on C: checked) and ran on the RTX 5070 on 2026-12-20 (normal and `--risky`: every step passed). Kit v6 is QEMU Tested 2026-12-24 (all checks; the copy on C: matches its sha256); v5 was removed from C:. Kit v4 was removed from C:.
 
 "Syntax-checked" below means `tools/crosscheck/run.sh`: clang compiles the
 kernel driver, the SDK wrappers and the accelerant with `-fsyntax-only`
