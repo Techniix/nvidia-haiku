@@ -330,9 +330,11 @@ grow). Since then:
   on from these notes.
 - Checked after the stop (2026-12-20): `git fsck` clean, no empty files in
   the tree, kit v5 on C: matches its sha256, the build VM's `data.qcow2`
-  passes `qemu-img check`. The VM was running (idle) at 07:01; its raw
-  `system.image` is checked at the next boot, once the disk floor allows
-  one.
+  passes `qemu-img check`. The VM was running (idle) at 07:01; at its
+  next boot (2026-12-24, above the floor again) `checkfs -c` found /boot
+  and /Ports sound (0 blocks not allocated or set twice; 8 and 5 blocks
+  that could be freed), and the build and install trees have no empty or
+  non-ELF objects.
 
 On the Renga PC (image `2026.12.14-batch18` or newer, `haiku_devel`
 installed):
