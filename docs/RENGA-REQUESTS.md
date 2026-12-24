@@ -152,6 +152,33 @@ is Built and goes into kit v3.
     the spawn reach the page and the exit is clean. A `vfork()` that
     shares the address space until `exec()` would also avoid the copy.
 
+## Quasar's note of 2026-12-24: driver choice (`batch/20-driver-choice`) and R-27
+
+Read at `a73df91457` (2026-12-19, not merged; `docs/design/driver-choice.md`,
+`headers/private/kernel/driver_choice_info.h`, the `drivers` command and the
+Devices and drivers page). It is the store and the switch-verify-revert that
+R-27 a asks for, but graphics is outside it for now (its section 4.3):
+legacy graphics drivers do not reserve their device, so they show as "not
+managed", and graphics choice is left to a section of
+`docs/design/gpu-stack.md` that does not exist yet. So:
+
+- **R-27 a** (disable Haiku's `nvidia` for a card Quasar runs, with
+  switch-verify-revert) still waits, now on that `gpu-stack.md` section.
+  When it comes, Quasar's `nvidia_gsp` will:
+  - reserve its PCI device as the design's driver checklist asks;
+  - export `driver_choice_info driver_choice = { 1, "ported",
+    "570.133.07", false }` (a default for the GPUs it supports, which
+    Haiku's `nvidia` does not drive);
+  - want a `graphics` verify class that runs
+    `quasar-setup verify --after-restart` (exit 0), since `published`
+    alone does not show that GSP booted or that app_server uses the
+    accelerant.
+- **R-27 b** (a Renga Doctor drop-in for Setup's report): the branch adds
+  driver-choice history to Renga Doctor, but no drop-in for other
+  programs' reports. Still open.
+- **R-27 c** (a reason line on the package restore point): not in the
+  branch. Still open.
+
 ## Quasar's note of 2026-12-20: M-45 (do not wait for the kit run)
 
 Quasar's state for each item of M-45 (QUASAR.md `45230ff31e`):
@@ -1233,7 +1260,7 @@ Renga will name the header path and kernel API when the module lands.
 | R-24 | A Control Panel page (and search entries) that an add-on package registers, for Quasar's Graphics preferences | Proposed 2026-12-18 (P2, not a blocker) | F-28 |
 | R-25 | `pkgman uninstall` that keeps dependencies for one call, so replacing a package stays offline-safe under batch 21's autoremove | Proposed 2026-12-18 (P3, not a blocker; `batch/21-renku-pkgkit`, not merged) | — |
 | R-26 | `GpuPresent.h` v2: a copy target the driver allocates, as well as an imported area | Proposed 2026-12-19 (P1, before GPU item step 3; `batch/21-gpu-interfaces`, not merged) | F-47 |
-| R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase) | F-28, M-13, M-36 |
+| R-27 | What Quasar Setup (M-36) needs from Renga: driver choice for a device (disable Haiku's `nvidia` driver, switch-verify-revert), a Renga Doctor drop-in report, a reason on the restore point | Proposed 2026-12-19 (P1 for M-36, due with the GPU phase). 2026-12-24: `batch/20-driver-choice` (`a73df91457`, not merged) leaves graphics "not managed" until a `gpu-stack.md` section; b and c not in it | F-28, M-13, M-36 |
 | R-28 | Renguin `mmap()` on a device descriptor: the driver hands an area for an RM mapping offset (`nvidiactl`, `nvidia<N>`), so Linux RM clients can map GPU memory | Proposed 2026-12-19 (P2, before any Linux program uses the GPU; from GPU item step 2a, PR #227) | M-35 |
 | R-29 | `vulkan_tools` (`vulkaninfo`) in RengaPorts and the image, for Quasar Setup's "NVK enumerates" check and the test report | Proposed 2026-12-19 (P3, not a blocker; from the M-37 kit) | M-36 |
 | R-30 | `fork()` copies a device-memory area (`CACHE_TYPE_DEVICE`) copy-on-write unless it has `B_SHARED_AREA`: the parent's writes to the device go to RAM, and its exit panics the kernel ("page still has mappings", reproduced in QEMU by `tests/fork-device-map`); share it or leave it out of the child | Proposed 2026-12-19 (P1: a panic from user space; Quasar's driver maps with `B_SHARED_AREA` since 3204db68b9, so not a Quasar blocker) | Hardware kit run |
