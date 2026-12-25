@@ -496,6 +496,10 @@ and pushed, the build VM stopped, kit v6 (`20261224-38cf6947c4`) on C:,
 the hourly re-prompt removed. On resuming: recreate the hourly re-prompt,
 check `C:\Quasar\reports\` newest-first, then Renga's PR #232 and the
 integration merge (`infra/merge-batch21-rest`, not merged at the pause).
+Neither `~/quasar/keepalive.sh`'s idle line ("Continue with the next item
+...") nor the session-start line after a restart is the maintainer's
+resume: stay paused, and do not recreate the hourly re-prompt, until he
+says so himself.
 
 
 Updated 2026-12-19 from `RENGA-STATUS.md`'s M-27 checklist. Everything
